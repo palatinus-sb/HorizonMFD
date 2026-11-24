@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
 using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Input;
 using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Settings;
 using ScDataTunnel.Core.Store;
@@ -27,6 +28,10 @@ public static class CoreServices
         services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
         services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
         services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
+        // Not used by any endpoint yet: the /input WebSocket comes in phase 5 (docs/PLAN.md 2.7).
+        services.AddSingleton<IInputSink>(sp => OperatingSystem.IsWindows()
+            ? new WindowsSendInputSink(sp.GetService<ILogger<WindowsSendInputSink>>())
+            : new NoInputSink());
         services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
 
         services.AddSingleton(sp =>
