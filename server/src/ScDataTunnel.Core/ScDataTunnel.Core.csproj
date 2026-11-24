@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ScDataTunnel.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
+  </ItemGroup>
+
+  <!-- Bundled protos (fallback source, see docs/PLAN.md 2.1.1). Both client and server stubs are
+       generated so tests can host a fake GameTelemetryService. -->
+  <ItemGroup>
+    <Protobuf Include="..\..\..\proto\sc\game\telemetry\v1\*.proto"
+              ProtoRoot="..\..\..\proto"
+              GrpcServices="Both"
+              Access="Public" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ScDataTunnel.Tests" />
+  </ItemGroup>
+
+</Project>
