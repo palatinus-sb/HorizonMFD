@@ -49,7 +49,7 @@ public sealed class ProtoCache(string root, int keepBuilds = 3)
             if (File.Exists(metaPath)) meta = JsonSerializer.Deserialize<ProtoCacheMeta>(File.ReadAllText(metaPath), JsonOptions);
             return set.File.Count == 0 ? null : set;
         }
-        catch (Exception ex) when (ex is InvalidProtocolBufferException or JsonException or IOException)
+        catch (Exception ex) when (ex is InvalidProtocolBufferException or JsonException or IOException or UnauthorizedAccessException)
         {
             return null;
         }

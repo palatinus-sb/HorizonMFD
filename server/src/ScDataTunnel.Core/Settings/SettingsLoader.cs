@@ -25,8 +25,37 @@ public static class SettingsLoader
     public static AppSettings Load(string appDataDir, Func<string, string?>? getEnv = null)
     {
         getEnv ??= Environment.GetEnvironmentVariable;
-        var settings = LoadOrCreateFile(Path.Combine(appDataDir, FileName));
-        return ApplyEnvironment(settings, getEnv);
+        var path = Path.Combine(appDataDir, FileName);
+        var settings = LoadOrCreateFile(path);
+        return Validate(ApplyEnvironment(settings, getEnv), path);
+    }
+
+    /// <summary>
+    /// Null or blank strings (e.g. <c>"webDir": null</c>) fall back to the defaults; numbers out of
+    /// range are rejected with a message naming the setting.
+    /// </summary>
+    internal static AppSettings Validate(AppSettings settings, string path)
+    {
+        var defaults = new AppSettings();
+        static string Or(string? value, string fallback) => string.IsNullOrWhiteSpace(value) ? fallback : value.Trim();
+
+        settings = settings with
+        {
+            GrpcAddress = Or(settings.GrpcAddress, defaults.GrpcAddress),
+            Channel = Or(settings.Channel, defaults.Channel),
+            GameDir = string.IsNullOrWhiteSpace(settings.GameDir) ? null : settings.GameDir.Trim(),
+            HttpHost = Or(settings.HttpHost, defaults.HttpHost),
+            WebDir = Or(settings.WebDir, defaults.WebDir),
+        };
+
+        void Check(bool ok, string name, object value, string expected)
+        {
+            if (!ok) throw new InvalidOperationException($"Invalid {name} {value} in {path} (expected {expected}).");
+        }
+        Check(settings.HttpPort is >= 1 and <= 65535, "httpPort", settings.HttpPort, "1-65535");
+        Check(settings.EventsBuffer >= 0, "eventsBuffer", settings.EventsBuffer, "0 or more");
+        Check(settings.ProtoCacheBuilds >= 1, "protoCacheBuilds", settings.ProtoCacheBuilds, "1 or more");
+        return settings;
     }
 
     private static AppSettings LoadOrCreateFile(string path)
@@ -40,6 +69,10 @@ public static class SettingsLoader
             catch (JsonException ex)
             {
                 throw new InvalidOperationException($"Invalid settings file {path}: {ex.Message}", ex);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException($"Could not read the settings file {path}: {ex.Message}", ex);
             }
         }
 

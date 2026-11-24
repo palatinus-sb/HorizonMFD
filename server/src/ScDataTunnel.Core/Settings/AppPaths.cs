@@ -11,10 +11,13 @@ public static class AppPaths
     public static string LogDir => Path.Combine(AppDataDir, "logs");
 
     /// <summary>Resolves a possibly relative directory against the app's base directory, then the working directory.</summary>
+    /// <remarks>The result has no trailing separator (except for a drive root).</remarks>
     public static string ResolveDir(string dir)
     {
-        if (Path.IsPathRooted(dir)) return Path.GetFullPath(dir);
-        var nextToApp = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, dir));
-        return Directory.Exists(nextToApp) ? nextToApp : Path.GetFullPath(dir);
+        if (Path.IsPathRooted(dir)) return Full(dir);
+        var nextToApp = Full(Path.Combine(AppContext.BaseDirectory, dir));
+        return Directory.Exists(nextToApp) ? nextToApp : Full(dir);
     }
+
+    private static string Full(string dir) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(dir));
 }

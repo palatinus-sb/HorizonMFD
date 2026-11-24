@@ -122,8 +122,10 @@ public static class Endpoints
     {
         since = null;
         if (string.IsNullOrEmpty(raw)) return true;
-        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var ms) && double.IsFinite(ms))
+        if (double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var ms))
         {
+            // Out-of-range values would throw in AddMilliseconds (a 500 instead of a 400).
+            if (!double.IsFinite(ms) || ms < MinEpochMs || ms > MaxEpochMs) return false;
             since = DateTimeOffset.UnixEpoch.AddMilliseconds(ms);
             return true;
         }
@@ -151,11 +153,16 @@ public static class Endpoints
             _ when text.EndsWith('m') => (text[..^1], 60_000d),
             _ => (text, 1d),
         };
-        if (!double.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
+        if (!double.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value)
+            || !double.IsFinite(value * factor)
+            || value * factor >= TimeSpan.MaxValue.TotalMilliseconds)
         {
             return false;
         }
         duration = TimeSpan.FromMilliseconds(value * factor);
         return true;
     }
+
+    private static readonly double MinEpochMs = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+    private static readonly double MaxEpochMs = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
 }

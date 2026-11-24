@@ -1,6 +1,8 @@
 using System.Text;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core.Http;
@@ -23,7 +25,10 @@ internal static class SseEndpoint
 
     public static async Task Handle(HttpContext ctx, TelemetryStore store)
     {
-        var ct = ctx.RequestAborted;
+        // Also end on shutdown: the server waits for open requests, and this one never finishes on its own.
+        var stopping = ctx.RequestServices.GetService<IHostApplicationLifetime>()?.ApplicationStopping ?? CancellationToken.None;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, stopping);
+        var ct = linked.Token;
         var response = ctx.Response;
         response.StatusCode = 200;
         response.ContentType = "text/event-stream; charset=utf-8";
@@ -96,7 +101,7 @@ internal static class SseEndpoint
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            // Client went away.
+            // Client went away, or the app is stopping.
         }
         finally
         {

@@ -33,7 +33,8 @@ public sealed partial class WindowsGameLocator(string? configuredRoot, ILogger<W
         void Add(string? root)
         {
             if (string.IsNullOrWhiteSpace(root)) return;
-            var full = Path.GetFullPath(root.TrimEnd('\\', '/'));
+            // Trim after GetFullPath: "C:\" trimmed first becomes "C:", the current folder on drive C.
+            var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
             if (!roots.Contains(full, StringComparer.OrdinalIgnoreCase)) roots.Add(full);
         }
 

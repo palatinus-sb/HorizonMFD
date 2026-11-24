@@ -40,6 +40,40 @@ public class SettingsTests
     }
 
     [Fact]
+    public void Null_or_blank_strings_in_the_file_fall_back_to_the_defaults()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName),
+                """{ "webDir": null, "channel": " ", "httpHost": null, "grpcAddress": "", "gameDir": "" }""");
+            Assert.Equal(new AppSettings(), SettingsLoader.Load(dir, NoEnv));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("httpPort", 0)]
+    [InlineData("httpPort", 70000)]
+    [InlineData("eventsBuffer", -1)]
+    [InlineData("protoCacheBuilds", 0)]
+    public void Out_of_range_numbers_in_the_file_are_rejected(string name, int value)
+    {
+        var settings = name switch
+        {
+            "httpPort" => new AppSettings { HttpPort = value },
+            "eventsBuffer" => new AppSettings { EventsBuffer = value },
+            _ => new AppSettings { ProtoCacheBuilds = value },
+        };
+        var ex = Assert.Throws<InvalidOperationException>(() => SettingsLoader.Validate(settings, "settings.json"));
+        Assert.Contains(name, ex.Message);
+    }
+
+    [Fact]
     public void Invalid_numbers_are_rejected()
     {
         var env = new Dictionary<string, string?> { ["EVENTS_BUFFER"] = "-1" };

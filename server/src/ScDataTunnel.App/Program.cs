@@ -22,7 +22,9 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
         if (!createdNew)
         {
-            NativeMethods.ShowMessage("sc-data-tunnel is already running. Look for its icon in the system tray.");
+            const string message = "sc-data-tunnel is already running. Look for its icon in the system tray.";
+            if (headless) Console.Error.WriteLine(message);
+            else NativeMethods.ShowMessage(message);
             return 1;
         }
 

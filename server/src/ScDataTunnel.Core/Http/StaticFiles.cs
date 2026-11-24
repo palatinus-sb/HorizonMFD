@@ -17,7 +17,8 @@ internal static class StaticFiles
 
     public static Task Serve(HttpContext ctx, string relativePath)
     {
-        var webDir = ctx.RequestServices.GetRequiredService<WebRoot>().Path;
+        // Without the trailing separator the prefix check below would match nothing ("…\web\" + "\").
+        var webDir = Path.TrimEndingDirectorySeparator(ctx.RequestServices.GetRequiredService<WebRoot>().Path);
         var indexFile = Path.Combine(webDir, "index.html");
         if (!File.Exists(indexFile))
         {

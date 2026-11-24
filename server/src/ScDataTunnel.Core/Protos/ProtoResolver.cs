@@ -14,6 +14,13 @@ namespace ScDataTunnel.Core.Protos;
 /// connection), then the cache for the active build, then extraction from the exe (in the
 /// background, writing the cache), then the bundled protos.
 /// </summary>
+/// <remarks>
+/// Results are tied to the exe's size and write time as well as the build key: the launcher
+/// writes <c>build_manifest.id</c> while patching, so the exe may still be the old build (or half
+/// written) when the manifest already names the new one. An exe written less than
+/// <see cref="SettleTime"/> ago is not scanned unless the game is running from it, and a cached
+/// set taken from different exe bytes is extracted again.
+/// </remarks>
 public sealed class ProtoResolver : BackgroundService
 {
     /// <summary>Extracts descriptors from an exe; replaceable in tests.</summary>
@@ -22,7 +29,27 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>Fetches descriptors by reflection from a gRPC address; replaceable in tests.</summary>
     public delegate Task<FileDescriptorSet> ReflectionFetcher(string address, CancellationToken ct);
 
+    /// <summary>How long an exe must go unmodified before it is scanned (unless the game runs from it).</summary>
+    public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(30);
+
     private enum Trigger { Resolve, Reflect }
+
+    /// <summary>Size and write time of the exe: which bytes a descriptor set was taken from.</summary>
+    private readonly record struct ExeStamp(long Size, DateTime ModifiedUtc)
+    {
+        public static ExeStamp? Of(string path)
+        {
+            var info = new FileInfo(path);
+            return info.Exists ? new ExeStamp(info.Length, info.LastWriteTimeUtc) : null;
+        }
+
+        /// <summary>False only when the meta records a different exe; unknown counts as a match.</summary>
+        public static bool Matches(ProtoCacheMeta? meta, ExeStamp? exe) =>
+            meta?.ExeSize is not { } size || meta.ExeModified is not { } modified || exe is not { } current
+            || (size == current.Size && modified.UtcTicks == current.ModifiedUtc.Ticks);
+    }
+
+    private readonly record struct BuildRef(string Channel, string BuildKey, ExeStamp? Exe);
 
     private readonly ActiveProtoSource _active;
     private readonly BundledProtoSource _bundled;
@@ -33,10 +60,18 @@ public sealed class ProtoResolver : BackgroundService
     private readonly Extractor _extract;
     private readonly ReflectionFetcher _reflect;
     private readonly ILogger<ProtoResolver>? _logger;
+    private readonly TimeProvider _time;
+    private readonly TimeSpan _settleTime;
     private readonly Channel<Trigger> _triggers = Channel.CreateUnbounded<Trigger>(new UnboundedChannelOptions { SingleReader = true });
 
     private int _reflectionAttempted;
-    private (string Channel, string BuildKey)? _resolvedFor;
+    private int _retryScheduled;
+
+    /// <summary>The build and exe the active source was resolved for.</summary>
+    private BuildRef? _resolvedFor;
+
+    /// <summary>The build and exe extraction last failed for: not retried until one of them changes.</summary>
+    private BuildRef? _failedFor;
 
     public ProtoResolver(
         ActiveProtoSource active,
@@ -47,7 +82,9 @@ public sealed class ProtoResolver : BackgroundService
         TelemetryTarget target,
         ILogger<ProtoResolver>? logger = null,
         Extractor? extract = null,
-        ReflectionFetcher? reflect = null)
+        ReflectionFetcher? reflect = null,
+        TimeProvider? time = null,
+        TimeSpan? settleTime = null)
     {
         _active = active;
         _bundled = bundled;
@@ -58,6 +95,8 @@ public sealed class ProtoResolver : BackgroundService
         _logger = logger;
         _extract = extract ?? ((path, ct) => ExeDescriptorExtractor.Extract(path, ct: ct));
         _reflect = reflect ?? FetchByReflection;
+        _time = time ?? TimeProvider.System;
+        _settleTime = settleTime ?? SettleTime;
     }
 
     /// <summary>True once the one reflection attempt of this run has been made.</summary>
@@ -113,9 +152,10 @@ public sealed class ProtoResolver : BackgroundService
             return;
         }
 
-        var key = (install.Channel, install.BuildKey());
-        if (_resolvedFor == key) return;
-        var build = new ProtoBuild(install.Channel, key.Item2, install.Manifest?.Branch, install.Manifest?.Changelist);
+        var exe = ExeStamp.Of(install.ExePath);
+        var key = new BuildRef(install.Channel, install.BuildKey(), exe);
+        if (_resolvedFor == key || _failedFor == key) return;
+        var build = new ProtoBuild(install.Channel, key.BuildKey, install.Manifest?.Branch, install.Manifest?.Changelist);
 
         // Reflection descriptors describe the running game; keep them while that build is active.
         if (_active.Current.Name == "reflection" && _active.Build == build)
@@ -124,37 +164,81 @@ public sealed class ProtoResolver : BackgroundService
             return;
         }
 
-        var cached = _cache.TryLoad(install.Channel, key.Item2, out _);
+        var cached = _cache.TryLoad(install.Channel, key.BuildKey, out var meta);
+        if (cached is not null && !ExeStamp.Matches(meta, exe))
+        {
+            _logger?.LogInformation("[proto] cached protos for {Channel} {Build} came from a different exe; extracting again", install.Channel, key.BuildKey);
+            cached = null;
+        }
         if (cached is not null && Create("cache", cached, out var fromCache))
         {
             _active.Set(fromCache!, build);
             _resolvedFor = key;
+            _failedFor = null;
             return;
         }
 
         // Cache miss: keep decoding with what we have (bundled) while the exe is scanned.
         if (_active.Current.Name != "bundled") _active.Set(_bundled, null);
-        _logger?.LogInformation("[proto] no cached protos for {Channel} {Build}; extracting from {Exe}…", install.Channel, key.Item2, install.ExePath);
+
+        if (exe is { } stamp && !IsRunningFrom(install))
+        {
+            var age = _time.GetUtcNow().UtcDateTime - stamp.ModifiedUtc;
+            if (age < _settleTime)
+            {
+                _logger?.LogInformation("[proto] {Exe} was modified {Seconds:0}s ago (patching?); extracting once it has settled", install.ExePath, Math.Max(0, age.TotalSeconds));
+                ScheduleRetry(_settleTime - age + TimeSpan.FromSeconds(1), ct);
+                return;
+            }
+        }
+
+        _logger?.LogInformation("[proto] no cached protos for {Channel} {Build}; extracting from {Exe}…", install.Channel, key.BuildKey, install.ExePath);
         var started = DateTimeOffset.UtcNow;
         try
         {
             var set = await Task.Run(() => _extract(install.ExePath, ct), ct);
-            if (Create("extracted", set, out var extracted))
+            if (!Create("extracted", set, out var extracted))
             {
-                _logger?.LogInformation("[proto] extracted {Files} descriptor files in {Ms} ms", set.File.Count, (int)(DateTimeOffset.UtcNow - started).TotalMilliseconds);
-                Save(set, install, key.Item2, "extracted");
-                // The game may have changed while scanning; only apply if this is still the active build.
-                if (_game.Current.Active?.Channel == install.Channel && _game.Current.Active.BuildKey() == key.Item2)
-                {
-                    _active.Set(extracted!, build);
-                }
+                _failedFor = key;
+                return;
+            }
+            _logger?.LogInformation("[proto] extracted {Files} descriptor files in {Ms} ms", set.File.Count, (int)(DateTimeOffset.UtcNow - started).TotalMilliseconds);
+            Save(set, install, key.BuildKey, "extracted");
+            _failedFor = null;
+            // The game may have changed while scanning; only apply if this is still the active build.
+            // Otherwise the trigger queued by that change resolves the new one (from the cache, if it comes back here).
+            if (_game.Current.Active is { } current && current.Channel == install.Channel && current.BuildKey() == key.BuildKey)
+            {
+                _active.Set(extracted!, build);
+                _resolvedFor = key;
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning("[proto] extraction from {Exe} failed: {Reason}. Using the bundled protos.", install.ExePath, ex.Message);
+            _logger?.LogWarning("[proto] extraction from {Exe} failed: {Reason}. Using the bundled protos until the exe changes.", install.ExePath, ex.Message);
+            _failedFor = key;
         }
-        _resolvedFor = key;
+    }
+
+    private bool IsRunningFrom(GameInstall install) =>
+        _game.Current.Running?.ExePath is { } running && string.Equals(running, install.ExePath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Queues one more resolve after <paramref name="delay"/> (at most one pending at a time).</summary>
+    private void ScheduleRetry(TimeSpan delay, CancellationToken ct)
+    {
+        if (Interlocked.Exchange(ref _retryScheduled, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delay, _time, ct);
+                Volatile.Write(ref _retryScheduled, 0);
+                _triggers.Writer.TryWrite(Trigger.Resolve);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+        }, CancellationToken.None);
     }
 
     /// <summary>The single reflection attempt of this app run. Public so tests can drive it.</summary>
@@ -184,7 +268,7 @@ public sealed class ProtoResolver : BackgroundService
             {
                 _logger?.LogWarning("[proto] reflected descriptors differ from the cache for {Channel} {Build}; cache overwritten", install.Channel, key);
             }
-            _resolvedFor = (install.Channel, key);
+            _resolvedFor = new BuildRef(install.Channel, key, ExeStamp.Of(install.ExePath));
         }
         _active.Set(source!, build);
     }

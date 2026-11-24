@@ -59,4 +59,23 @@ public sealed class AutostartTests : IDisposable
         current.Refresh();
         Assert.False(current.IsEnabled);
     }
+
+    [Fact]
+    public void Refresh_leaves_an_entry_for_another_exe_that_still_exists()
+    {
+        var installed = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"), "sc data tunnel.exe");
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        File.WriteAllBytes(installed, []);
+        try
+        {
+            Create(installed).SetEnabled(true);
+            Create(@"C:\dev\bin\Debug\sc-data-tunnel.exe").Refresh();
+            using var run = Registry.CurrentUser.OpenSubKey(_base + @"\Run");
+            Assert.Equal($"\"{installed}\"", run!.GetValue("sc-data-tunnel"));
+        }
+        finally
+        {
+            File.Delete(installed);
+        }
+    }
 }

@@ -12,7 +12,11 @@ public interface IAutostart
 
     void SetEnabled(bool enabled);
 
-    /// <summary>When enabled but pointing at another exe (moved, updated), point it at this one.</summary>
+    /// <summary>
+    /// When enabled but pointing at an exe that no longer exists (the app was moved), point it at
+    /// this one. A different exe that still exists (e.g. an installed copy while a dev build runs)
+    /// is left alone.
+    /// </summary>
     void Refresh();
 }
 
@@ -73,9 +77,24 @@ public sealed class WindowsRunKeyAutostart(string exePath, string valueName = "s
     public void Refresh()
     {
         using var run = Registry.CurrentUser.OpenSubKey(_runKey, writable: true);
-        if (run?.GetValue(valueName) is string current && !string.Equals(current, Command, StringComparison.OrdinalIgnoreCase))
+        if (run?.GetValue(valueName) is string current
+            && !string.Equals(current, Command, StringComparison.OrdinalIgnoreCase)
+            && !File.Exists(ExeOf(current)))
         {
             run.SetValue(valueName, Command, RegistryValueKind.String);
         }
+    }
+
+    /// <summary>The exe of a Run command: <c>"C:\a b\x.exe" --flag</c> → <c>C:\a b\x.exe</c>.</summary>
+    internal static string ExeOf(string command)
+    {
+        var text = command.Trim();
+        if (text.StartsWith('"'))
+        {
+            var end = text.IndexOf('"', 1);
+            return end < 0 ? text[1..] : text[1..end];
+        }
+        var space = text.IndexOf(' ');
+        return space < 0 ? text : text[..space];
     }
 }

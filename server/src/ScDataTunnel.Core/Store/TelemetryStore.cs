@@ -30,7 +30,7 @@ public sealed class TelemetryStore
         ILogger<TelemetryStore>? logger = null)
     {
         _sectionNames = sectionNames.ToArray();
-        _eventsBufferSize = eventsBufferSize;
+        _eventsBufferSize = Math.Max(0, eventsBufferSize);
         _time = time ?? TimeProvider.System;
         _logger = logger;
         _sections = sectionNames.ToDictionary(n => n, _ => SectionState.Empty);
@@ -79,7 +79,9 @@ public sealed class TelemetryStore
                     events = PushEvents(value, now);
                     continue;
                 }
-                // Unknown fields (shouldn't happen) are still stored so nothing is lost.
+                // Only sections of the active source: a frame decoded by the previous source right
+                // after ResetSections would otherwise bring back a section that no longer exists.
+                if (!_sections.ContainsKey(name)) continue;
                 _sections[name] = new SectionState(value, now);
                 sections.Add(name);
             }

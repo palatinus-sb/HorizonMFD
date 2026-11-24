@@ -63,12 +63,19 @@ public static class DynamicJsonDecoder
     private static DynMessage Parse(MessageDescriptor descriptor, ReadOnlySpan<byte> data)
     {
         var message = new DynMessage(descriptor);
-        MergeFrom(message, new CodedInputStream(data.ToArray()));
+        MergeFrom(message, new CodedInputStream(data.ToArray()), depth: 0);
         return message;
     }
 
-    private static void MergeFrom(DynMessage message, CodedInputStream input)
+    /// <summary>
+    /// Same as protobuf's default. Each nested message gets its own <see cref="CodedInputStream"/>, so
+    /// the stream's own recursion limit never applies; without this, deep nesting overflows the stack.
+    /// </summary>
+    public const int MaxDepth = 100;
+
+    private static void MergeFrom(DynMessage message, CodedInputStream input, int depth)
     {
+        if (depth > MaxDepth) throw new InvalidOperationException($"Message nesting exceeds {MaxDepth} levels");
         uint tag;
         while ((tag = input.ReadTag()) != 0)
         {
@@ -83,7 +90,7 @@ public static class DynamicJsonDecoder
             if (field.IsMap)
             {
                 if (wireType != WireFormat.WireType.LengthDelimited) { input.SkipLastField(); continue; }
-                ReadMapEntry(message, field, input);
+                ReadMapEntry(message, field, input, depth);
                 continue;
             }
 
@@ -100,7 +107,7 @@ public static class DynamicJsonDecoder
                 }
                 else if (wireType == ExpectedWireType(field.FieldType))
                 {
-                    list.Add(ReadValue(field, input));
+                    list.Add(ReadValue(field, input, depth));
                 }
                 else
                 {
@@ -122,7 +129,7 @@ public static class DynamicJsonDecoder
                 {
                     existing = message.Values[field.FieldNumber] = new DynMessage(field.MessageType);
                 }
-                MergeFrom((DynMessage)existing, new CodedInputStream(input.ReadBytes().ToByteArray()));
+                MergeFrom((DynMessage)existing, new CodedInputStream(input.ReadBytes().ToByteArray()), depth + 1);
             }
             else
             {
@@ -131,11 +138,11 @@ public static class DynamicJsonDecoder
         }
     }
 
-    private static void ReadMapEntry(DynMessage message, FieldDescriptor field, CodedInputStream input)
+    private static void ReadMapEntry(DynMessage message, FieldDescriptor field, CodedInputStream input, int depth)
     {
         var entryType = field.MessageType;
         var entry = new DynMessage(entryType);
-        MergeFrom(entry, new CodedInputStream(input.ReadBytes().ToByteArray()));
+        MergeFrom(entry, new CodedInputStream(input.ReadBytes().ToByteArray()), depth + 1);
         var keyField = entryType.FindFieldByNumber(1);
         var valueField = entryType.FindFieldByNumber(2);
         var key = entry.Values.TryGetValue(1, out var k) ? k : DefaultValue(keyField);
@@ -149,11 +156,11 @@ public static class DynamicJsonDecoder
         map.Set(key, value);
     }
 
-    private static object ReadValue(FieldDescriptor field, CodedInputStream input)
+    private static object ReadValue(FieldDescriptor field, CodedInputStream input, int depth)
     {
         if (field.FieldType != FieldType.Message) return ReadScalar(field.FieldType, input);
         var nested = new DynMessage(field.MessageType);
-        MergeFrom(nested, new CodedInputStream(input.ReadBytes().ToByteArray()));
+        MergeFrom(nested, new CodedInputStream(input.ReadBytes().ToByteArray()), depth + 1);
         return nested;
     }
 

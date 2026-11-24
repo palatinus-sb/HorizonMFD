@@ -143,8 +143,54 @@ public sealed class EndpointTests : IAsyncLifetime
     [InlineData("-5")]
     [InlineData("2h")]
     [InlineData("ms")]
+    [InlineData("99999999999999999999")]
+    [InlineData("99999999999999999m")]
     public void Rejects_bad_max_age(string raw) =>
         Assert.False(ScDataTunnel.Core.Http.Endpoints.TryParseDuration(raw, out _));
+
+    [Theory]
+    [InlineData("/telemetry?maxAge=99999999999999999999")]
+    [InlineData("/telemetry/actor?maxAge=99999999999999999999")]
+    [InlineData("/telemetry/events?since=1e20")]
+    [InlineData("/telemetry/events?since=-1e20")]
+    public async Task Out_of_range_values_are_a_400_not_a_500(string url)
+    {
+        var response = await _http.GetAsync(url, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Stream_ends_when_the_app_stops()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var response = await _http.GetAsync("/telemetry/stream", HttpCompletionOption.ResponseHeadersRead, ct);
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+        Assert.Equal("snapshot", (await ReadEvent(reader, ct)).Name);
+
+        _app.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().StopApplication();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        while (await reader.ReadLineAsync(timeout.Token) is not null) { }
+    }
+
+    [Fact]
+    public async Task Debug_page_works_with_a_trailing_slash_on_the_web_root()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = _webDir }, startBackgroundServices: false);
+        builder.Services.AddSingleton(new ScDataTunnel.Core.Http.WebRoot(_webDir + Path.DirectorySeparatorChar));
+        await using var app = builder.Build();
+        app.MapScDataTunnel();
+        await app.StartAsync(ct);
+        using var http = app.GetTestClient();
+
+        var asset = await http.GetAsync("/debug/assets/app-123.js", ct);
+        Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
+        Assert.Equal("console.log(1)", await asset.Content.ReadAsStringAsync(ct));
+        Assert.Equal(_webDir, AppPaths.ResolveDir(_webDir + Path.DirectorySeparatorChar));
+    }
 
     [Fact]
     public async Task Max_age_hides_stale_sections()

@@ -158,6 +158,45 @@ public class DecoderEquivalenceTests
     }
 
     [Fact]
+    public void Rejects_messages_nested_deeper_than_the_limit()
+    {
+        // message Node { Node child = 1; }
+        var file = new FileDescriptorProto { Name = "node.proto", Package = "t", Syntax = "proto3" };
+        file.MessageType.Add(new DescriptorProto
+        {
+            Name = "Node",
+            Field =
+            {
+                new FieldDescriptorProto
+                {
+                    Name = "child", Number = 1, TypeName = ".t.Node",
+                    Type = FieldDescriptorProto.Types.Type.Message,
+                    Label = FieldDescriptorProto.Types.Label.Optional,
+                },
+            },
+        });
+        var node = FileDescriptor.BuildFromByteStrings([file.ToByteString()])[0].MessageTypes[0];
+
+        static byte[] Nested(int depth)
+        {
+            var bytes = Array.Empty<byte>();
+            for (var i = 0; i < depth; i++)
+            {
+                using var stream = new MemoryStream();
+                var output = new CodedOutputStream(stream);
+                output.WriteTag(1, WireFormat.WireType.LengthDelimited);
+                output.WriteBytes(ByteString.CopyFrom(bytes));
+                output.Flush();
+                bytes = stream.ToArray();
+            }
+            return bytes;
+        }
+
+        Assert.StartsWith("""{"child":{"child":""", DynamicJsonDecoder.ToJson(node, Nested(DynamicJsonDecoder.MaxDepth)));
+        Assert.Throws<InvalidOperationException>(() => DynamicJsonDecoder.ToJson(node, Nested(DynamicJsonDecoder.MaxDepth + 2)));
+    }
+
+    [Fact]
     public void Rejects_sets_without_the_telemetry_service()
     {
         var set = new FileDescriptorSet();

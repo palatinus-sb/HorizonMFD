@@ -121,6 +121,26 @@ public class TelemetryStoreTests
     }
 
     [Fact]
+    public void A_late_frame_from_the_previous_source_does_not_bring_back_a_removed_section()
+    {
+        var store = NewStore();
+        store.ResetSections(["actor", "events"], "extracted", null);
+        store.Ingest(Frames.Decode(Frames.Turret(true)));
+
+        Assert.Null(store.GetSection("turret"));
+        Assert.Equal(["actor", "events"], store.GetAllSections().Keys.Order());
+        Assert.Equal(1, store.Status.FramesReceived);
+    }
+
+    [Fact]
+    public void A_negative_events_buffer_keeps_no_events_instead_of_throwing()
+    {
+        var store = NewStore(eventsBuffer: -1);
+        store.Ingest(Frames.Decode(Frames.Events(Sc.Game.Telemetry.V1.GameEvent.Types.GameEventType.ActorSpawn)));
+        Assert.Empty(store.GetEvents());
+    }
+
+    [Fact]
     public void A_failing_listener_does_not_stop_others()
     {
         var store = NewStore();

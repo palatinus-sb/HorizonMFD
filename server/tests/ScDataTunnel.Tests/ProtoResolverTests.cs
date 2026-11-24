@@ -21,15 +21,92 @@ public class ProtoResolverTests
         public Func<FileDescriptorSet> Reflect = () => throw new Grpc.Core.RpcException(new Grpc.Core.Status(Grpc.Core.StatusCode.Unimplemented, "no reflection"));
         public readonly ProtoResolver Resolver;
 
-        public Harness()
+        /// <param name="exePath">A real file to use as the exe (the default path doesn't exist, so no exe checks apply).</param>
+        public Harness(string? exePath = null, TimeSpan? settleTime = null)
         {
+            if (exePath is not null) Locator.Installs = [FakeLocator.Install("LIVE", "b1", exePath: exePath)];
             Monitor = new GameMonitor(Locator, "auto");
             Monitor.Refresh(rescanInstalls: true);
             Active.Changed += (s, b) => Store.ResetSections(s.SectionNames, s.Name, b);
             Resolver = new ProtoResolver(Active, Frames.Protos, Cache, Monitor, Store, new TelemetryTarget("auto", Monitor),
                 extract: (_, _) => { Extractions++; return Extract(); },
-                reflect: (_, _) => { ReflectionCalls++; return Task.FromResult(Reflect()); });
+                reflect: (_, _) => { ReflectionCalls++; return Task.FromResult(Reflect()); },
+                settleTime: settleTime);
         }
+    }
+
+    /// <summary>A stand-in exe last written <paramref name="age"/> ago.</summary>
+    private static string TempExe(TimeSpan age)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "StarCitizen.exe");
+        File.WriteAllBytes(path, [1, 2, 3]);
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow - age);
+        return path;
+    }
+
+    [Fact]
+    public async Task A_failed_extraction_is_retried_once_the_exe_changes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var exe = TempExe(TimeSpan.FromHours(1));
+        var fail = true;
+        var h = new Harness(exe);
+        h.Extract = () => fail ? throw new IOException("file in use") : BundledProtoSource.DescriptorSet();
+
+        await h.Resolver.ResolveAsync(ct);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions);
+        Assert.Equal("bundled", h.Active.Current.Name);
+
+        fail = false;
+        File.SetLastWriteTimeUtc(exe, DateTime.UtcNow.AddMinutes(-30)); // patched
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(2, h.Extractions);
+        Assert.Equal("extracted", h.Active.Current.Name);
+    }
+
+    [Fact]
+    public async Task A_recently_written_exe_is_not_scanned_until_the_game_runs_from_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var exe = TempExe(TimeSpan.Zero);
+        var h = new Harness(exe, settleTime: TimeSpan.FromMinutes(5));
+
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(0, h.Extractions);
+        Assert.Equal("bundled", h.Active.Current.Name);
+
+        h.Locator.Running = [new RunningGame(1234, exe, "LIVE")];
+        h.Monitor.Refresh(rescanInstalls: false);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions);
+        Assert.Equal("extracted", h.Active.Current.Name);
+    }
+
+    [Fact]
+    public async Task A_cache_entry_taken_from_a_different_exe_is_extracted_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var exe = TempExe(TimeSpan.FromHours(1));
+        var h = new Harness(exe);
+        h.Cache.Save(BundledProtoSource.DescriptorSet(), new ProtoCacheMeta
+        {
+            Channel = "LIVE", BuildKey = "b1", Origin = "extracted", SavedAt = DateTimeOffset.UtcNow,
+            ExeSize = 999, ExeModified = DateTimeOffset.UtcNow.AddDays(-3),
+        });
+
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions);
+        Assert.Equal("extracted", h.Active.Current.Name);
+
+        // The rewritten entry matches this exe, so a new run uses it.
+        var next = new Harness(exe);
+        next.Cache.Save(h.Cache.TryLoad("LIVE", "b1", out var meta)!, meta!);
+        await next.Resolver.ResolveAsync(ct);
+        Assert.Equal("cache", next.Active.Current.Name);
+        Assert.Equal(0, next.Extractions);
     }
 
     [Fact]
@@ -61,7 +138,7 @@ public class ProtoResolverTests
         Assert.Equal("bundled", h.Active.Current.Name);
         Assert.Equal(1, h.Extractions);
 
-        await h.Resolver.ResolveAsync(ct); // same build: not retried
+        await h.Resolver.ResolveAsync(ct); // same build and exe: not retried
         Assert.Equal(1, h.Extractions);
     }
 

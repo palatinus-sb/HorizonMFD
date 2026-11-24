@@ -103,6 +103,8 @@ public sealed class TelemetryClient : BackgroundService
 
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 Volatile.Write(ref _attempt, attempt);
+                // A change raised before _attempt was set found nothing to cancel.
+                if (_target.Address != address) attempt.Cancel();
                 var receivedAny = false;
                 string reason;
                 try
@@ -156,6 +158,7 @@ public sealed class TelemetryClient : BackgroundService
 
                 using var wait = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 Volatile.Write(ref _attempt, wait); // a target change also cuts the wait short
+                if (_target.Address != channelAddress) wait.Cancel();
                 try
                 {
                     await Task.Delay(backoff, _time, wait.Token);
@@ -186,13 +189,17 @@ public sealed class TelemetryClient : BackgroundService
 
     private void Ingest(byte[] frame)
     {
+        var source = _protos.Current;
+        IReadOnlyList<KeyValuePair<string, System.Text.Json.JsonElement>> sections;
         try
         {
-            _store.Ingest(_protos.Current.Decode(frame));
+            sections = source.Decode(frame);
         }
         catch (Exception ex) when (ex is Google.Protobuf.InvalidProtocolBufferException or InvalidOperationException or System.Text.Json.JsonException)
         {
-            _logger.LogWarning(ex, "[grpc] could not decode frame ({Length} bytes) with {Source} protos", frame.Length, _protos.Current.Name);
+            _logger.LogWarning(ex, "[grpc] could not decode frame ({Length} bytes) with {Source} protos", frame.Length, source.Name);
+            return;
         }
+        _store.Ingest(sections);
     }
 }

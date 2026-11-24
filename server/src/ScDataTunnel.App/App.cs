@@ -136,8 +136,13 @@ public sealed class App : Application
         desktop.Shutdown();
     }
 
+    /// <summary>
+    /// Only when running as our own exe: started as <c>dotnet sc-data-tunnel.dll</c>, the process
+    /// path is dotnet.exe, which would make a broken Run entry.
+    /// </summary>
     private static IAutostart CreateAutostart() =>
         OperatingSystem.IsWindows() && Environment.ProcessPath is { } exe
+            && string.Equals(Path.GetFileNameWithoutExtension(exe), typeof(App).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase)
             ? new WindowsRunKeyAutostart(exe)
             : new NoAutostart();
 
