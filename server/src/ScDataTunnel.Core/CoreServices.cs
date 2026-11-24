@@ -1,0 +1,98 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using ScDataTunnel.Core.Game;
+using ScDataTunnel.Core.Grpc;
+using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Protos;
+using ScDataTunnel.Core.Settings;
+using ScDataTunnel.Core.Store;
+
+namespace ScDataTunnel.Core;
+
+/// <summary>Shared wiring for the tray app, headless runs and tests.</summary>
+public static class CoreServices
+{
+    /// <param name="startBackgroundServices">
+    /// False in tests that feed the store directly: no game monitor, proto resolver or gRPC client.
+    /// </param>
+    public static IServiceCollection AddScDataTunnelCore(
+        this IServiceCollection services, AppSettings settings, bool startBackgroundServices = true)
+    {
+        services.AddSingleton(settings);
+        services.AddSingleton<BundledProtoSource>();
+        services.AddSingleton(sp => new ActiveProtoSource(sp.GetRequiredService<BundledProtoSource>()));
+        services.AddSingleton(new WebRoot(AppPaths.ResolveDir(settings.WebDir)));
+        services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
+        services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
+        services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
+        services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
+
+        services.AddSingleton(sp =>
+        {
+            var protos = sp.GetRequiredService<ActiveProtoSource>().Current;
+            var game = sp.GetRequiredService<GameMonitor>();
+            var store = new TelemetryStore(
+                protos.SectionNames,
+                sp.GetRequiredService<TelemetryTarget>().Address,
+                protos.Name,
+                settings.EventsBuffer,
+                sp.GetService<TimeProvider>(),
+                sp.GetService<ILogger<TelemetryStore>>());
+            store.SetGame(GameStatus.From(game.Current));
+            game.Changed += state => store.SetGame(GameStatus.From(state));
+            return store;
+        });
+
+        services.AddSingleton(sp => new ProtoResolver(
+            sp.GetRequiredService<ActiveProtoSource>(),
+            sp.GetRequiredService<BundledProtoSource>(),
+            sp.GetRequiredService<ProtoCache>(),
+            sp.GetRequiredService<GameMonitor>(),
+            sp.GetRequiredService<TelemetryStore>(),
+            sp.GetRequiredService<TelemetryTarget>(),
+            sp.GetService<ILogger<ProtoResolver>>()));
+
+        services.AddSingleton(sp => new TelemetryClient(
+            sp.GetRequiredService<TelemetryTarget>(),
+            sp.GetRequiredService<ActiveProtoSource>(),
+            sp.GetRequiredService<TelemetryStore>(),
+            sp.GetRequiredService<ILogger<TelemetryClient>>()));
+
+        if (startBackgroundServices)
+        {
+            // Order matters: the first game scan runs in GameMonitor.StartAsync, before the resolver
+            // and the client read the active install and address.
+            services.AddHostedService(sp => sp.GetRequiredService<GameMonitor>());
+            services.AddHostedService(sp => sp.GetRequiredService<ProtoResolver>());
+            services.AddHostedService(sp => sp.GetRequiredService<TelemetryClient>());
+        }
+        return services;
+    }
+
+    /// <summary>Adds the HTTP rules and maps every endpoint.</summary>
+    public static WebApplication MapScDataTunnel(this WebApplication app)
+    {
+        app.UseScDataTunnelHttpRules();
+        app.MapScDataTunnelEndpoints();
+        return app;
+    }
+
+    /// <summary>Builds the web host on <see cref="AppSettings.HttpHost"/>:<see cref="AppSettings.HttpPort"/>.</summary>
+    public static WebApplication BuildWebApp(AppSettings settings, string[] args, Action<WebApplicationBuilder>? configure = null)
+    {
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        builder.WebHost.UseUrls($"http://{settings.HttpHost}:{settings.HttpPort}");
+        builder.Services.AddScDataTunnelCore(settings);
+        configure?.Invoke(builder);
+
+        var app = builder.Build();
+        app.MapScDataTunnel();
+        return app;
+    }
+}

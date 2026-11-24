@@ -1,0 +1,22 @@
+name: .NET
+
+on:
+  push:
+    branches: [main]
+    paths: ["server/**", "proto/**", "global.json", ".github/workflows/dotnet.yml"]
+  pull_request:
+    paths: ["server/**", "proto/**", "global.json", ".github/workflows/dotnet.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build server -c Release
+      - run: dotnet test server -c Release --no-build

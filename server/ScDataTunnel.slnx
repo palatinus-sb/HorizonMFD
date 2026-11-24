@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ScDataTunnel.App/ScDataTunnel.App.csproj" />
+    <Project Path="src/ScDataTunnel.Core/ScDataTunnel.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ScDataTunnel.Tests/ScDataTunnel.Tests.csproj" />
+  </Folder>
+</Solution>

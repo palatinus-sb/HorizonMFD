@@ -1,0 +1,164 @@
+using Sc.Game.Telemetry.V1;
+using ScDataTunnel.Core.Store;
+using EventType = Sc.Game.Telemetry.V1.GameEvent.Types.GameEventType;
+
+namespace ScDataTunnel.Tests;
+
+public class TelemetryStoreTests
+{
+    private static TelemetryStore NewStore(int eventsBuffer = 100) =>
+        new(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", eventsBuffer);
+
+    [Fact]
+    public void Starts_empty_and_disconnected()
+    {
+        var store = NewStore();
+        Assert.False(store.Status.Connected);
+        Assert.All(store.GetAllSections().Values, s => Assert.Equal(SectionState.Empty, s));
+        Assert.Empty(store.GetEvents());
+    }
+
+    [Fact]
+    public void Ingest_updates_section_and_status()
+    {
+        var store = NewStore();
+        StoreChange? change = null;
+        store.Changed += c => change = c;
+
+        store.Ingest(Frames.Decode(Frames.Actor()));
+
+        var actor = store.GetSection("actor")!;
+        Assert.NotNull(actor.Data);
+        Assert.NotNull(actor.UpdatedAt);
+        Assert.Equal(0, actor.UpdatedAt!.Value.Ticks % TimeSpan.TicksPerMillisecond);
+        Assert.True(store.Status.Connected);
+        Assert.Equal(1, store.Status.FramesReceived);
+        Assert.Equal(actor.UpdatedAt, store.Status.ConnectedSince);
+        Assert.Equal(["actor"], change!.Sections);
+    }
+
+    [Fact]
+    public void Sections_keep_their_value_when_a_frame_omits_them()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor(seat: "first")));
+        store.Ingest(Frames.Decode(Frames.Turret(true)));
+
+        var seat = store.GetSection("actor")!.Data!.Value.GetProperty("state").GetProperty("seat_name").GetString();
+        Assert.Equal("first", seat);
+        Assert.NotNull(store.GetSection("turret")!.Data);
+    }
+
+    [Fact]
+    public void Events_are_unwrapped_and_kept_in_a_ring_buffer()
+    {
+        var store = NewStore(eventsBuffer: 3);
+        StoreChange? change = null;
+        store.Changed += c => change = c;
+
+        store.Ingest(Frames.Decode(Frames.Events(EventType.ActorSpawn, EventType.ActorEnterSeat)));
+        Assert.Equal(2, change!.Events.Count);
+        Assert.Empty(change.Sections);
+
+        store.Ingest(Frames.Decode(Frames.Events(EventType.ActorLeaveSeat, EventType.ActorDead)));
+
+        var events = store.GetEvents();
+        Assert.Equal([2L, 3L, 4L], events.Select(e => e.Seq));
+        Assert.Equal("GAME_EVENT_TYPE_ACTOR_DEAD", events[^1].Event.GetProperty("type").GetString());
+        Assert.NotNull(store.GetSection("events")!.Data);
+    }
+
+    [Fact]
+    public void GetEvents_filters_by_received_time()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Events(EventType.ActorSpawn)));
+        var first = store.GetEvents()[0].ReceivedAt;
+
+        Assert.Empty(store.GetEvents(first));
+        Assert.Single(store.GetEvents(first.AddMilliseconds(-1)));
+    }
+
+    [Fact]
+    public void MarkDisconnected_keeps_data_and_records_the_error()
+    {
+        var store = NewStore();
+        TelemetryStatus? connection = null;
+        store.ConnectionChanged += s => connection = s;
+        store.Ingest(Frames.Decode(Frames.Actor()));
+        Assert.True(connection!.Connected);
+
+        store.MarkDisconnected("Unavailable: boom");
+
+        Assert.False(store.Status.Connected);
+        Assert.Null(store.Status.ConnectedSince);
+        Assert.Equal("Unavailable: boom", store.Status.LastError);
+        Assert.False(connection.Connected);
+        Assert.NotNull(store.GetSection("actor")!.Data);
+
+        store.MarkDisconnected();
+        Assert.Equal("Unavailable: boom", store.Status.LastError);
+    }
+
+    [Fact]
+    public void ResetSections_keeps_matching_data()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor()));
+        StoreChange? change = null;
+        store.Changed += c => change = c;
+
+        var build = new ScDataTunnel.Core.Protos.ProtoBuild("LIVE", "b1", "sc-alpha-4.10.0", "1");
+        store.ResetSections(["actor", "turret", "new_section", "events"], "extracted", build);
+
+        Assert.Equal(["actor", "turret", "new_section", "events"], store.SectionNames);
+        Assert.NotNull(store.GetSection("actor")!.Data);
+        Assert.Equal(SectionState.Empty, store.GetSection("new_section"));
+        Assert.Null(store.GetSection("vehicle"));
+        Assert.Equal("extracted", store.Status.ProtoSource);
+        Assert.Equal(build, store.Status.ProtoBuild);
+        Assert.Equal(["actor", "turret", "new_section"], change!.Sections);
+    }
+
+    [Fact]
+    public void A_late_frame_from_the_previous_source_does_not_bring_back_a_removed_section()
+    {
+        var store = NewStore();
+        store.ResetSections(["actor", "events"], "extracted", null);
+        store.Ingest(Frames.Decode(Frames.Turret(true)));
+
+        Assert.Null(store.GetSection("turret"));
+        Assert.Equal(["actor", "events"], store.GetAllSections().Keys.Order());
+        Assert.Equal(1, store.Status.FramesReceived);
+    }
+
+    [Fact]
+    public void A_negative_events_buffer_keeps_no_events_instead_of_throwing()
+    {
+        var store = NewStore(eventsBuffer: -1);
+        store.Ingest(Frames.Decode(Frames.Events(Sc.Game.Telemetry.V1.GameEvent.Types.GameEventType.ActorSpawn)));
+        Assert.Empty(store.GetEvents());
+    }
+
+    [Fact]
+    public void A_failing_listener_does_not_stop_others()
+    {
+        var store = NewStore();
+        var called = false;
+        store.Changed += _ => throw new InvalidOperationException("listener bug");
+        store.Changed += _ => called = true;
+
+        store.Ingest(Frames.Decode(Frames.Turret(true)));
+        Assert.True(called);
+    }
+
+    [Fact]
+    public void Unknown_wrapper_shapes_fall_back_to_a_single_event()
+    {
+        var single = System.Text.Json.JsonDocument.Parse("""{"type":"X","extra":1}""").RootElement;
+        Assert.Single(TelemetryStore.ToEventList(single));
+
+        var array = System.Text.Json.JsonDocument.Parse("""[{"a":1},{"a":2}]""").RootElement;
+        Assert.Equal(2, TelemetryStore.ToEventList(array).Count());
+    }
+}

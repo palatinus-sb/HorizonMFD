@@ -35,6 +35,55 @@ yarn dev        # server (tsx watch) + debug page (Vite) together
 yarn build && yarn start
 ```
 
+## Desktop app (.NET, preview)
+
+A .NET 10 rewrite of the server lives in [server/](server/) (see [docs/PLAN.md](docs/PLAN.md), feature 2).
+It serves the same endpoints, plus `maxAge` and `/schema`, and runs in the system tray. The tray icon
+is green while frames arrive, amber when connected without recent frames, and red while waiting for
+the game. Its tooltip shows the detected channel and build. Its menu has *Open debug page*,
+*Open log folder*, *Start with Windows* (off by default) and *Quit*.
+
+It finds the game by itself, from the running `StarCitizen.exe`, the RSI Launcher log, or the
+default install folder. It reads the build from `build_manifest.id` and the gRPC port from the
+channel's `USER.cfg`.
+
+Protos are taken from the game rather than from `proto/`. Reflection is tried once per start (the
+game doesn't offer it as of 4.10). Otherwise the descriptors are extracted from `StarCitizen.exe`
+once per game build and cached in `%APPDATA%\sc-data-tunnel\protos\<channel>\<buildId>\`. The protos
+bundled at build time are only a fallback.
+
+```sh
+yarn build                                   # builds the debug page into dist/web (optional)
+dotnet run --project server/src/ScDataTunnel.App               # tray app
+dotnet run --project server/src/ScDataTunnel.App -- --headless # server only, logs to the console
+dotnet test server
+dotnet publish server/src/ScDataTunnel.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+```
+
+Settings are read from `%APPDATA%\sc-data-tunnel\settings.json`, which is created with defaults on
+first run:
+
+| Setting            | Default    | Notes |
+| ------------------ | ---------- | ----- |
+| `grpcAddress`      | `auto`     | `auto` = `127.0.0.1` and the port from the active channel's `USER.cfg` (else LIVE 2942, others 50051), or an explicit `host:port` |
+| `channel`          | `auto`     | `auto` = the running game's channel, else LIVE; or `PTU`, `EPTU`, … |
+| `gameDir`          | `null`     | The `StarCitizen` folder (holding `LIVE`, `PTU`, …) when it isn't found automatically |
+| `httpHost`, `httpPort`, `eventsBuffer`, `webDir` | as below | |
+| `protoCacheBuilds` | `3`        | Game builds kept per channel in the proto cache |
+
+The environment variables from the table below override them, as do `GAME_CHANNEL` and `GAME_DIR`.
+`PROTO_DIR` and `PROTO_FILE` don't apply. Logs are written to `%APPDATA%\sc-data-tunnel\logs\`.
+
+`/status` also reports `protoSource` (`reflection`, `cache`, `extracted` or `bundled`), `protoBuild`
+and a `game` block (`running`, `pid`, `channel`, `dir`, `branch`, `version`, `buildId`,
+`changelist`).
+
+To run the extraction test against a real exe:
+`$env:SC_EXE='…\StarCitizen\LIVE\Bin64\StarCitizen.exe'; dotnet test server`.
+
+There is one difference from the Node server: a section's unset nested messages are left out
+instead of being sent as `null`.
+
 ## Debug page
 
 A live view of every section (pretty-printed JSON), the event log, and connection status.
@@ -74,6 +123,8 @@ All responses are JSON with `Access-Control-Allow-Origin: *`.
 | `GET /telemetry/<section>`        | `{ data, updatedAt, connected }` for one section, e.g. `vehicle`, `weapons`, `actor`, `turret`, `force-feedback` (snake_case also accepted) |
 | `GET /telemetry/events?since=…`   | Buffered recent events, each with `seq` and `receivedAt`; `since` is epoch ms or an ISO date |
 | `GET /telemetry/stream`           | Server-Sent Events: `snapshot` on connect, `update` (changed sections + new events, ≤ 10 Hz), `status` every 1 s |
+| `?maxAge=…` (.NET app)            | On `/telemetry` and `/telemetry/<section>`: sections not updated within `maxAge` (`2000`, `500ms`, `2s`, `1m`) return `data: null` and `stale: true` |
+| `GET /schema` (.NET app)          | Sections → message types, every message's fields (type, JSON type, repeated, optional) and enum values |
 | `GET /debug/`                     | Debug page |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
