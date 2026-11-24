@@ -9,9 +9,9 @@ namespace ScDataTunnel.Core.Grpc;
 
 /// <summary>Keeps a <c>TelemetryStream</c> call open, reconnecting with exponential backoff.</summary>
 /// <remarks>
-/// The call is made with a raw-bytes marshaller, so the response is decoded by the active
-/// <see cref="IProtoSource"/> rather than by generated classes. That keeps the client the same when
-/// descriptors come from reflection or the game exe later on.
+/// The call uses a raw-bytes marshaller, and each frame is decoded by the proto source active at
+/// that moment, so sources can be swapped at runtime. When the target address changes (e.g. the
+/// game switched channel), the current call is dropped and the client reconnects right away.
 /// </remarks>
 public sealed class TelemetryClient : BackgroundService
 {
@@ -22,29 +22,30 @@ public sealed class TelemetryClient : BackgroundService
 
     private static readonly Method<byte[], byte[]> TelemetryStreamMethod = new(
         MethodType.ServerStreaming,
-        "sc.game.telemetry.v1.GameTelemetryService",
-        "TelemetryStream",
+        TelemetryProto.Service,
+        TelemetryProto.StreamMethod,
         Bytes,
         Bytes);
 
-    private readonly string _address;
-    private readonly IProtoSource _protos;
+    private readonly TelemetryTarget _target;
+    private readonly ActiveProtoSource _protos;
     private readonly TelemetryStore _store;
     private readonly ILogger<TelemetryClient> _logger;
     private readonly TimeProvider _time;
     private readonly TimeSpan _initialBackoff;
     private readonly TimeSpan _maxBackoff;
+    private CancellationTokenSource? _attempt;
 
     public TelemetryClient(
-        string address,
-        IProtoSource protos,
+        TelemetryTarget target,
+        ActiveProtoSource protos,
         TelemetryStore store,
         ILogger<TelemetryClient> logger,
         TimeProvider? time = null,
         TimeSpan? initialBackoff = null,
         TimeSpan? maxBackoff = null)
     {
-        _address = address;
+        _target = target;
         _protos = protos;
         _store = store;
         _logger = logger;
@@ -59,82 +60,139 @@ public sealed class TelemetryClient : BackgroundService
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        _logger.LogInformation("[grpc] connecting to {Address}…", _address);
-        using var channel = GrpcChannel.ForAddress(ToUri(_address));
-        var invoker = channel.CreateCallInvoker();
+        _target.Changed += OnTargetChanged;
+        try
+        {
+            await RunAsync(stoppingToken);
+        }
+        finally
+        {
+            _target.Changed -= OnTargetChanged;
+            _store.MarkDisconnected();
+        }
+    }
+
+    private void OnTargetChanged(string address)
+    {
+        _logger.LogInformation("[grpc] target changed to {Address}", address);
+        try { Volatile.Read(ref _attempt)?.Cancel(); } catch (ObjectDisposedException) { }
+    }
+
+    private async Task RunAsync(CancellationToken stoppingToken)
+    {
+        GrpcChannel? channel = null;
+        string? channelAddress = null;
         var backoff = _initialBackoff;
         string? lastLoggedError = null;
 
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            var receivedAny = false;
-            string reason;
-            try
+            while (!stoppingToken.IsCancellationRequested)
             {
-                using var call = invoker.AsyncServerStreamingCall(
-                    TelemetryStreamMethod, null, new CallOptions(cancellationToken: stoppingToken), []);
-                await foreach (var frame in call.ResponseStream.ReadAllAsync(stoppingToken))
+                var address = _target.Address;
+                if (address != channelAddress)
                 {
-                    if (!receivedAny)
-                    {
-                        receivedAny = true;
-                        backoff = _initialBackoff;
-                        lastLoggedError = null;
-                        _logger.LogInformation("[grpc] streaming telemetry from {Address}", _address);
-                    }
-                    Ingest(frame);
+                    channel?.Dispose();
+                    channel = GrpcChannel.ForAddress(ToUri(address));
+                    channelAddress = address;
+                    _store.SetGrpcAddress(address);
+                    backoff = _initialBackoff;
+                    lastLoggedError = null;
+                    _logger.LogInformation("[grpc] connecting to {Address}…", address);
                 }
-                reason = "server ended stream";
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (RpcException ex) when (ex.StatusCode == StatusCode.Cancelled && stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-            catch (RpcException ex)
-            {
-                reason = $"{ex.StatusCode}: {ex.Status.Detail}";
-                // e.g. "Error connecting to subchannel." hides the useful part (connection refused).
-                if (ex.Status.DebugException is { } inner) reason += $" ({inner.GetBaseException().Message})";
-            }
-            catch (Exception ex)
-            {
-                reason = ex.Message;
-            }
 
-            _store.MarkDisconnected(reason);
-            if (receivedAny || reason != lastLoggedError)
-            {
-                _logger.LogInformation("[grpc] stream closed ({Reason}); retrying in {Seconds}s", reason, backoff.TotalSeconds);
-                lastLoggedError = reason;
-            }
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                Volatile.Write(ref _attempt, attempt);
+                var receivedAny = false;
+                string reason;
+                try
+                {
+                    using var call = channel!.CreateCallInvoker().AsyncServerStreamingCall(
+                        TelemetryStreamMethod, null, new CallOptions(cancellationToken: attempt.Token), []);
+                    await foreach (var frame in call.ResponseStream.ReadAllAsync(attempt.Token))
+                    {
+                        if (!receivedAny)
+                        {
+                            receivedAny = true;
+                            backoff = _initialBackoff;
+                            lastLoggedError = null;
+                            _logger.LogInformation("[grpc] streaming telemetry from {Address}", address);
+                        }
+                        Ingest(frame);
+                    }
+                    reason = "server ended stream";
+                }
+                catch (Exception ex) when (IsCancellation(ex) && stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception ex) when (IsCancellation(ex) && attempt.IsCancellationRequested)
+                {
+                    // Target changed: reconnect immediately to the new address.
+                    _store.MarkDisconnected("target changed");
+                    continue;
+                }
+                catch (RpcException ex)
+                {
+                    reason = $"{ex.StatusCode}: {ex.Status.Detail}";
+                    // e.g. "Error connecting to subchannel." hides the useful part (connection refused).
+                    if (ex.Status.DebugException is { } inner) reason += $" ({inner.GetBaseException().Message})";
+                }
+                catch (Exception ex)
+                {
+                    reason = ex.Message;
+                }
+                finally
+                {
+                    Volatile.Write(ref _attempt, null);
+                }
 
-            try
-            {
-                await Task.Delay(backoff, _time, stoppingToken);
+                _store.MarkDisconnected(reason);
+                if (receivedAny || reason != lastLoggedError)
+                {
+                    _logger.LogInformation("[grpc] stream closed ({Reason}); retrying in {Seconds}s", reason, backoff.TotalSeconds);
+                    lastLoggedError = reason;
+                }
+
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                Volatile.Write(ref _attempt, wait); // a target change also cuts the wait short
+                try
+                {
+                    await Task.Delay(backoff, _time, wait.Token);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (OperationCanceledException)
+                {
+                    continue;
+                }
+                finally
+                {
+                    Volatile.Write(ref _attempt, null);
+                }
+                backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, _maxBackoff.Ticks));
             }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, _maxBackoff.Ticks));
         }
-
-        _store.MarkDisconnected();
+        finally
+        {
+            channel?.Dispose();
+        }
     }
+
+    private static bool IsCancellation(Exception ex) =>
+        ex is OperationCanceledException || ex is RpcException { StatusCode: StatusCode.Cancelled };
 
     private void Ingest(byte[] frame)
     {
         try
         {
-            _store.Ingest(_protos.Decode(frame));
+            _store.Ingest(_protos.Current.Decode(frame));
         }
-        catch (Exception ex) when (ex is Google.Protobuf.InvalidProtocolBufferException or InvalidOperationException)
+        catch (Exception ex) when (ex is Google.Protobuf.InvalidProtocolBufferException or InvalidOperationException or System.Text.Json.JsonException)
         {
-            _logger.LogWarning(ex, "[grpc] could not decode frame ({Length} bytes)", frame.Length);
+            _logger.LogWarning(ex, "[grpc] could not decode frame ({Length} bytes) with {Source} protos", frame.Length, _protos.Current.Name);
         }
     }
 }

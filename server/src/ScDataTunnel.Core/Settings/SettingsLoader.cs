@@ -5,8 +5,9 @@ namespace ScDataTunnel.Core.Settings;
 
 /// <summary>
 /// Loads <see cref="AppSettings"/> from <c>settings.json</c> in the app data folder, creating it with
-/// defaults when missing. Environment variables (<c>GRPC_ADDRESS</c>, <c>HTTP_HOST</c>,
-/// <c>HTTP_PORT</c>, <c>EVENTS_BUFFER</c>, <c>WEB_DIR</c>) override the file, for development.
+/// defaults when missing. Environment variables (<c>GRPC_ADDRESS</c>, <c>GAME_CHANNEL</c>,
+/// <c>GAME_DIR</c>, <c>HTTP_HOST</c>, <c>HTTP_PORT</c>, <c>EVENTS_BUFFER</c>, <c>WEB_DIR</c>)
+/// override the file, for development.
 /// </summary>
 public static class SettingsLoader
 {
@@ -63,6 +64,8 @@ public static class SettingsLoader
         return settings with
         {
             GrpcAddress = NonEmpty(getEnv("GRPC_ADDRESS")) ?? settings.GrpcAddress,
+            Channel = NonEmpty(getEnv("GAME_CHANNEL")) ?? settings.Channel,
+            GameDir = NonEmpty(getEnv("GAME_DIR")) ?? settings.GameDir,
             HttpHost = NonEmpty(getEnv("HTTP_HOST")) ?? settings.HttpHost,
             HttpPort = IntFromEnv(getEnv, "HTTP_PORT") ?? settings.HttpPort,
             EventsBuffer = IntFromEnv(getEnv, "EVENTS_BUFFER") ?? settings.EventsBuffer,

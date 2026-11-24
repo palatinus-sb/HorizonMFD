@@ -26,7 +26,7 @@ public sealed class EndpointTests : IAsyncLifetime
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = _webDir }, startTelemetryClient: false);
+        builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = _webDir }, startBackgroundServices: false);
         _app = builder.Build();
         _app.MapScDataTunnel();
         await _app.StartAsync();
@@ -124,6 +124,89 @@ public sealed class EndpointTests : IAsyncLifetime
         Assert.Equal(
             """{"error":"Invalid 'since' (use epoch ms or an ISO date)"}""",
             await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("2000", 2000)]
+    [InlineData("500ms", 500)]
+    [InlineData("2s", 2000)]
+    [InlineData("1.5m", 90000)]
+    [InlineData(" 3S ", 3000)]
+    public void Parses_max_age(string raw, double ms)
+    {
+        Assert.True(ScDataTunnel.Core.Http.Endpoints.TryParseDuration(raw, out var duration));
+        Assert.Equal(TimeSpan.FromMilliseconds(ms), duration);
+    }
+
+    [Theory]
+    [InlineData("soon")]
+    [InlineData("-5")]
+    [InlineData("2h")]
+    [InlineData("ms")]
+    public void Rejects_bad_max_age(string raw) =>
+        Assert.False(ScDataTunnel.Core.Http.Endpoints.TryParseDuration(raw, out _));
+
+    [Fact]
+    public async Task Max_age_hides_stale_sections()
+    {
+        Store.Ingest(Frames.Decode(Frames.Actor()));
+        await Task.Delay(30, TestContext.Current.CancellationToken);
+
+        var (_, fresh, _) = await GetJson("/telemetry/actor?maxAge=1m");
+        Assert.False(fresh.GetProperty("stale").GetBoolean());
+        Assert.Equal(JsonValueKind.Object, fresh.GetProperty("data").ValueKind);
+
+        var (_, stale, _) = await GetJson("/telemetry/actor?maxAge=10ms");
+        Assert.True(stale.GetProperty("stale").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, stale.GetProperty("data").ValueKind);
+        Assert.Equal(JsonValueKind.String, stale.GetProperty("updatedAt").ValueKind);
+
+        var (_, never, _) = await GetJson("/telemetry/turret?maxAge=10ms");
+        Assert.False(never.GetProperty("stale").GetBoolean());
+
+        var (_, plain, _) = await GetJson("/telemetry/actor");
+        Assert.False(plain.TryGetProperty("stale", out _));
+
+        var (_, all, _) = await GetJson("/telemetry?maxAge=10ms");
+        Assert.True(all.GetProperty("sections").GetProperty("actor").GetProperty("stale").GetBoolean());
+        var (_, allPlain, _) = await GetJson("/telemetry");
+        Assert.False(allPlain.GetProperty("sections").GetProperty("actor").TryGetProperty("stale", out _));
+
+        var (status, bad, _) = await GetJson("/telemetry/actor?maxAge=later");
+        Assert.Equal(HttpStatusCode.BadRequest, status);
+        Assert.StartsWith("Invalid 'maxAge'", bad.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task Schema_lists_sections_messages_and_enums()
+    {
+        var (status, body, _) = await GetJson("/schema");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal("bundled", body.GetProperty("protoSource").GetString());
+        Assert.Equal("sc.game.telemetry.v1.TelemetryStreamResponse", body.GetProperty("root").GetString());
+        Assert.Equal("sc.game.telemetry.v1.ActorFrame", body.GetProperty("sections").GetProperty("actor").GetString());
+
+        var actorState = body.GetProperty("messages").GetProperty("sc.game.telemetry.v1.ActorState").GetProperty("fields").EnumerateArray().ToArray();
+        var uec = actorState.Single(f => f.GetProperty("name").GetString() == "uec_balance");
+        Assert.Equal("int64", uec.GetProperty("type").GetString());
+        Assert.Equal("string", uec.GetProperty("jsonType").GetString());
+        var locomotion = actorState.Single(f => f.GetProperty("name").GetString() == "locomotion");
+        Assert.Equal("sc.game.telemetry.v1.ActorLocomotionState", locomotion.GetProperty("typeName").GetString());
+
+        var values = body.GetProperty("enums").GetProperty("sc.game.telemetry.v1.ActorLocomotionState").EnumerateArray().Select(v => v.GetString());
+        Assert.Contains("ACTOR_LOCOMOTION_STATE_SEATED", values);
+
+        var events = body.GetProperty("messages").GetProperty("sc.game.telemetry.v1.EventsFrame").GetProperty("fields")[0];
+        Assert.True(events.GetProperty("repeated").GetBoolean());
+        Assert.Equal("array", events.GetProperty("jsonType").GetString());
+    }
+
+    [Fact]
+    public async Task Status_includes_game_and_proto_build()
+    {
+        var (_, body, _) = await GetJson("/status");
+        Assert.False(body.GetProperty("game").GetProperty("running").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("protoBuild").ValueKind);
     }
 
     [Fact]

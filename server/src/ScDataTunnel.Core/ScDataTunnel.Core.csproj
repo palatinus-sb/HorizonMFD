@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <RootNamespace>ScDataTunnel.Core</RootNamespace>
+    <!-- [LibraryImport] P/Invoke and the memory-mapped exe scan. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,6 +13,7 @@
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Reflection" />
     <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
   </ItemGroup>
 

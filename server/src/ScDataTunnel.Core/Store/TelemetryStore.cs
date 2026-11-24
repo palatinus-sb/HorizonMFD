@@ -29,7 +29,7 @@ public sealed class TelemetryStore
         TimeProvider? time = null,
         ILogger<TelemetryStore>? logger = null)
     {
-        SectionNames = sectionNames;
+        _sectionNames = sectionNames.ToArray();
         _eventsBufferSize = eventsBufferSize;
         _time = time ?? TimeProvider.System;
         _logger = logger;
@@ -37,7 +37,10 @@ public sealed class TelemetryStore
         _status = new TelemetryStatus { GrpcAddress = grpcAddress, ProtoSource = protoSource };
     }
 
-    public IReadOnlyList<string> SectionNames { get; }
+    private string[] _sectionNames;
+
+    /// <summary>Section names of the active proto source; replaced by <see cref="ResetSections"/>.</summary>
+    public IReadOnlyList<string> SectionNames => Volatile.Read(ref _sectionNames);
 
     public TelemetryStatus Status
     {
@@ -130,6 +133,35 @@ public sealed class TelemetryStore
         }
         Raise(ConnectionChanged, status);
         Raise(Changed, StoreChange.None);
+    }
+
+    /// <summary>
+    /// Switches to another proto source's sections: data of sections that still exist is kept,
+    /// new ones start empty and removed ones are dropped.
+    /// </summary>
+    public void ResetSections(IReadOnlyList<string> sectionNames, string protoSource, Protos.ProtoBuild? build)
+    {
+        string[] changed;
+        lock (_lock)
+        {
+            var names = sectionNames.ToArray();
+            foreach (var removed in _sections.Keys.Except(names).ToArray()) _sections.Remove(removed);
+            foreach (var name in names) _sections.TryAdd(name, SectionState.Empty);
+            Volatile.Write(ref _sectionNames, names);
+            _status = _status with { ProtoSource = protoSource, ProtoBuild = build };
+            changed = names.Where(n => n != EventsSection).ToArray();
+        }
+        Raise(Changed, new StoreChange(changed, []));
+    }
+
+    public void SetGrpcAddress(string address)
+    {
+        lock (_lock) _status = _status with { GrpcAddress = address };
+    }
+
+    public void SetGame(Game.GameStatus game)
+    {
+        lock (_lock) _status = _status with { Game = game };
     }
 
     public SectionState? GetSection(string name)

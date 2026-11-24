@@ -101,6 +101,26 @@ public class TelemetryStoreTests
     }
 
     [Fact]
+    public void ResetSections_keeps_matching_data()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor()));
+        StoreChange? change = null;
+        store.Changed += c => change = c;
+
+        var build = new ScDataTunnel.Core.Protos.ProtoBuild("LIVE", "b1", "sc-alpha-4.10.0", "1");
+        store.ResetSections(["actor", "turret", "new_section", "events"], "extracted", build);
+
+        Assert.Equal(["actor", "turret", "new_section", "events"], store.SectionNames);
+        Assert.NotNull(store.GetSection("actor")!.Data);
+        Assert.Equal(SectionState.Empty, store.GetSection("new_section"));
+        Assert.Null(store.GetSection("vehicle"));
+        Assert.Equal("extracted", store.Status.ProtoSource);
+        Assert.Equal(build, store.Status.ProtoBuild);
+        Assert.Equal(["actor", "turret", "new_section"], change!.Sections);
+    }
+
+    [Fact]
     public void A_failing_listener_does_not_stop_others()
     {
         var store = NewStore();

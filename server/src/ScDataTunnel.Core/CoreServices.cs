@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
 using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Protos;
@@ -13,31 +14,59 @@ namespace ScDataTunnel.Core;
 /// <summary>Shared wiring for the tray app, headless runs and tests.</summary>
 public static class CoreServices
 {
-    /// <param name="startTelemetryClient">False in tests that feed the store directly.</param>
+    /// <param name="startBackgroundServices">
+    /// False in tests that feed the store directly: no game monitor, proto resolver or gRPC client.
+    /// </param>
     public static IServiceCollection AddScDataTunnelCore(
-        this IServiceCollection services, AppSettings settings, bool startTelemetryClient = true)
+        this IServiceCollection services, AppSettings settings, bool startBackgroundServices = true)
     {
         services.AddSingleton(settings);
-        services.AddSingleton<IProtoSource, BundledProtoSource>();
+        services.AddSingleton<BundledProtoSource>();
+        services.AddSingleton(sp => new ActiveProtoSource(sp.GetRequiredService<BundledProtoSource>()));
         services.AddSingleton(new WebRoot(AppPaths.ResolveDir(settings.WebDir)));
+        services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
+        services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
+        services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
+        services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
+
         services.AddSingleton(sp =>
         {
-            var protos = sp.GetRequiredService<IProtoSource>();
-            return new TelemetryStore(
+            var protos = sp.GetRequiredService<ActiveProtoSource>().Current;
+            var game = sp.GetRequiredService<GameMonitor>();
+            var store = new TelemetryStore(
                 protos.SectionNames,
-                settings.GrpcAddress,
+                sp.GetRequiredService<TelemetryTarget>().Address,
                 protos.Name,
                 settings.EventsBuffer,
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ILogger<TelemetryStore>>());
+            store.SetGame(GameStatus.From(game.Current));
+            game.Changed += state => store.SetGame(GameStatus.From(state));
+            return store;
         });
-        if (startTelemetryClient)
+
+        services.AddSingleton(sp => new ProtoResolver(
+            sp.GetRequiredService<ActiveProtoSource>(),
+            sp.GetRequiredService<BundledProtoSource>(),
+            sp.GetRequiredService<ProtoCache>(),
+            sp.GetRequiredService<GameMonitor>(),
+            sp.GetRequiredService<TelemetryStore>(),
+            sp.GetRequiredService<TelemetryTarget>(),
+            sp.GetService<ILogger<ProtoResolver>>()));
+
+        services.AddSingleton(sp => new TelemetryClient(
+            sp.GetRequiredService<TelemetryTarget>(),
+            sp.GetRequiredService<ActiveProtoSource>(),
+            sp.GetRequiredService<TelemetryStore>(),
+            sp.GetRequiredService<ILogger<TelemetryClient>>()));
+
+        if (startBackgroundServices)
         {
-            services.AddHostedService(sp => new TelemetryClient(
-                settings.GrpcAddress,
-                sp.GetRequiredService<IProtoSource>(),
-                sp.GetRequiredService<TelemetryStore>(),
-                sp.GetRequiredService<ILogger<TelemetryClient>>()));
+            // Order matters: the first game scan runs in GameMonitor.StartAsync, before the resolver
+            // and the client read the active install and address.
+            services.AddHostedService(sp => sp.GetRequiredService<GameMonitor>());
+            services.AddHostedService(sp => sp.GetRequiredService<ProtoResolver>());
+            services.AddHostedService(sp => sp.GetRequiredService<TelemetryClient>());
         }
         return services;
     }

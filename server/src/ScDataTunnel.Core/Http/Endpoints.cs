@@ -3,11 +3,12 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core.Http;
 
-/// <summary>The HTTP API: the same routes and response shapes as the Node server in <c>src/http.ts</c>.</summary>
+/// <summary>The HTTP API: the routes and response shapes of the Node server in <c>src/http.ts</c>, plus <c>maxAge</c> and <c>/schema</c>.</summary>
 public static class Endpoints
 {
     public const string DebugPrefix = "/debug/";
@@ -35,39 +36,54 @@ public static class Endpoints
     public static IEndpointRouteBuilder MapScDataTunnelEndpoints(this IEndpointRouteBuilder app)
     {
         var store = app.ServiceProvider.GetRequiredService<TelemetryStore>();
-        var sectionLookup = BuildSectionLookup(store.SectionNames);
+        var protos = app.ServiceProvider.GetRequiredService<ActiveProtoSource>();
+        var time = app.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
 
         app.MapGet("/", ctx => Json.Write(ctx, 200, new
         {
-            endpoints = new[] { DebugPrefix, "/status", "/telemetry", "/telemetry/stream" }
+            endpoints = new[] { DebugPrefix, "/status", "/schema", "/telemetry", "/telemetry/stream" }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
 
         app.MapGet("/status", ctx => Json.Write(ctx, 200, store.Status));
 
-        app.MapGet("/telemetry", ctx => Json.Write(ctx, 200, new
+        app.MapGet("/schema", ctx => Json.Write(ctx, 200, SchemaBuilder.Build(protos.Current, protos.Build)));
+
+        app.MapGet("/telemetry", ctx =>
         {
-            status = store.Status,
-            sections = store.GetAllSections(),
-        }));
+            if (!TryParseDuration(ctx.Request.Query["maxAge"], out var maxAge)) return InvalidMaxAge(ctx);
+            var now = time.GetUtcNow();
+            var sections = store.GetAllSections()
+                .ToDictionary(kv => kv.Key, kv => maxAge is { } age ? kv.Value.ApplyMaxAge(age, now) : kv.Value);
+            return Json.Write(ctx, 200, new { status = store.Status, sections });
+        });
 
         app.MapGet("/telemetry/stream", ctx => SseEndpoint.Handle(ctx, store));
 
         app.MapGet("/telemetry/{section}", (HttpContext ctx, string section) =>
         {
-            if (!sectionLookup.TryGetValue(section.ToLowerInvariant(), out var name))
+            var lookup = BuildSectionLookup(store.SectionNames);
+            if (!lookup.TryGetValue(section.ToLowerInvariant(), out var name))
             {
                 return Json.Write(ctx, 404, new { error = $"Unknown section \"{section}\"", sections = store.SectionNames });
             }
             if (name == TelemetryStore.EventsSection)
             {
+                // maxAge is ignored here: `since` already covers it.
                 if (!TryParseSince(ctx.Request.Query["since"], out var since))
                 {
                     return Json.Write(ctx, 400, new { error = "Invalid 'since' (use epoch ms or an ISO date)" });
                 }
                 return Json.Write(ctx, 200, new { events = store.GetEvents(since), connected = store.Status.Connected });
             }
+            if (!TryParseDuration(ctx.Request.Query["maxAge"], out var maxAge)) return InvalidMaxAge(ctx);
+
             var state = store.GetSection(name) ?? SectionState.Empty;
+            if (maxAge is { } age)
+            {
+                state = state.ApplyMaxAge(age, time.GetUtcNow());
+                return Json.Write(ctx, 200, new { data = state.Data, updatedAt = state.UpdatedAt, stale = state.Stale, connected = store.Status.Connected });
+            }
             return Json.Write(ctx, 200, new { data = state.Data, updatedAt = state.UpdatedAt, connected = store.Status.Connected });
         });
 
@@ -85,6 +101,9 @@ public static class Endpoints
         app.MapFallback("{**path}", ctx => Json.Write(ctx, 404, new { error = "Not found" }));
         return app;
     }
+
+    private static Task InvalidMaxAge(HttpContext ctx) =>
+        Json.Write(ctx, 400, new { error = "Invalid 'maxAge' (use ms, or a number with ms, s or m)" });
 
     /// <summary>Maps both proto field names and kebab-case aliases (force-feedback) to section names.</summary>
     internal static Dictionary<string, string> BuildSectionLookup(IEnumerable<string> names)
@@ -114,5 +133,29 @@ public static class Endpoints
             return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// Parses <c>?maxAge=</c>: milliseconds as a plain number (<c>2000</c>), or a number with
+    /// <c>ms</c>, <c>s</c> or <c>m</c> (<c>500ms</c>, <c>2s</c>, <c>1.5m</c>). Missing or empty means none.
+    /// </summary>
+    internal static bool TryParseDuration(string? raw, out TimeSpan? duration)
+    {
+        duration = null;
+        if (string.IsNullOrEmpty(raw)) return true;
+        var text = raw.Trim().ToLowerInvariant();
+        var (number, factor) = text switch
+        {
+            _ when text.EndsWith("ms", StringComparison.Ordinal) => (text[..^2], 1d),
+            _ when text.EndsWith('s') => (text[..^1], 1000d),
+            _ when text.EndsWith('m') => (text[..^1], 60_000d),
+            _ => (text, 1d),
+        };
+        if (!double.TryParse(number, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
+        {
+            return false;
+        }
+        duration = TimeSpan.FromMilliseconds(value * factor);
+        return true;
     }
 }
