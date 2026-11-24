@@ -40,12 +40,33 @@ yarn build && yarn start
 A .NET 10 rewrite of the server lives in [server/](server/) (see [docs/PLAN.md](docs/PLAN.md), feature 2).
 It serves the same endpoints, plus `maxAge` and `/schema`, and runs in the system tray. The tray icon
 is green while frames arrive, amber when connected without recent frames, and red while waiting for
-the game. Its tooltip shows the detected channel and build. Its menu has *Open debug page*,
-*Open log folder*, *Start with Windows* (off by default) and *Quit*.
+the game. Its tooltip shows the detected channel and build. Its menu shows the app version and has
+*Open debug page*, *Open log folder*, *Start with Windows* (off by default), *Check for updates*
+(installed copies only) and *Quit*.
 
 It finds the game by itself, from the running `StarCitizen.exe`, the RSI Launcher log, or the
-default install folder. It reads the build from `build_manifest.id` and the gRPC port from the
-channel's `USER.cfg`.
+default install folder. It reads the installed build from `build_manifest.id` and the gRPC port
+from the channel's `USER.cfg`. While the game runs, it also reads the build of the running session
+from the `Game.log` header, so it can tell when the launcher patched the game mid-session (the
+running game keeps the old build until it is restarted).
+
+### Install and updates
+
+Download `sc-data-tunnel-win-Setup.exe` from the
+[latest release](https://github.com/palatinus-sb/sc-data-tunnel/releases/latest) and run it. It
+installs per user into `%LocalAppData%\sc-data-tunnel\` without admin rights, and starts the tray
+app. The installer isn't code-signed yet, so Windows SmartScreen asks for confirmation
+(*More info → Run anyway*). A portable zip is published next to it.
+
+Installed copies check GitHub Releases 30 s after start and then every 6 hours, and download new
+versions in the background. When one is ready, the tray menu shows *Restart to update to …*. A
+downloaded update is also applied the next time the app starts. Set `checkForUpdates` to `false`
+to turn the automatic checks off. Uninstall from *Settings → Apps*. This also removes the
+*Start with Windows* entry. Settings and logs in `%APPDATA%\sc-data-tunnel\` are kept.
+
+**Releasing:** push a version tag (`git tag v0.2.0 && git push origin v0.2.0`). The
+[release workflow](.github/workflows/release.yml) builds the debug page, runs the tests, publishes,
+packs with Velopack (including a delta from the previous release) and uploads the GitHub release.
 
 Protos are taken from the game rather than from `proto/`. Reflection is tried once per start (the
 game doesn't offer it as of 4.10). Otherwise the descriptors are extracted from `StarCitizen.exe`
@@ -57,7 +78,7 @@ yarn build                                   # builds the debug page into dist/w
 dotnet run --project server/src/ScDataTunnel.App               # tray app
 dotnet run --project server/src/ScDataTunnel.App -- --headless # server only, logs to the console
 dotnet test server
-dotnet publish server/src/ScDataTunnel.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+dotnet publish server/src/ScDataTunnel.App -c Release -r win-x64 --self-contained -o publish
 ```
 
 Settings are read from `%APPDATA%\sc-data-tunnel\settings.json`, which is created with defaults on
@@ -70,13 +91,18 @@ first run:
 | `gameDir`          | `null`     | The `StarCitizen` folder (holding `LIVE`, `PTU`, …) when it isn't found automatically |
 | `httpHost`, `httpPort`, `eventsBuffer`, `webDir` | as below | |
 | `protoCacheBuilds` | `3`        | Game builds kept per channel in the proto cache |
+| `checkForUpdates`  | `true`     | Check GitHub Releases for updates (installed copies only) |
 
-The environment variables from the table below override them, as do `GAME_CHANNEL` and `GAME_DIR`.
+The environment variables from the table below override them, as do `GAME_CHANNEL`, `GAME_DIR` and
+`CHECK_FOR_UPDATES`.
 `PROTO_DIR` and `PROTO_FILE` don't apply. Logs are written to `%APPDATA%\sc-data-tunnel\logs\`.
 
 `/status` also reports `protoSource` (`reflection`, `cache`, `extracted` or `bundled`), `protoBuild`
-and a `game` block (`running`, `pid`, `channel`, `dir`, `branch`, `version`, `buildId`,
-`changelist`).
+and a `game` block: `running`, `pid`, `channel`, `dir`, and the installed build (`branch`,
+`version`, `buildId`, `changelist`). While the game runs, `sessionVersion` and `sessionChangelist`
+give the running session's build from `Game.log`. `patchedSinceLaunch` is `true` when the installed
+build is newer than the running one. The proto cache then keeps serving the running session's
+protos, if it has them, until the game restarts.
 
 To run the extraction test against a real exe:
 `$env:SC_EXE='…\StarCitizen\LIVE\Bin64\StarCitizen.exe'; dotnet test server`.
