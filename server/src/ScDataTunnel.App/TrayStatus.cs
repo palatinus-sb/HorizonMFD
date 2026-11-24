@@ -29,13 +29,26 @@ public static class TrayStatus
 
     public static string Tooltip(TrayState state, TelemetryStatus status)
     {
-        var text = state switch
+        var game = status.Game.Describe();
+        var lines = new List<string>
         {
-            TrayState.Green => $"sc-data-tunnel: receiving telemetry from {status.GrpcAddress}",
-            TrayState.Amber => $"sc-data-tunnel: connected to {status.GrpcAddress}, no recent frames",
-            _ => $"sc-data-tunnel: waiting for the game at {status.GrpcAddress}"
-                 + (status.LastError is { } err ? $"\n{err}" : ""),
+            state switch
+            {
+                TrayState.Green => "sc-data-tunnel: receiving telemetry",
+                TrayState.Amber => "sc-data-tunnel: connected, no recent frames",
+                _ => status.Game.Running ? "sc-data-tunnel: game running, not connected" : "sc-data-tunnel: waiting for the game",
+            },
+            game is null ? status.GrpcAddress : $"{game} · {status.GrpcAddress}",
         };
+        if (status.ProtoSource == "bundled" && status.Game.Channel is not null)
+        {
+            lines.Add("Using bundled protos (may not match this build)");
+        }
+        else if (state == TrayState.Red && status.LastError is { } err)
+        {
+            lines.Add(err);
+        }
+        var text = string.Join('\n', lines);
         return text.Length <= MaxTooltip ? text : text[..(MaxTooltip - 1)] + "…";
     }
 }

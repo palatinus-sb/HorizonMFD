@@ -58,13 +58,43 @@ public sealed class App : Application
         var quit = new NativeMenuItem("Quit");
         quit.Click += async (_, _) => await QuitAsync(desktop);
 
-        var tray = new TrayIcon
+        var menu = new NativeMenu { Items = { openDebug, openLogs, new NativeMenuItemSeparator() } };
+
+        var autostart = CreateAutostart();
+        if (autostart.IsSupported)
         {
-            Menu = new NativeMenu
+            try
             {
-                Items = { openDebug, openLogs, new NativeMenuItemSeparator(), quit },
-            },
-        };
+                autostart.Refresh();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not refresh the autostart entry");
+            }
+            var startWithOs = new NativeMenuItem("Start with Windows")
+            {
+                ToggleType = MenuItemToggleType.CheckBox,
+                IsChecked = autostart.IsEnabled,
+            };
+            startWithOs.Click += (_, _) =>
+            {
+                try
+                {
+                    autostart.SetEnabled(!autostart.IsEnabled);
+                    Log.Information("Start with Windows {State}", autostart.IsEnabled ? "enabled" : "disabled");
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning(ex, "Could not change the autostart entry");
+                }
+                startWithOs.IsChecked = autostart.IsEnabled;
+            };
+            menu.Items.Add(startWithOs);
+            menu.Items.Add(new NativeMenuItemSeparator());
+        }
+        menu.Items.Add(quit);
+
+        var tray = new TrayIcon { Menu = menu };
         tray.Clicked += (_, _) => OpenShell(debugUrl);
         return tray;
     }
@@ -105,6 +135,11 @@ public sealed class App : Application
         Log.Information("Shut down from the tray menu");
         desktop.Shutdown();
     }
+
+    private static IAutostart CreateAutostart() =>
+        OperatingSystem.IsWindows() && Environment.ProcessPath is { } exe
+            ? new WindowsRunKeyAutostart(exe)
+            : new NoAutostart();
 
     /// <summary>A browser can't open 0.0.0.0 / [::]; use loopback for those.</summary>
     private static string BrowserHost(string host) => host switch

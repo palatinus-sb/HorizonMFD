@@ -17,7 +17,8 @@ public class SettingsTests
             var first = SettingsLoader.Load(dir, NoEnv);
             Assert.Equal(new AppSettings(), first);
             var json = File.ReadAllText(Path.Combine(dir, SettingsLoader.FileName));
-            Assert.Contains("\"grpcAddress\": \"127.0.0.1:2942\"", json);
+            Assert.Contains("\"grpcAddress\": \"auto\"", json);
+            Assert.Contains("\"gameDir\": null", json);
 
             File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), """{ "httpPort": 4000, /* comment */ }""");
             Assert.Equal(4000, SettingsLoader.Load(dir, NoEnv).HttpPort);
@@ -72,7 +73,23 @@ public class TrayStatusTests
     public void Tooltip_includes_the_error_and_fits_the_windows_limit()
     {
         var tooltip = TrayStatus.Tooltip(TrayState.Red, Status(false, error: "Unavailable: " + new string('x', 200)));
-        Assert.StartsWith("sc-data-tunnel: waiting for the game at 127.0.0.1:2942\nUnavailable", tooltip);
+        Assert.StartsWith("sc-data-tunnel: waiting for the game\n127.0.0.1:2942\nUnavailable", tooltip);
         Assert.True(tooltip.Length <= 127);
+    }
+
+    [Fact]
+    public void Tooltip_shows_the_build_and_warns_about_bundled_protos()
+    {
+        var status = Status(true, Now) with
+        {
+            Game = new ScDataTunnel.Core.Game.GameStatus
+            {
+                Running = true, Channel = "LIVE", Branch = "sc-alpha-4.10.0", Changelist = "13220821",
+            },
+        };
+        var tooltip = TrayStatus.Tooltip(TrayState.Green, status);
+        Assert.Equal(
+            "sc-data-tunnel: receiving telemetry\nLIVE 4.10.0 (13220821) · 127.0.0.1:2942\nUsing bundled protos (may not match this build)",
+            tooltip);
     }
 }
