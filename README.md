@@ -35,6 +35,30 @@ yarn dev        # server (tsx watch) + debug page (Vite) together
 yarn build && yarn start
 ```
 
+## Desktop app (.NET, preview)
+
+A .NET 10 rewrite of the server lives in [server/](server/) (see [docs/PLAN.md](docs/PLAN.md), feature 2).
+It serves the same endpoints and runs in the system tray. The tray icon is green while frames arrive,
+amber when connected without recent frames, and red while waiting for the game. Its menu has
+*Open debug page*, *Open log folder* and *Quit*. So far it only decodes frames with the protos
+bundled at build time.
+
+```sh
+yarn build                                   # builds the debug page into dist/web (optional)
+dotnet run --project server/src/ScDataTunnel.App               # tray app
+dotnet run --project server/src/ScDataTunnel.App -- --headless # server only, logs to the console
+dotnet test server
+dotnet publish server/src/ScDataTunnel.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
+```
+
+Settings are read from `%APPDATA%\sc-data-tunnel\settings.json` (created with defaults on first
+run: `grpcAddress`, `httpHost`, `httpPort`, `eventsBuffer`, `webDir`). The environment variables
+from the table below override them. `PROTO_DIR` and `PROTO_FILE` don't apply. Logs are written to
+`%APPDATA%\sc-data-tunnel\logs\`.
+
+There is one difference from the Node server: a section's unset nested messages are left out
+instead of being sent as `null`.
+
 ## Debug page
 
 A live view of every section (pretty-printed JSON), the event log, and connection status.
