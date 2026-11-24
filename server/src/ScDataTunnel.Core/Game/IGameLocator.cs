@@ -8,4 +8,7 @@ public interface IGameLocator
 
     /// <summary>Installed channels. <paramref name="extraRoots"/> are <c>StarCitizen</c> folders known from elsewhere (e.g. a running exe).</summary>
     IReadOnlyList<GameInstall> FindInstalls(IEnumerable<string> extraRoots);
+
+    /// <summary>The header of the install's current <c>Game.log</c>, or null when missing or unreadable.</summary>
+    GameLogHeader? ReadSessionLog(GameInstall install);
 }
