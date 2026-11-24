@@ -33,4 +33,7 @@ public sealed record AppSettings
     /// base directory first, then the working directory.
     /// </summary>
     public string WebDir { get; init; } = "dist/web";
+
+    /// <summary>Check GitHub Releases for updates (installed copies only; dev builds never update).</summary>
+    public bool CheckForUpdates { get; init; } = true;
 }
