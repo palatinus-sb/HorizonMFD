@@ -1,0 +1,316 @@
+using ScDataTunnel.Core.Game;
+using ScDataTunnel.Core.Grpc;
+using ScDataTunnel.Core.Setup;
+using ScDataTunnel.Core.Store;
+
+namespace ScDataTunnel.Tests;
+
+/// <summary>An environment that records what the assistant changes.</summary>
+internal sealed class FakeSetupEnvironment : ISetupEnvironment
+{
+    public bool IsSupported { get; set; } = true;
+    public Dictionary<string, string> Vars { get; } = [];
+    public DateTimeOffset? LastWrite { get; set; }
+    public LauncherProcess? Launcher { get; set; }
+    public List<IReadOnlyDictionary<string, string>> Restarts { get; } = [];
+
+    public string? GetUserEnvVar(string name) => Vars.GetValueOrDefault(name);
+
+    public void SetUserEnvVar(string name, string? value)
+    {
+        if (value is null) Vars.Remove(name);
+        else Vars[name] = value;
+        LastWrite = DateTimeOffset.UtcNow;
+    }
+
+    public DateTimeOffset? UserEnvLastWrite() => LastWrite;
+    public LauncherProcess? FindLauncher() => Launcher;
+
+    public Task<(bool Ok, string Message)> RestartLauncherAsync(
+        LauncherProcess launcher, IReadOnlyDictionary<string, string> environment, CancellationToken ct)
+    {
+        Restarts.Add(environment);
+        Launcher = launcher with { StartedAt = DateTimeOffset.UtcNow };
+        return Task.FromResult((true, "Restarted the RSI Launcher."));
+    }
+}
+
+public class UserCfgFileTests
+{
+    [Fact]
+    public void Adds_both_lines_to_an_empty_file_with_markers()
+    {
+        var text = UserCfgFile.Apply("", defaultPort: 2942, requiredPort: null);
+        Assert.Equal(
+            "-- added by sc-data-tunnel\r\ngrpc.client.server.port = 2942\r\n-- added by sc-data-tunnel\r\nserver.game.telemetry.enabled = 1\r\n",
+            text);
+        Assert.True(UserCfgFile.Check(text, null).Ok);
+        Assert.Equal(2942, GamePaths.ParseUserCfgPort(text));
+    }
+
+    [Fact]
+    public void Keeps_user_lines_and_their_newline_style()
+    {
+        const string original = "r_DisplayInfo = 2\n-- my own comment\nsys_maxFPS 120\n\n";
+        var text = UserCfgFile.Apply(original, 50051, null);
+        Assert.StartsWith("r_DisplayInfo = 2\n-- my own comment\nsys_maxFPS 120\n-- added", text);
+        Assert.DoesNotContain("\r\n", text);
+        Assert.Equal(50051, UserCfgFile.Check(text, null).Port);
+    }
+
+    [Fact]
+    public void Is_idempotent_and_keeps_a_user_port_in_auto_mode()
+    {
+        const string original = "grpc.client.server.port 4000\r\n";
+        var once = UserCfgFile.Apply(original, 2942, requiredPort: null);
+        Assert.Equal(once, UserCfgFile.Apply(once, 2942, null));
+        var state = UserCfgFile.Check(once, null);
+        Assert.Equal(4000, state.Port);
+        Assert.False(state.PortIsOurs);
+        Assert.True(state.Ok);
+        Assert.DoesNotContain("= 2942", once);
+    }
+
+    [Fact]
+    public void Reports_a_conflicting_user_port_without_changing_it()
+    {
+        const string original = "grpc.client.server.port = 4000\r\nserver.game.telemetry.enabled = 1\r\n";
+        var state = UserCfgFile.Check(original, requiredPort: 2942);
+        Assert.True(state.PortConflict);
+        Assert.False(state.Ok);
+        Assert.Equal(original, UserCfgFile.Apply(original, 2942, 2942));
+    }
+
+    [Fact]
+    public void Replaces_its_own_port_line_when_the_required_port_changes()
+    {
+        var first = UserCfgFile.Apply("", 2942, null);
+        var second = UserCfgFile.Apply(first, 2942, requiredPort: 50051);
+        Assert.Equal(50051, UserCfgFile.Check(second, 50051).Port);
+        Assert.Equal(2, second.Split(UserCfgFile.Marker).Length - 1);
+    }
+
+    [Fact]
+    public void Enables_telemetry_when_the_user_turned_it_off()
+    {
+        var text = UserCfgFile.Apply("server.game.telemetry.enabled = 0\n", 2942, null);
+        Assert.True(UserCfgFile.Check(text, null).TelemetryEnabled);
+        Assert.StartsWith("server.game.telemetry.enabled = 0\n", text);
+    }
+
+    [Fact]
+    public void Remove_drops_only_the_lines_it_added()
+    {
+        const string original = "r_DisplayInfo = 2\r\ngrpc.client.server.port 4000\r\n";
+        var applied = UserCfgFile.Apply(original, 2942, null);
+        Assert.Equal(original, UserCfgFile.Remove(applied));
+        Assert.Equal("", UserCfgFile.Remove(UserCfgFile.Apply("", 2942, null)));
+        Assert.Same(original, UserCfgFile.Remove(original));
+    }
+
+    [Fact]
+    public void Reads_and_writes_the_existing_file_regardless_of_case()
+    {
+        var dir = TempDir.Create();
+        File.WriteAllText(Path.Combine(dir, "USER.cfg"), "a = 1\r\n");
+        Assert.Equal("a = 1\r\n", UserCfgFile.Read(dir));
+        UserCfgFile.Write(dir, "b = 2\r\n");
+        Assert.Equal("b = 2\r\n", File.ReadAllText(Path.Combine(dir, "USER.cfg")));
+        Assert.Single(Directory.GetFiles(dir));
+
+        var empty = TempDir.Create();
+        Assert.Equal("", UserCfgFile.Read(empty));
+        UserCfgFile.Write(empty, "c = 3\r\n");
+        Assert.True(File.Exists(Path.Combine(empty, "user.cfg")));
+    }
+}
+
+public class GameLogScannerTests
+{
+    private static readonly DateTimeOffset Session = new(2026, 11, 24, 20, 10, 31, TimeSpan.Zero);
+
+    [Fact]
+    public void Finds_the_line_across_appends()
+    {
+        var dir = TempDir.Create();
+        var log = Path.Combine(dir, GameLogHeader.FileName);
+        File.WriteAllText(log, "<2026-11-24T20:10:31.452Z> Log started\n<2026-11-24T20:10:35.000Z> [Notice] Service 'sc.game.tele");
+        var scanner = new GameLogScanner();
+        Assert.False(scanner.HasRegistered(dir, Session));
+
+        File.AppendAllText(log, "metry.v1.GameTelemetryService' registered\n");
+        Assert.True(scanner.HasRegistered(dir, Session));
+
+        // Stays found without reading again, until a new session starts.
+        File.WriteAllText(log, "<2026-11-24T21:00:00.000Z> Log started\n");
+        Assert.True(scanner.HasRegistered(dir, Session));
+        Assert.False(scanner.HasRegistered(dir, Session.AddHours(1)));
+    }
+
+    [Fact]
+    public void Starts_over_when_the_log_is_rewritten()
+    {
+        var dir = TempDir.Create();
+        var log = Path.Combine(dir, GameLogHeader.FileName);
+        File.WriteAllText(log, new string('x', 10_000));
+        var scanner = new GameLogScanner();
+        Assert.False(scanner.HasRegistered(dir, Session));
+
+        File.WriteAllText(log, GameLogScanner.RegisteredLine);
+        Assert.True(scanner.HasRegistered(dir, Session));
+    }
+
+    [Fact]
+    public void Missing_log_is_not_registered() => Assert.False(new GameLogScanner().HasRegistered(TempDir.Create(), Session));
+}
+
+public class SetupCheckerTests
+{
+    private readonly FakeLocator _locator = new();
+    private readonly FakeSetupEnvironment _env = new();
+    private readonly GameMonitor _monitor;
+    private readonly TelemetryStore _store = new(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", 100);
+    private readonly string _live = TempDir.Create();
+
+    public SetupCheckerTests() => _monitor = new GameMonitor(_locator, "auto");
+
+    private SetupChecker Checker(string grpcAddress = "auto") =>
+        new(_monitor, _env, _store, new TelemetryTarget(grpcAddress, _monitor), new GameLogScanner());
+
+    private GameInstall LiveInstall() =>
+        new("LIVE", _live, Path.Combine(_live, "Bin64", "StarCitizen.exe"), null, null);
+
+    private void SetInstalled() => SetGame(running: false);
+
+    private void SetGame(bool running, DateTimeOffset? sessionStart = null, int pid = 42)
+    {
+        var install = LiveInstall();
+        _locator.Installs = [install];
+        _locator.Running = running ? [new RunningGame(pid, install.ExePath, "LIVE", sessionStart?.AddSeconds(-5))] : [];
+        _locator.Logs.Clear();
+        if (sessionStart is { } start) _locator.Logs["LIVE"] = FakeLocator.Log("13220821", start, install.ExePath);
+        _monitor.Refresh(rescanInstalls: true);
+    }
+
+    private static SetupCheck Get(SetupReport report, string id) => report.Checks.Single(c => c.Id == id);
+
+    [Fact]
+    public void Lists_the_checks_in_order()
+    {
+        var report = Checker().Check();
+        Assert.Equal(
+            [SetupIds.Install, SetupIds.EnvVar, SetupIds.LauncherRestarted, SetupIds.UserCfg, SetupIds.GameRunning,
+             SetupIds.ServiceRegistered, SetupIds.PortReachable, SetupIds.FramesFlowing],
+            report.Checks.Select(c => c.Id));
+        Assert.True(report.Supported);
+    }
+
+    [Fact]
+    public void Nothing_set_up_fails_with_fixes_and_skips_what_depends_on_it()
+    {
+        var report = Checker().Check();
+        Assert.Equal(SetupIds.Install, report.FirstProblem);
+        Assert.Equal(CheckStatus.Failed, Get(report, SetupIds.Install).Status);
+        Assert.Equal(SetupFixIds.EnvVar, Get(report, SetupIds.EnvVar).Fix?.Id);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.LauncherRestarted).Status);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.UserCfg).Status);
+        Assert.Equal(CheckStatus.Waiting, Get(report, SetupIds.GameRunning).Status);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.ServiceRegistered).Status);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.PortReachable).Status);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.FramesFlowing).Status);
+    }
+
+    [Fact]
+    public void Launcher_started_before_the_variable_needs_a_restart()
+    {
+        SetInstalled();
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        _env.LastWrite = DateTimeOffset.UtcNow;
+        _env.Launcher = new LauncherProcess(7, @"C:\RSI Launcher.exe", DateTimeOffset.UtcNow.AddHours(-1));
+
+        var check = Get(Checker().Check(), SetupIds.LauncherRestarted);
+        Assert.Equal(CheckStatus.Failed, check.Status);
+        Assert.Equal(SetupFixIds.RestartLauncher, check.Fix?.Id);
+
+        _env.Launcher = _env.Launcher with { StartedAt = DateTimeOffset.UtcNow.AddMinutes(1) };
+        Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.LauncherRestarted).Status);
+
+        _env.Launcher = null;
+        Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.LauncherRestarted).Status);
+    }
+
+    [Fact]
+    public void A_registered_service_overrides_the_restart_hint()
+    {
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
+        SetGame(running: true, sessionStart: start);
+        File.WriteAllText(Path.Combine(_live, GameLogHeader.FileName), GameLogScanner.RegisteredLine);
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        _env.LastWrite = DateTimeOffset.UtcNow;
+        _env.Launcher = new LauncherProcess(7, null, DateTimeOffset.UtcNow.AddHours(-1));
+
+        var report = Checker().Check();
+        Assert.Equal(CheckStatus.Ok, Get(report, SetupIds.LauncherRestarted).Status);
+        Assert.Equal(CheckStatus.Ok, Get(report, SetupIds.ServiceRegistered).Status);
+        Assert.Equal(CheckStatus.Failed, Get(report, SetupIds.PortReachable).Status);
+    }
+
+    [Fact]
+    public void Service_not_registered_waits_then_fails()
+    {
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        SetGame(running: true, sessionStart: DateTimeOffset.UtcNow.AddSeconds(-10));
+        Assert.Equal(CheckStatus.Waiting, Get(Checker().Check(), SetupIds.ServiceRegistered).Status);
+        Assert.Equal(CheckStatus.Waiting, Get(Checker().Check(), SetupIds.PortReachable).Status);
+
+        // A new process: the monitor keeps the session of a PID it already tracks.
+        SetGame(running: true, sessionStart: DateTimeOffset.UtcNow - SetupChecker.RegisterTimeout - TimeSpan.FromMinutes(1), pid: 43);
+        Assert.Equal(CheckStatus.Failed, Get(Checker().Check(), SetupIds.ServiceRegistered).Status);
+    }
+
+    [Fact]
+    public void User_cfg_check_offers_the_fix_or_reports_a_conflict()
+    {
+        SetInstalled();
+        var missing = Get(Checker().Check(), SetupIds.UserCfg);
+        Assert.Equal(CheckStatus.Failed, missing.Status);
+        Assert.Equal(SetupFixIds.UserCfg, missing.Fix?.Id);
+        Assert.Contains("LIVE", missing.Detail);
+
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 4000\nserver.game.telemetry.enabled = 1\n");
+        Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.UserCfg).Status);
+
+        var conflict = Get(Checker("127.0.0.1:2942").Check(), SetupIds.UserCfg);
+        Assert.Equal(CheckStatus.Failed, conflict.Status);
+        Assert.Null(conflict.Fix);
+        Assert.Contains("4000", conflict.Detail);
+    }
+
+    [Fact]
+    public void Frames_flowing_once_connected()
+    {
+        _store.Ingest(Frames.Decode(Frames.Actor()));
+        var report = Checker().Check();
+        Assert.Equal(CheckStatus.Ok, Get(report, SetupIds.PortReachable).Status);
+        Assert.Equal(CheckStatus.Ok, Get(report, SetupIds.FramesFlowing).Status);
+    }
+
+    [Fact]
+    public void Unsupported_platform_skips_the_environment_checks()
+    {
+        _env.IsSupported = false;
+        var report = Checker().Check();
+        Assert.False(report.Supported);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.EnvVar).Status);
+    }
+}
+
+internal static class TempDir
+{
+    public static string Create()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+}

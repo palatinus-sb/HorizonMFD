@@ -8,6 +8,7 @@ using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Input;
 using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Settings;
+using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core;
@@ -33,6 +34,17 @@ public static class CoreServices
             ? new WindowsSendInputSink(sp.GetService<ILogger<WindowsSendInputSink>>())
             : new NoInputSink());
         services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
+        services.AddSingleton<ISetupEnvironment>(sp => OperatingSystem.IsWindows()
+            ? new WindowsSetupEnvironment(sp.GetService<ILogger<WindowsSetupEnvironment>>())
+            : new NoSetupEnvironment());
+        services.AddSingleton<GameLogScanner>();
+        services.AddSingleton(sp => new SetupChecker(
+            sp.GetRequiredService<GameMonitor>(),
+            sp.GetRequiredService<ISetupEnvironment>(),
+            sp.GetRequiredService<TelemetryStore>(),
+            sp.GetRequiredService<TelemetryTarget>(),
+            sp.GetRequiredService<GameLogScanner>(),
+            sp.GetService<TimeProvider>()));
 
         services.AddSingleton(sp =>
         {

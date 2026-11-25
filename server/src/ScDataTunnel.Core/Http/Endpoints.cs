@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core.Protos;
+using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core.Http;
@@ -41,13 +42,16 @@ public static class Endpoints
 
         app.MapGet("/", ctx => Json.Write(ctx, 200, new
         {
-            endpoints = new[] { DebugPrefix, "/status", "/schema", "/telemetry", "/telemetry/stream" }
+            endpoints = new[] { DebugPrefix, "/status", "/schema", "/setup/checks", "/telemetry", "/telemetry/stream" }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
 
         app.MapGet("/status", ctx => Json.Write(ctx, 200, store.Status));
 
         app.MapGet("/schema", ctx => Json.Write(ctx, 200, SchemaBuilder.Build(protos.Current, protos.Build)));
+
+        var setup = app.ServiceProvider.GetRequiredService<SetupChecker>();
+        app.MapGet("/setup/checks", ctx => Json.Write(ctx, 200, setup.Check()));
 
         app.MapGet("/telemetry", ctx =>
         {
