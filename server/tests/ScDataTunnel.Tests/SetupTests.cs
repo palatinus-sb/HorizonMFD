@@ -291,13 +291,26 @@ public class SetupCheckerTests
     }
 
     [Fact]
-    public void Listening_on_the_target_port_but_refusing_fails()
+    public void Open_port_waits_for_frames_even_after_an_earlier_refusal()
     {
         _env.Listening = new() { [42] = [2942] };
-        _store.MarkDisconnected("Unavailable: refused");
+        var fresh = PortCheck();
+        Assert.Equal(CheckStatus.Waiting, fresh.Status);
+        Assert.Contains("spawned", fresh.Detail);
+
+        // Left over from before the port opened; the client retries shortly.
+        _store.MarkDisconnected("Unavailable: Error connecting to subchannel. (refused)");
+        Assert.Equal(CheckStatus.Waiting, PortCheck().Status);
+    }
+
+    [Fact]
+    public void Open_port_that_rejects_the_stream_fails()
+    {
+        _env.Listening = new() { [42] = [2942] };
+        _store.MarkDisconnected("Unimplemented: Method not found");
         var check = PortCheck();
         Assert.Equal(CheckStatus.Failed, check.Status);
-        Assert.Contains("Unavailable: refused", check.Detail);
+        Assert.Contains("Unimplemented: Method not found", check.Detail);
     }
 
     [Fact]

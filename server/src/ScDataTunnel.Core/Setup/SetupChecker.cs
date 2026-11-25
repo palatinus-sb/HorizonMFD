@@ -205,8 +205,17 @@ public sealed class SetupChecker(
         var listening = environment.ListeningPorts(state.Running.Pid) ?? [];
         if (targetPort is { } wanted && listening.Contains(wanted))
         {
-            return new(SetupIds.PortReachable, CheckStatus.Failed, title,
-                $"The game listens on port {wanted}, but connecting to {status.GrpcAddress} fails{(status.LastError is { } e ? $": {e}" : "")}.", []);
+            // The port is open. "Connected" only turns true with the first frame, so an open stream
+            // waiting for frames (menus, not spawned) looks the same as a pending connection. An
+            // Unavailable error can be left over from before the port opened (the client retries
+            // within 15 s). Only an answer from the game that rejects the call is a real failure.
+            if (status.LastError is { } error && !error.StartsWith("Unavailable", StringComparison.Ordinal) && error != "target changed")
+            {
+                return new(SetupIds.PortReachable, CheckStatus.Failed, title,
+                    $"The game listens on port {wanted}, but rejects the telemetry stream: {error}.", []);
+            }
+            return new(SetupIds.PortReachable, CheckStatus.Waiting, title,
+                $"The game is listening on port {wanted}. Telemetry starts once you've spawned in.", []);
         }
         // The game may listen on unrelated ports too, so only a known telemetry port counts as a mismatch.
         int[] telemetryPorts = [GamePaths.LiveGrpcPort, GamePaths.TestGrpcPort, .. state.Active?.GrpcPort is { } cfg ? [cfg] : Array.Empty<int>()];
