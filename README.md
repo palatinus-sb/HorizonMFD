@@ -8,17 +8,27 @@ and serves it as JSON over plain HTTP GET endpoints.
 
 ## Game setup (LIVE)
 
+The desktop app walks you through this: its **setup page** (tray → *Setup / diagnostics*, or
+http://127.0.0.1:3000/setup) checks each step, and fixes what it can with one click after you
+confirm. It opens by itself on first run when something is missing. *Disable telemetry* on the
+same page undoes its changes. By hand:
+
 1. Set a Windows user environment variable so the game starts its gRPC server:
    ```powershell
    [Environment]::SetEnvironmentVariable('GRPC_CLIENT_SERVER_ENABLED', 'true', 'User')
    ```
 2. Fully quit the RSI Launcher (including the tray icon) and start it again so it picks up the variable.
-3. Launch the game. `Game.log` should contain
+3. Add the telemetry cvars to the channel's `user.cfg` (e.g. `…\StarCitizen\LIVE\user.cfg`):
+   ```
+   grpc.client.server.port = 2942
+   server.game.telemetry.enabled = 1
+   ```
+   PTU and the other test channels use port `50051`.
+4. Launch the game. `Game.log` should contain
    `Service 'sc.game.telemetry.v1.GameTelemetryService' registered`.
    Frames start flowing once you've spawned.
 
-LIVE listens on `127.0.0.1:2942`. (PTU builds have used the console cvars
-`grpc.client.server.port 50051` and `server.game.telemetry.enabled 1`; set `GRPC_ADDRESS` accordingly.)
+LIVE listens on `127.0.0.1:2942`. For the Node server, set `GRPC_ADDRESS` to match the channel.
 
 ## Protos
 
@@ -41,8 +51,9 @@ A .NET 10 rewrite of the server lives in [server/](server/) (see [docs/PLAN.md](
 It serves the same endpoints, plus `maxAge` and `/schema`, and runs in the system tray. The tray icon
 is green while frames arrive, amber when connected without recent frames, and red while waiting for
 the game. Its tooltip shows the detected channel and build. Its menu shows the app version and has
-*Open debug page*, *Open log folder*, *Start with Windows* (off by default), *Check for updates*
-(installed copies only) and *Quit*.
+*Open debug page*, *Setup / diagnostics*, *Open log folder*, *Start with Windows* (off by default),
+*Check for updates* (installed copies only) and *Quit*. While red, the tooltip names the first
+failing setup check.
 
 It finds the game by itself, from the running `StarCitizen.exe`, the RSI Launcher log, or the
 default install folder. It reads the installed build from `build_manifest.id` and the gRPC port
@@ -116,9 +127,11 @@ A live view of every section (pretty-printed JSON), the event log, and connectio
 
 - **Production** (`yarn build && yarn start`): http://127.0.0.1:3000/debug/
 - **Development** (`yarn dev`): http://localhost:5173/debug/ — Vite with hot reload, proxying API
-  calls to the Node server on `HTTP_PORT`.
+  calls to the Node server on `HTTP_PORT`. To work on the setup page, run the .NET app headless
+  instead and open http://localhost:5173/setup.
 
-The source is a Vite + React app in [web/](web/). It receives live data from `/telemetry/stream`
+The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`)
+and built with base `/`, so its files are served from `/assets/`. It receives live data from `/telemetry/stream`
 (Server-Sent Events) and has a pause button to freeze the view while inspecting values.
 Values that change are highlighted for 1 s. The ⛶ button on a card shows that section fullscreen
 (also reachable directly via the URL hash, e.g. `/debug/#vehicle`); `Esc` or ✕ returns to the grid.
@@ -139,7 +152,7 @@ Environment variables, or a `.env` file in the working directory (see `.env.exam
 
 ## Endpoints
 
-All responses are JSON with `Access-Control-Allow-Origin: *`.
+All responses are JSON with `Access-Control-Allow-Origin: *`, except the setup fixes.
 
 | Endpoint                          | Returns |
 | --------------------------------- | ------- |
@@ -151,7 +164,10 @@ All responses are JSON with `Access-Control-Allow-Origin: *`.
 | `GET /telemetry/stream`           | Server-Sent Events: `snapshot` on connect, `update` (changed sections + new events, ≤ 10 Hz), `status` every 1 s |
 | `?maxAge=…` (.NET app)            | On `/telemetry` and `/telemetry/<section>`: sections not updated within `maxAge` (`2000`, `500ms`, `2s`, `1m`) return `data: null` and `stale: true` |
 | `GET /schema` (.NET app)          | Sections → message types, every message's fields (type, JSON type, repeated, optional) and enum values |
+| `GET /setup/checks` (.NET app)    | The setup checklist: `checks` (each with `id`, `status` = `ok` / `failed` / `waiting` / `skipped`, `title`, `detail`, `manual` steps and an optional `fix`), `firstProblem`, `supported` |
+| `POST /setup/fixes/<id>` (.NET app) | Applies a fix: `envVar`, `userCfg`, `restartLauncher` or `disable`. Returns `{ ok, message, report }`. Only from this PC, same-origin, with the header `X-Sc-Data-Tunnel: 1`; otherwise `403` |
 | `GET /debug/`                     | Debug page |
+| `GET /setup` (.NET app)           | Setup page |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
 The client reconnects automatically (backoff 1s → 15s).
