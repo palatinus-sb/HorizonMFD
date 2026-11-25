@@ -53,10 +53,11 @@ public sealed class SetupFixer(SetupChecker checker, ISetupEnvironment environme
     private (bool, string) AddUserCfgLines()
     {
         var changed = new List<string>();
-        foreach (var install in game.Current.Installs)
+        var state = game.Current;
+        foreach (var install in state.Installs)
         {
             var before = UserCfgFile.Read(install.Dir);
-            var after = UserCfgFile.Apply(before, GamePaths.DefaultGrpcPort(install.Channel), checker.RequiredPort);
+            var after = UserCfgFile.Apply(before, GamePaths.DefaultGrpcPort(install.Channel), checker.RequiredPortFor(install, state));
             if (after == before) continue;
             UserCfgFile.Write(install.Dir, after);
             changed.Add(install.Channel);

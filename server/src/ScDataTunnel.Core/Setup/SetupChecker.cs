@@ -30,6 +30,13 @@ public sealed class SetupChecker(
     /// <summary>The port the app connects to when <c>grpcAddress</c> is fixed; null in <c>auto</c> mode, where any port in <c>user.cfg</c> is used.</summary>
     public int? RequiredPort => target.IsAuto ? null : PortOf(target.Address);
 
+    /// <summary>
+    /// The port <paramref name="install"/>'s <c>user.cfg</c> must set: <see cref="RequiredPort"/> for the
+    /// active channel (the one the app connects to), any port for the others.
+    /// </summary>
+    public int? RequiredPortFor(GameInstall install, GameState state) =>
+        state.Active?.Channel == install.Channel ? RequiredPort : null;
+
     public SetupReport Check()
     {
         var state = game.Current;
@@ -125,12 +132,12 @@ public sealed class SetupChecker(
         const string title = "Telemetry enabled in user.cfg";
         if (state.Installs.Count == 0) return new(SetupIds.UserCfg, CheckStatus.Skipped, title, "Needs the game install first.", []);
 
-        var required = RequiredPort;
         var missing = new List<string>();
         var conflicts = new List<string>();
         var manual = new List<string>();
         foreach (var install in state.Installs)
         {
+            var required = RequiredPortFor(install, state);
             var cfg = UserCfgFile.Check(ReadCfg(install.Dir), required);
             if (cfg.Ok) continue;
             var port = required ?? cfg.Port ?? GamePaths.DefaultGrpcPort(install.Channel);

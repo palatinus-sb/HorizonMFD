@@ -287,6 +287,17 @@ public class SetupCheckerTests
     }
 
     [Fact]
+    public void A_fixed_address_only_constrains_the_active_channel()
+    {
+        var ptuDir = TempDir.Create();
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n");
+        File.WriteAllText(Path.Combine(ptuDir, "USER.cfg"), "grpc.client.server.port = 50051\nserver.game.telemetry.enabled = 1\n");
+        _locator.Installs = [LiveInstall(), new("PTU", ptuDir, Path.Combine(ptuDir, "Bin64", "StarCitizen.exe"), null, null)];
+        _monitor.Refresh(rescanInstalls: true);
+
+        Assert.Equal(CheckStatus.Ok, Get(Checker("127.0.0.1:2942").Check(), SetupIds.UserCfg).Status);
+    }
+    [Fact]
     public void Frames_flowing_once_connected()
     {
         _store.Ingest(Frames.Decode(Frames.Actor()));
