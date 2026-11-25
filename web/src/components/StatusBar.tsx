@@ -1,4 +1,5 @@
 import styled from "@emotion/styled";
+import { Link } from "react-router";
 import type { Status } from "../types";
 import { formatAge, type StreamState } from "../useTelemetry";
 
@@ -49,6 +50,15 @@ const ErrorText = styled.span`
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 60ch;
+`;
+
+const SetupLink = styled(Link)`
+  color: #58a6ff;
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
 `;
 
 const PauseButton = styled.button<{ active: boolean }>`
@@ -107,6 +117,7 @@ export function StatusBar({ status, streamState, paused, onTogglePause, now }: P
           {!status.connected && status.lastError && <ErrorText title={status.lastError}>{status.lastError}</ErrorText>}
         </>
       )}
+      {serverReachable && !gameConnected && <SetupLink to="/setup">Not connecting? Check the game setup →</SetupLink>}
       <PauseButton type="button" active={paused} onClick={onTogglePause}>
         {paused ? "▶ Resume" : "⏸ Pause"}
       </PauseButton>

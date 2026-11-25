@@ -1,9 +1,10 @@
 import styled from "@emotion/styled";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EventsPanel } from "./components/EventsPanel";
-import { SectionCard } from "./components/SectionCard";
-import { StatusBar } from "./components/StatusBar";
-import { useNow, useTelemetry } from "./useTelemetry";
+import { EventsPanel } from "../components/EventsPanel";
+import { SectionCard } from "../components/SectionCard";
+import { StatusBar } from "../components/StatusBar";
+import { useDocumentTitle } from "../useDocumentTitle";
+import { useNow, useTelemetry } from "../useTelemetry";
 
 const EVENTS = "events";
 
@@ -66,7 +67,8 @@ function useFullscreenSection() {
   return { fullscreen, toggle };
 }
 
-export function App() {
+export function DebugPage() {
+  useDocumentTitle("SC Data Tunnel – Debug");
   const { status, sections, events, streamState, paused, togglePause } = useTelemetry();
   const now = useNow(500);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreenSection();

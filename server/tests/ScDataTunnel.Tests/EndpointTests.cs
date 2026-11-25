@@ -186,7 +186,7 @@ public sealed class EndpointTests : IAsyncLifetime
         await app.StartAsync(ct);
         using var http = app.GetTestClient();
 
-        var asset = await http.GetAsync("/debug/assets/app-123.js", ct);
+        var asset = await http.GetAsync("/assets/app-123.js", ct);
         Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
         Assert.Equal("console.log(1)", await asset.Content.ReadAsStringAsync(ct));
         Assert.Equal(_webDir, AppPaths.ResolveDir(_webDir + Path.DirectorySeparatorChar));
@@ -279,7 +279,7 @@ public sealed class EndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Debug_page_serves_files_with_spa_fallback()
+    public async Task Web_app_serves_assets_and_client_routes()
     {
         var ct = TestContext.Current.CancellationToken;
         var redirect = await _http.GetAsync("/debug", ct);
@@ -290,7 +290,7 @@ public sealed class EndpointTests : IAsyncLifetime
         Assert.Equal("text/html; charset=utf-8", index.Content.Headers.ContentType!.ToString());
         Assert.Equal("no-cache", index.Headers.CacheControl!.ToString());
 
-        var asset = await _http.GetAsync("/debug/assets/app-123.js", ct);
+        var asset = await _http.GetAsync("/assets/app-123.js", ct);
         Assert.Equal("console.log(1)", await asset.Content.ReadAsStringAsync(ct));
         Assert.Contains("immutable", asset.Headers.CacheControl!.ToString());
 
@@ -299,6 +299,13 @@ public sealed class EndpointTests : IAsyncLifetime
 
         var escape = await _http.GetAsync("/debug/..%2F..%2Fsecret.txt", ct);
         Assert.Contains("<title>debug</title>", await escape.Content.ReadAsStringAsync(ct));
+
+        var setup = await _http.GetAsync("/setup", ct);
+        Assert.Contains("<title>debug</title>", await setup.Content.ReadAsStringAsync(ct));
+
+        // Assets have no index.html fallback, and can't escape the web root.
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/assets/missing.js", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/assets/..%2F..%2Fsecret.txt", ct)).StatusCode);
     }
 
     [Fact]

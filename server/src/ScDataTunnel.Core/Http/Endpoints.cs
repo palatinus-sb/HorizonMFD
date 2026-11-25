@@ -13,6 +13,8 @@ namespace ScDataTunnel.Core.Http;
 public static class Endpoints
 {
     public const string DebugPrefix = "/debug/";
+    public const string SetupPage = "/setup";
+    private const string AssetsPrefix = "/assets/";
 
     public const string SetupFixesPrefix = "/setup/fixes";
 
@@ -57,7 +59,7 @@ public static class Endpoints
 
         app.MapGet("/", ctx => Json.Write(ctx, 200, new
         {
-            endpoints = new[] { DebugPrefix, "/status", "/schema", "/setup/checks", "/telemetry", "/telemetry/stream" }
+            endpoints = new[] { DebugPrefix, SetupPage, "/status", "/schema", "/setup/checks", "/telemetry", "/telemetry/stream" }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
 
@@ -118,7 +120,9 @@ public static class Endpoints
             return Json.Write(ctx, 200, new { data = state.Data, updatedAt = state.UpdatedAt, connected = store.Status.Connected });
         });
 
-        // Routing ignores a trailing slash, so "/debug" and "/debug/" both land here.
+        // The web app is built with base "/": its files are under /assets/, and the pages are client
+        // routes that all load index.html. Routing ignores a trailing slash, so "/debug" and
+        // "/debug/" both land on the first one.
         app.MapGet(DebugPrefix + "{**path}", (HttpContext ctx, string? path) =>
         {
             if (!ctx.Request.Path.Value!.StartsWith(DebugPrefix, StringComparison.Ordinal))
@@ -126,8 +130,11 @@ public static class Endpoints
                 ctx.Response.Redirect(DebugPrefix);
                 return Task.CompletedTask;
             }
-            return StaticFiles.Serve(ctx, path ?? "");
+            return StaticFiles.ServeIndex(ctx);
         });
+        app.MapGet(SetupPage, StaticFiles.ServeIndex);
+        app.MapGet(AssetsPrefix + "{**path}", (HttpContext ctx, string? path) =>
+            StaticFiles.Serve(ctx, AssetsPrefix + path, fallbackToIndex: false));
 
         app.MapFallback("{**path}", ctx => Json.Write(ctx, 404, new { error = "Not found" }));
         return app;
