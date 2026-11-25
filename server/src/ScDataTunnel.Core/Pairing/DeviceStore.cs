@@ -8,7 +8,51 @@ using ScDataTunnel.Core.Settings;
 namespace ScDataTunnel.Core.Pairing;
 
 /// <summary>A device paired over the LAN. Only the SHA-256 hash of its token is kept.</summary>
-public sealed record PairedDevice(string Id, string Name, string TokenHash, DateTimeOffset PairedAt, DateTimeOffset LastSeen);
+/// <param name="Screen">The screen the device last reported, for layouts that fit it. Null until it reports one.</param>
+public sealed record PairedDevice(string Id, string Name, string TokenHash, DateTimeOffset PairedAt, DateTimeOffset LastSeen, DeviceScreen? Screen = null);
+
+/// <summary>
+/// A device's physical screen in CSS pixels, short side first (<see cref="Width"/> ≤ <see cref="Height"/>),
+/// so rotating the device or going fullscreen doesn't change it. A layout picks its own orientation.
+/// </summary>
+public sealed record DeviceScreen(int Width, int Height, double PixelRatio, DateTimeOffset ReportedAt)
+{
+    /// <summary>The same values, ignoring when they were reported.</summary>
+    public bool SameAs(DeviceScreen? other) => other is not null && this with { ReportedAt = other.ReportedAt } == other;
+
+    /// <summary>The same screen with the short side first.</summary>
+    public DeviceScreen Normalized() => Width <= Height ? this : this with { Width = Height, Height = Width };
+}
+
+/// <summary>
+/// A screen as a browser measured it (<c>screen.width/height</c>, <c>devicePixelRatio</c>), from the
+/// viewer hub or with the pairing claim. Either orientation; it is stored normalized.
+/// </summary>
+public sealed record ScreenReport(int ScreenWidth, int ScreenHeight, double PixelRatio)
+{
+    public const int MinPx = 100;
+    public const int MaxPx = 10_000;
+    public const double MinPixelRatio = 0.5;
+    public const double MaxPixelRatio = 8;
+
+    /// <summary>Why the report can't be stored, or null when it's fine.</summary>
+    public static string? Invalid(ScreenReport? report)
+    {
+        if (report is null) return "Missing screen";
+        if (report.ScreenWidth is < MinPx or > MaxPx || report.ScreenHeight is < MinPx or > MaxPx)
+        {
+            return $"Screen sizes must be {MinPx}–{MaxPx} px";
+        }
+        if (!double.IsFinite(report.PixelRatio) || report.PixelRatio is < MinPixelRatio or > MaxPixelRatio)
+        {
+            return $"Pixel ratio must be {MinPixelRatio}–{MaxPixelRatio}";
+        }
+        return null;
+    }
+
+    public DeviceScreen ToScreen(DateTimeOffset at) =>
+        new DeviceScreen(ScreenWidth, ScreenHeight, Math.Round(PixelRatio, 3), at).Normalized();
+}
 
 /// <summary>The one-time code shown on the PC while a device is being paired.</summary>
 public sealed record PairingCode(string Code, DateTimeOffset ExpiresAt);
@@ -61,6 +105,9 @@ public sealed class DeviceStore : IDisposable
 
     /// <summary>Raised after a device pairs or is revoked.</summary>
     public event Action? Changed;
+
+    /// <summary>Raised with the device's id after it is revoked, so its open connections can be closed.</summary>
+    public event Action<string>? Revoked;
 
     public IReadOnlyList<PairedDevice> List()
     {
@@ -144,6 +191,28 @@ public sealed class DeviceStore : IDisposable
         }
     }
 
+    /// <summary>
+    /// Records the screen a paired device reported, short side first, so either orientation gives the
+    /// same record. Writes the file only when the values change. False for an unknown device.
+    /// </summary>
+    /// <inheritdoc cref="RecordScreen(string, DeviceScreen)"/>
+    public bool RecordScreen(string id, ScreenReport report) => RecordScreen(id, report.ToScreen(_time.GetUtcNow()));
+
+    public bool RecordScreen(string id, DeviceScreen screen)
+    {
+        screen = screen.Normalized();
+        lock (_lock)
+        {
+            var device = _byHash.Values.FirstOrDefault(d => d.Id == id);
+            if (device is null) return false;
+            if (screen.SameAs(device.Screen)) return true;
+            _byHash[device.TokenHash] = device with { Screen = screen };
+            SaveLocked();
+        }
+        Changed?.Invoke();
+        return true;
+    }
+
     public bool Revoke(string id)
     {
         PairedDevice? device;
@@ -155,6 +224,7 @@ public sealed class DeviceStore : IDisposable
             SaveLocked();
         }
         _log?.LogInformation("Revoked device {Name} ({Id})", device.Name, device.Id);
+        Revoked?.Invoke(device.Id);
         Changed?.Invoke();
         return true;
     }

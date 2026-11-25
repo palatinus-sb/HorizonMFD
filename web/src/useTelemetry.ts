@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { BufferedEvent, SectionState, SnapshotMessage, Status, UpdateMessage } from "./types";
+import { EMPTY_VIEW, applySnapshot, applyStatus, applyUpdate, type TelemetryView } from "./telemetryMerge";
+import type { SnapshotMessage, Status, UpdateMessage } from "./types";
+
+export type { TelemetryView } from "./telemetryMerge";
 
 const STREAM_URL = "/telemetry/stream";
-const MAX_EVENTS = 200;
 
 export type StreamState = "connecting" | "open" | "error";
-
-export interface TelemetryView {
-  status: Status | null;
-  sections: Record<string, SectionState>;
-  events: BufferedEvent[];
-}
-
-const EMPTY_VIEW: TelemetryView = { status: null, sections: {}, events: [] };
 
 /**
  * Subscribes to the server's SSE telemetry stream. While paused, data keeps being received
@@ -34,26 +28,9 @@ export function useTelemetry() {
       if (!pausedRef.current) setView(next);
     };
 
-    const onSnapshot = (e: MessageEvent<string>) => {
-      const msg = JSON.parse(e.data) as SnapshotMessage;
-      publish({ status: msg.status, sections: msg.sections, events: msg.events.slice(-MAX_EVENTS) });
-    };
-
-    const onUpdate = (e: MessageEvent<string>) => {
-      const msg = JSON.parse(e.data) as UpdateMessage;
-      const prev = latest.current;
-      const lastSeq = prev.events.at(-1)?.seq ?? 0;
-      const fresh = msg.events.filter((ev) => ev.seq > lastSeq);
-      publish({
-        status: msg.status,
-        sections: { ...prev.sections, ...msg.sections },
-        events: fresh.length > 0 ? [...prev.events, ...fresh].slice(-MAX_EVENTS) : prev.events,
-      });
-    };
-
-    const onStatus = (e: MessageEvent<string>) => {
-      publish({ ...latest.current, status: JSON.parse(e.data) as Status });
-    };
+    const onSnapshot = (e: MessageEvent<string>) => publish(applySnapshot(JSON.parse(e.data) as SnapshotMessage));
+    const onUpdate = (e: MessageEvent<string>) => publish(applyUpdate(latest.current, JSON.parse(e.data) as UpdateMessage));
+    const onStatus = (e: MessageEvent<string>) => publish(applyStatus(latest.current, JSON.parse(e.data) as Status));
 
     source.addEventListener("snapshot", onSnapshot);
     source.addEventListener("update", onUpdate);

@@ -103,6 +103,12 @@ public static class PairingEndpoints
                 await Json.Write(ctx, 401, new { error = result.Error });
                 return;
             }
+            // The screen comes along so the PC can make a layout for it right away. A bad one is
+            // dropped: it never stands in the way of pairing.
+            if (body?.Screen is { } screen && ScreenReport.Invalid(screen) is null)
+            {
+                store.RecordScreen(result.Device!.Id, screen);
+            }
             AccessControl.SetTokenCookie(ctx, result.Token!);
             // The token is also returned for scripts, which send it as "Authorization: Bearer".
             await Json.Write(ctx, 200, new { id = result.Device!.Id, name = result.Device.Name, token = result.Token });
@@ -111,7 +117,14 @@ public static class PairingEndpoints
         return app;
     }
 
-    private static object View(PairedDevice d) => new { id = d.Id, name = d.Name, pairedAt = d.PairedAt, lastSeen = d.LastSeen };
+    private static object View(PairedDevice d) => new
+    {
+        id = d.Id,
+        name = d.Name,
+        pairedAt = d.PairedAt,
+        lastSeen = d.LastSeen,
+        screen = d.Screen,
+    };
 
-    private sealed record ClaimRequest(string? Code, string? Name);
+    private sealed record ClaimRequest(string? Code, string? Name, ScreenReport? Screen);
 }

@@ -1,0 +1,335 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using ScDataTunnel.Core;
+using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Layouts;
+using ScDataTunnel.Core.Pairing;
+using ScDataTunnel.Core.Settings;
+using ScDataTunnel.Core.Store;
+
+namespace ScDataTunnel.Tests;
+
+/// <summary>
+/// An in-process app with its own layout and device folders. <see cref="Remote"/> sets the client
+/// address the way Kestrel would (TestServer leaves it empty).
+/// </summary>
+internal sealed class TestApp : IAsyncDisposable
+{
+    public static readonly IPAddress LanClient = IPAddress.Parse("192.168.1.50");
+
+    private TestApp(WebApplication app, string webDir, string dataDir)
+    {
+        App = app;
+        WebDir = webDir;
+        DataDir = dataDir;
+
+    }
+
+    public WebApplication App { get; }
+    public string WebDir { get; }
+    public string DataDir { get; }
+    public HttpClient Http => _http ??= App.GetTestClient();
+    private HttpClient? _http;
+    public IPAddress? Remote { get; set; } = IPAddress.Loopback;
+
+    public TestServer Server => App.GetTestServer();
+    public TelemetryStore Telemetry => App.Services.GetRequiredService<TelemetryStore>();
+    public LayoutStore Layouts => App.Services.GetRequiredService<LayoutStore>();
+    public DeviceStore Devices => App.Services.GetRequiredService<DeviceStore>();
+
+    public static async Task<TestApp> StartAsync(CancellationToken ct)
+    {
+        var webDir = TempDir.Create();
+        var dataDir = TempDir.Create();
+        await File.WriteAllTextAsync(Path.Combine(webDir, "index.html"), "<!doctype html><title>app</title>", ct);
+
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = webDir }, startBackgroundServices: false);
+        builder.Services.AddSingleton(new DeviceStore(dataDir));
+        builder.Services.AddSingleton(new LayoutStore(dataDir));
+        var app = builder.Build();
+        TestApp? self = null;
+        app.Use((ctx, next) =>
+        {
+            ctx.Connection.RemoteIpAddress = self!.Remote;
+            return next(ctx);
+        });
+        app.MapScDataTunnel();
+        self = new TestApp(app, webDir, dataDir);
+        await app.StartAsync(ct);
+        return self;
+    }
+
+    public string PairDevice(string name = "Phone") => Devices.Claim(Devices.StartPairing().Code, name).Token!;
+
+    public async ValueTask DisposeAsync()
+    {
+        _http?.Dispose();
+        await App.DisposeAsync();
+    }
+}
+
+internal static class SampleLayouts
+{
+    public static JsonObject Minimal(string id, string name = "Test", int pages = 1) => new()
+    {
+        ["id"] = id,
+        ["version"] = 1,
+        ["name"] = name,
+        ["grid"] = new JsonObject { ["columns"] = 4, ["rows"] = 3, ["gap"] = 8 },
+        ["pages"] = new JsonArray([.. Enumerable.Range(0, pages).Select(i => (JsonNode)new JsonObject
+        {
+            ["id"] = $"p{i}",
+            ["name"] = $"Page {i}",
+            ["groups"] = new JsonArray(),
+            ["widgets"] = new JsonArray(),
+        })]),
+    };
+}
+
+public sealed class LayoutStoreTests
+{
+    private readonly string _dataDir = TempDir.Create();
+
+    private LayoutStore NewStore() => new(_dataDir);
+
+    [Fact]
+    public void Seeds_the_samples_once()
+    {
+        using (var store = NewStore())
+        {
+            var list = store.List();
+            var sample = Assert.Single(list);
+            Assert.Equal("sample-cockpit", sample.Id);
+            Assert.Equal(2, sample.Pages);
+            Assert.True(store.Delete("sample-cockpit"));
+        }
+        using var again = NewStore();
+        Assert.Empty(again.List());
+    }
+
+    [Fact]
+    public void Round_trips_a_layout_and_changes_the_etag()
+    {
+        Directory.CreateDirectory(Path.Combine(_dataDir, LayoutStore.DirName));
+        using var store = NewStore();
+        Assert.Null(store.Put("test", SampleLayouts.Minimal("test"), out var saved));
+        Assert.Equal(new LayoutSummary("test", "Test", 1, saved!.UpdatedAt), saved);
+
+        var first = store.Get("test")!;
+        Assert.Equal("Test", JsonNode.Parse(first.Json)!["name"]!.GetValue<string>());
+        Assert.Null(store.Put("test", SampleLayouts.Minimal("test", "Renamed", 2), out _));
+        var second = store.Get("test")!;
+        Assert.NotEqual(first.ETag, second.ETag);
+
+        var summary = Assert.Single(store.List());
+        Assert.Equal(("Renamed", 2), (summary.Name, summary.Pages));
+        Assert.True(store.Delete("test"));
+        Assert.Null(store.Get("test"));
+        Assert.False(store.Delete("test"));
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../devices")]
+    [InlineData("UPPER")]
+    [InlineData("-dash-first")]
+    [InlineData("")]
+    public void Rejects_bad_ids(string id)
+    {
+        using var store = NewStore();
+        Assert.NotNull(store.Put(id, SampleLayouts.Minimal(id), out _));
+        Assert.Null(store.Get(id));
+        Assert.False(store.Delete(id));
+    }
+
+    [Fact]
+    public void Validates_the_fields_the_server_needs()
+    {
+        using var store = NewStore();
+        Assert.Contains("match", store.Put("a", SampleLayouts.Minimal("b"), out _));
+        var noName = SampleLayouts.Minimal("a");
+        noName["name"] = " ";
+        Assert.Contains("name", store.Put("a", noName, out _));
+        var badVersion = SampleLayouts.Minimal("a");
+        badVersion["version"] = "1";
+        Assert.Contains("version", store.Put("a", badVersion, out _));
+        var noPages = SampleLayouts.Minimal("a");
+        noPages.Remove("pages");
+        Assert.Contains("pages", store.Put("a", noPages, out _));
+        Assert.Contains("object", store.Put("a", new JsonArray(), out _));
+    }
+
+    [Fact]
+    public void Rejects_oversize_layouts()
+    {
+        using var store = NewStore();
+        var big = SampleLayouts.Minimal("big");
+        big["notes"] = new string('x', LayoutStore.MaxBytes);
+        Assert.Contains("too large", store.Put("big", big, out _));
+    }
+
+    [Fact]
+    public void Skips_corrupt_files()
+    {
+        var dir = Path.Combine(_dataDir, LayoutStore.DirName);
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "broken.json"), "{ not json");
+        File.WriteAllText(Path.Combine(dir, "nameless.json"), """{ "id": "nameless", "version": 1, "pages": [] }""");
+        using var store = NewStore();
+        Assert.Null(store.Put("ok", SampleLayouts.Minimal("ok"), out _));
+        Assert.Equal(["ok"], store.List().Select(l => l.Id));
+    }
+
+    [Fact]
+    public async Task Reports_hand_edits_once()
+    {
+        Directory.CreateDirectory(Path.Combine(_dataDir, LayoutStore.DirName));
+        using var store = NewStore();
+        var changes = new List<LayoutChange>();
+        var got = new TaskCompletionSource();
+        store.Changed += c =>
+        {
+            lock (changes) changes.Add(c);
+            got.TrySetResult();
+        };
+        store.StartWatching();
+
+        var path = Path.Combine(store.Directory, "hand.json");
+        await File.WriteAllTextAsync(path, SampleLayouts.Minimal("hand").ToJsonString(), TestContext.Current.CancellationToken);
+        await got.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        await Task.Delay(600, TestContext.Current.CancellationToken);
+
+        var change = Assert.Single(changes);
+        Assert.Equal("hand", change.Id);
+        Assert.False(change.Deleted);
+        Assert.Equal(store.Get("hand")!.ETag, change.ETag);
+    }
+
+    [Fact]
+    public async Task A_write_and_its_file_event_are_one_change()
+    {
+        Directory.CreateDirectory(Path.Combine(_dataDir, LayoutStore.DirName));
+        using var store = NewStore();
+        var changes = new List<LayoutChange>();
+        store.Changed += c =>
+        {
+            lock (changes) changes.Add(c);
+        };
+        store.StartWatching();
+        Assert.Null(store.Put("mine", SampleLayouts.Minimal("mine"), out _));
+        await Task.Delay(800, TestContext.Current.CancellationToken);
+        Assert.Single(changes);
+    }
+}
+
+public sealed class LayoutEndpointTests : IAsyncLifetime
+{
+    private TestApp _t = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _t = await TestApp.StartAsync(Ct);
+
+    public ValueTask DisposeAsync() => _t.DisposeAsync();
+
+    private Task<HttpResponseMessage> Put(string id, JsonNode body, Action<HttpRequestMessage>? configure = null, bool guard = true)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, $"/layouts/{id}")
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        if (guard) request.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+        configure?.Invoke(request);
+        return _t.Http.SendAsync(request, Ct);
+    }
+
+    [Fact]
+    public async Task Lists_and_gets_layouts_with_cors_and_etag()
+    {
+        var list = await _t.Http.GetAsync("/layouts", Ct);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Equal("*", list.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var body = await list.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        Assert.Equal("sample-cockpit", body.GetProperty("layouts")[0].GetProperty("id").GetString());
+
+        var get = await _t.Http.GetAsync("/layouts/sample-cockpit", Ct);
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+        var etag = get.Headers.ETag!.Tag;
+        Assert.Equal("Sample cockpit", (await get.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("name").GetString());
+
+        var again = new HttpRequestMessage(HttpMethod.Get, "/layouts/sample-cockpit");
+        again.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        Assert.Equal(HttpStatusCode.NotModified, (await _t.Http.SendAsync(again, Ct)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _t.Http.GetAsync("/layouts/nope", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task This_pc_saves_and_deletes_layouts()
+    {
+        var put = await Put("mine", SampleLayouts.Minimal("mine", "Mine"));
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        Assert.Equal("Mine", (await put.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("name").GetString());
+        Assert.NotNull(_t.Layouts.Get("mine"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put("mine", SampleLayouts.Minimal("other"))).StatusCode);
+
+        var delete = new HttpRequestMessage(HttpMethod.Delete, "/layouts/mine");
+        delete.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+        Assert.Equal(HttpStatusCode.NoContent, (await _t.Http.SendAsync(delete, Ct)).StatusCode);
+        Assert.Null(_t.Layouts.Get("mine"));
+    }
+
+    [Fact]
+    public async Task Writes_need_the_header_and_the_same_origin()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await Put("mine", SampleLayouts.Minimal("mine"), guard: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await Put("mine", SampleLayouts.Minimal("mine"), r => r.Headers.Add("Origin", "http://evil.example"))).StatusCode);
+        Assert.Null(_t.Layouts.Get("mine"));
+    }
+
+    [Fact]
+    public async Task Paired_devices_cannot_write_yet()
+    {
+        var token = _t.PairDevice();
+        _t.Remote = TestApp.LanClient;
+        var put = await Put("mine", SampleLayouts.Minimal("mine"), r => r.Headers.Authorization = new("Bearer", token));
+        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+
+        var read = new HttpRequestMessage(HttpMethod.Get, "/layouts");
+        read.Headers.Authorization = new("Bearer", token);
+        Assert.Equal(HttpStatusCode.OK, (await _t.Http.SendAsync(read, Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_json_is_accepted()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Put, "/layouts/mine") { Content = new StringContent("id=mine") };
+        request.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await _t.Http.SendAsync(request, Ct)).StatusCode);
+
+        var broken = new HttpRequestMessage(HttpMethod.Put, "/layouts/mine") { Content = new StringContent("{", Encoding.UTF8, "application/json") };
+        broken.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _t.Http.SendAsync(broken, Ct)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/view")]
+    [InlineData("/view/sample-cockpit")]
+    public async Task Viewer_pages_serve_the_app(string url)
+    {
+        var response = await _t.Http.GetAsync(url, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("<title>app</title>", await response.Content.ReadAsStringAsync(Ct));
+    }
+}

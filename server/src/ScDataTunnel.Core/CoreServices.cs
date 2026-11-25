@@ -6,8 +6,10 @@ using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
 using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Input;
+using ScDataTunnel.Core.Layouts;
 using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Protos;
+using ScDataTunnel.Core.Realtime;
 using ScDataTunnel.Core.Settings;
 using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
@@ -30,7 +32,7 @@ public static class CoreServices
         services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
         services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
         services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
-        // Not used by any endpoint yet: the /input WebSocket comes in phase 5 (docs/PLAN.md 2.7).
+        // Not used by any endpoint yet: key presses arrive over the viewer hub in phase 5 (docs/PLAN.md 2.7).
         services.AddSingleton<IInputSink>(sp => OperatingSystem.IsWindows()
             ? new WindowsSendInputSink(sp.GetService<ILogger<WindowsSendInputSink>>())
             : new NoInputSink());
@@ -40,6 +42,17 @@ public static class CoreServices
             : new NoSetupEnvironment());
         services.AddSingleton<GameLogScanner>();
         services.AddSingleton(sp => new DeviceStore(AppPaths.AppDataDir, sp.GetService<TimeProvider>(), sp.GetService<ILogger<DeviceStore>>()));
+        services.AddSingleton(sp => new LayoutStore(AppPaths.AppDataDir, sp.GetService<ILogger<LayoutStore>>()));
+        services.AddSingleton<ViewerConnections>();
+        services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions = Json.Options);
+        services.AddSingleton<TelemetryBroadcaster>();
+        // Both push to the viewer hub; harmless in tests. The folder watch only runs for real.
+        services.AddHostedService(sp => sp.GetRequiredService<TelemetryBroadcaster>());
+        services.AddHostedService(sp => new LayoutNotifier(
+            sp.GetRequiredService<LayoutStore>(),
+            sp.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<ViewerHub>>(),
+            watchFiles: startBackgroundServices,
+            sp.GetService<ILogger<LayoutNotifier>>()));
         var lan = new LanAddresses(settings);
         services.AddSingleton(lan);
         services.AddSingleton(new FirewallTarget(Environment.ProcessPath, settings.HttpPort, lan.Enabled));

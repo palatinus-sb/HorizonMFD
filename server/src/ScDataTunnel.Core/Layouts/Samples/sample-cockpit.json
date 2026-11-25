@@ -1,0 +1,306 @@
+{
+  "id": "sample-cockpit",
+  "version": 1,
+  "name": "Sample cockpit",
+  "grid": { "columns": 8, "rows": 5, "gap": 8 },
+  "pages": [
+    {
+      "id": "flight",
+      "name": "Flight",
+      "groups": [
+        {
+          "id": "g-flight",
+          "position": { "x": 0, "y": 0, "w": 4, "h": 2 },
+          "title": "FLIGHT",
+          "titlePlacement": "top-left",
+          "frame": "chamfer",
+          "disabledWhen": { "ref": { "section": "vehicle", "path": "state", "maxAge": 5000 }, "op": "stale" }
+        },
+        {
+          "id": "g-landing",
+          "position": { "x": 0, "y": 3, "w": 4, "h": 2 },
+          "title": "LANDING",
+          "titlePlacement": "top-left",
+          "frame": "plate"
+        }
+      ],
+      "widgets": [
+        {
+          "id": "spd",
+          "type": "readout",
+          "position": { "x": 0, "y": 0, "w": 2, "h": 1 },
+          "binding": { "section": "vehicle", "path": "state.flight.instruments.speed", "maxAge": 2000, "format": { "decimals": 0, "unit": "m/s" } },
+          "display": { "label": "SPD", "labelPlacement": "left", "screen": "segment", "digits": 4, "showUnit": true }
+        },
+        {
+          "id": "alt",
+          "type": "readout",
+          "position": { "x": 2, "y": 0, "w": 2, "h": 1 },
+          "binding": { "section": "vehicle", "path": "state.flight.instruments.altitude", "maxAge": 2000, "format": { "decimals": 2, "scale": 0.001, "unit": "km" } },
+          "display": { "label": "ALT", "labelPlacement": "left", "screen": "lcd", "digits": 6, "showUnit": true }
+        },
+        {
+          "id": "g",
+          "type": "readout",
+          "position": { "x": 0, "y": 1, "w": 2, "h": 1 },
+          "binding": { "section": "vehicle", "path": "state.flight.instruments.g_meter.current", "maxAge": 2000, "format": { "decimals": 1, "unit": "g" } },
+          "display": { "label": "G", "labelPlacement": "left", "screen": "plain", "digits": 4, "showUnit": true }
+        },
+        {
+          "id": "hdg",
+          "type": "gauge",
+          "position": { "x": 2, "y": 1, "w": 2, "h": 1 },
+          "text": "HDG {value}",
+          "binding": { "section": "vehicle", "path": "state.flight.instruments.heading", "maxAge": 2000, "format": { "decimals": 0, "unit": "°" }, "range": { "min": 0, "max": 360 } },
+          "display": { "look": "ring", "showValue": true }
+        },
+        {
+          "id": "h2",
+          "type": "bar",
+          "position": { "x": 4, "y": 0, "w": 1, "h": 3 },
+          "text": "H2",
+          "binding": {
+            "section": "vehicle", "path": "state.flight.instruments.hydrogen_fuel", "maxAge": 5000,
+            "format": { "decimals": 0, "scale": 100, "unit": "%" },
+            "range": { "min": 0, "max": 1 },
+            "zones": [ { "from": 0, "to": 0.1, "color": "#e5484d" }, { "from": 0.1, "to": 0.3, "color": "#f5a524" } ]
+          },
+          "display": { "orientation": "vertical", "look": "continuous", "showValue": "end" }
+        },
+        {
+          "id": "qt",
+          "type": "bar",
+          "position": { "x": 5, "y": 0, "w": 1, "h": 3 },
+          "text": "QT",
+          "binding": {
+            "section": "vehicle", "path": "state.flight.instruments.quantum_fuel", "maxAge": 5000,
+            "format": { "decimals": 0, "scale": 100, "unit": "%" },
+            "range": { "min": 0, "max": 1 }
+          },
+          "display": { "orientation": "vertical", "look": "segmented", "segments": 12, "showValue": "end" }
+        },
+        {
+          "id": "shields",
+          "type": "bar",
+          "position": { "x": 6, "y": 0, "w": 2, "h": 1 },
+          "text": "Shields",
+          "binding": {
+            "section": "vehicle", "path": "state.shields.level", "maxAge": 5000,
+            "format": { "decimals": 0, "scale": 100, "unit": "%" },
+            "range": { "min": 0, "max": 1 },
+            "zones": [ { "from": 0, "to": 0.25, "color": "#e5484d" } ]
+          },
+          "display": { "orientation": "horizontal", "look": "segmented", "segments": 10, "showValue": "inside" }
+        },
+        {
+          "id": "hull",
+          "type": "bar",
+          "position": { "x": 6, "y": 1, "w": 2, "h": 1 },
+          "text": "Hull",
+          "binding": {
+            "section": "vehicle", "path": "state.health", "maxAge": 5000,
+            "format": { "decimals": 0, "scale": 100, "unit": "%" },
+            "range": { "min": 0, "max": 1 },
+            "zones": [ { "from": 0, "to": 0.2, "color": "#e5484d" }, { "from": 0.2, "to": 0.5, "color": "#f5a524" } ]
+          },
+          "display": { "orientation": "horizontal", "look": "continuous", "showValue": "inside" }
+        },
+        {
+          "id": "ship",
+          "type": "label",
+          "position": { "x": 6, "y": 2, "w": 2, "h": 1 },
+          "text": "{vehicle.state.name}"
+        },
+        {
+          "id": "gear-lamp",
+          "type": "indicator",
+          "position": { "x": 0, "y": 2, "w": 2, "h": 1 },
+          "text": "Gear",
+          "states": {
+            "idle": { "text": "Gear up" },
+            "processing": {
+              "when": { "any": [
+                { "ref": { "section": "vehicle", "path": "state.flight.state.gear", "maxAge": 5000 }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" },
+                { "ref": { "section": "vehicle", "path": "state.flight.state.gear", "maxAge": 5000 }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING" }
+              ] },
+              "text": "Gear moving…",
+              "animation": "blink"
+            },
+            "active": {
+              "when": { "ref": { "section": "vehicle", "path": "state.flight.state.gear", "maxAge": 5000 }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" },
+              "text": "Gear down",
+              "style": { "foreground": "#3dd68c" }
+            }
+          }
+        },
+        {
+          "id": "landed",
+          "type": "indicator",
+          "position": { "x": 2, "y": 2, "w": 2, "h": 1 },
+          "text": "Landed",
+          "states": {
+            "active": { "when": { "ref": { "section": "vehicle", "path": "state.flight.state.is_landed", "maxAge": 5000 }, "op": "truthy" } }
+          }
+        },
+        {
+          "id": "gear",
+          "type": "button",
+          "position": { "x": 0, "y": 3, "w": 2, "h": 2 },
+          "text": "GEAR",
+          "action": { "kind": "tap", "keys": { "modifiers": [], "key": "n" } },
+          "states": {
+            "pendingTimeoutMs": 3000,
+            "disabled": { "when": { "ref": { "section": "vehicle", "path": "state", "maxAge": 5000 }, "op": "stale" } },
+            "processing": {
+              "when": { "any": [
+                { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" },
+                { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING" }
+              ] },
+              "text": "MOVING…",
+              "animation": "pulse"
+            },
+            "active": {
+              "when": { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" },
+              "text": "GEAR DOWN",
+              "style": { "glow": "#3dd68c" }
+            },
+            "idle": { "text": "GEAR UP" }
+          }
+        },
+        {
+          "id": "lights",
+          "type": "toggle",
+          "position": { "x": 2, "y": 3, "w": 1, "h": 1 },
+          "text": "LIGHTS",
+          "action": { "kind": "tap", "keys": { "modifiers": [], "key": "l" } },
+          "states": {
+            "pendingTimeoutMs": 1000,
+            "active": { "when": { "ref": { "section": "vehicle", "path": "state.lights_enabled" }, "op": "truthy" }, "style": { "glow": "#f5d90a" } }
+          }
+        },
+        {
+          "id": "cruise",
+          "type": "toggle",
+          "position": { "x": 3, "y": 3, "w": 1, "h": 1 },
+          "text": "CRUISE",
+          "action": { "kind": "tap", "keys": { "modifiers": ["lalt"], "key": "c" } },
+          "states": {
+            "disabled": { "when": { "not": { "ref": { "section": "vehicle", "path": "state.flight.settings.ifcs_cruise_mode.enabled" }, "op": "truthy" } } },
+            "active": { "when": { "ref": { "section": "vehicle", "path": "state.flight.settings.ifcs_cruise_mode.active" }, "op": "truthy" } }
+          }
+        },
+        {
+          "id": "flares",
+          "type": "button",
+          "position": { "x": 2, "y": 4, "w": 2, "h": 1 },
+          "text": "FLARES {weapons.countermeasures.0.amount:0}",
+          "action": { "kind": "tap", "keys": { "modifiers": [], "key": "g" } }
+        }
+      ]
+    },
+    {
+      "id": "player",
+      "name": "Player",
+      "groups": [
+        {
+          "id": "g-vitals",
+          "position": { "x": 0, "y": 0, "w": 4, "h": 3 },
+          "title": "VITALS",
+          "titlePlacement": "top-left",
+          "frame": "brackets",
+          "disabledWhen": { "ref": { "section": "actor", "path": "vitals", "maxAge": 5000 }, "op": "stale" }
+        }
+      ],
+      "widgets": [
+        {
+          "id": "health",
+          "type": "bar",
+          "position": { "x": 0, "y": 0, "w": 4, "h": 1 },
+          "text": "Health",
+          "binding": {
+            "section": "actor", "path": "vitals.health.current", "maxAge": 5000,
+            "format": { "decimals": 0 },
+            "range": { "min": 0, "max": { "section": "actor", "path": "vitals.health.max" } },
+            "zones": [ { "from": 0, "to": 25, "color": "#e5484d" } ]
+          },
+          "display": { "orientation": "horizontal", "look": "continuous", "showValue": "end" }
+        },
+        {
+          "id": "oxygen",
+          "type": "bar",
+          "position": { "x": 0, "y": 1, "w": 4, "h": 1 },
+          "text": "O₂",
+          "binding": {
+            "section": "actor", "path": "vitals.oxygen.current", "maxAge": 5000,
+            "format": { "decimals": 0 },
+            "range": { "min": 0, "max": { "section": "actor", "path": "vitals.oxygen.max" } }
+          },
+          "display": { "orientation": "horizontal", "look": "segmented", "segments": 10, "showValue": "end" }
+        },
+        {
+          "id": "heart",
+          "type": "readout",
+          "position": { "x": 0, "y": 2, "w": 2, "h": 1 },
+          "binding": { "section": "actor", "path": "vitals.heart_rate", "maxAge": 5000, "format": { "decimals": 0, "unit": "bpm" } },
+          "display": { "label": "HR", "labelPlacement": "left", "screen": "segment", "digits": 3, "showUnit": true }
+        },
+        {
+          "id": "temp",
+          "type": "gauge",
+          "position": { "x": 2, "y": 2, "w": 2, "h": 1 },
+          "binding": {
+            "section": "actor", "path": "vitals.body_temperature.current", "maxAge": 5000,
+            "format": { "decimals": 1, "unit": "°C" },
+            "range": { "min": 30, "max": 42 },
+            "zones": [ { "from": 30, "to": 35, "color": "#3e63dd" }, { "from": 38.5, "to": 42, "color": "#e5484d" } ]
+          },
+          "display": { "look": "arc", "showValue": true }
+        },
+        {
+          "id": "locomotion",
+          "type": "readout",
+          "position": { "x": 4, "y": 0, "w": 4, "h": 1 },
+          "binding": {
+            "section": "actor", "path": "state.locomotion", "maxAge": 5000,
+            "format": { "enumLabels": {
+              "ACTOR_LOCOMOTION_STATE_ON_FOOT": "ON FOOT",
+              "ACTOR_LOCOMOTION_STATE_EVA": "EVA",
+              "ACTOR_LOCOMOTION_STATE_SEATED": "SEATED"
+            } }
+          },
+          "display": { "label": "MODE", "labelPlacement": "top", "screen": "lcd" }
+        },
+        {
+          "id": "seat",
+          "type": "label",
+          "position": { "x": 4, "y": 1, "w": 4, "h": 1 },
+          "text": "Seat: {actor.state.seat_name}"
+        },
+        {
+          "id": "uec",
+          "type": "readout",
+          "position": { "x": 4, "y": 2, "w": 4, "h": 1 },
+          "binding": { "section": "actor", "path": "state.uec_balance", "format": { "decimals": 0, "unit": "aUEC" } },
+          "display": { "label": "BALANCE", "labelPlacement": "top", "screen": "plain", "showUnit": true }
+        },
+        {
+          "id": "preset",
+          "type": "readout",
+          "position": { "x": 0, "y": 4, "w": 4, "h": 1 },
+          "binding": { "section": "weapons", "path": "preset_name", "maxAge": 10000 },
+          "display": { "label": "PRESET", "labelPlacement": "left", "screen": "lcd" }
+        },
+        {
+          "id": "breathable",
+          "type": "indicator",
+          "position": { "x": 4, "y": 4, "w": 4, "h": 1 },
+          "text": "Atmosphere",
+          "states": {
+            "idle": { "text": "Not breathable", "style": { "foreground": "#f5a524" } },
+            "active": { "when": { "ref": { "section": "actor", "path": "environment.breathable_atmosphere", "maxAge": 5000 }, "op": "truthy" }, "text": "Breathable" }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -59,10 +59,7 @@ internal static class SseEndpoint
         {
             await Write(response, "retry: 2000\n\n", ct);
 
-            var sections = store.GetAllSections()
-                .Where(kv => kv.Key != TelemetryStore.EventsSection)
-                .ToDictionary(kv => kv.Key, kv => kv.Value);
-            await Send(response, "snapshot", new { status = store.Status, sections, events = store.GetEvents() }, ct);
+            await Send(response, "snapshot", TelemetryPayloads.Snapshot(store), ct);
 
             var lastFlush = DateTimeOffset.MinValue;
             var nextHeartbeat = DateTimeOffset.UtcNow + HeartbeatInterval;
@@ -87,8 +84,7 @@ internal static class SseEndpoint
                         pendingSections.Clear();
                         pendingEvents.Clear();
                     }
-                    var changedSections = names.ToDictionary(n => n, n => store.GetSection(n));
-                    await Send(response, "update", new { status = store.Status, sections = changedSections, events }, ct);
+                    await Send(response, "update", TelemetryPayloads.Update(store, names, events), ct);
                     lastFlush = DateTimeOffset.UtcNow;
                 }
 

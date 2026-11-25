@@ -1,10 +1,23 @@
 // Shapes of the pairing API (server/src/ScDataTunnel.Core/Http/PairingEndpoints.cs).
 
+/**
+ * A device's physical screen in CSS px, short side first (DeviceStore.cs, DeviceScreen). The same
+ * whatever the orientation: a layout made for it picks portrait or landscape.
+ */
+export interface DeviceScreen {
+  width: number;
+  height: number;
+  pixelRatio: number;
+  reportedAt: string;
+}
+
 export interface PairedDevice {
   id: string;
   name: string;
   pairedAt: string;
   lastSeen: string;
+  /** Sent when the device pairs, or when it opens the viewer; null until then. */
+  screen: DeviceScreen | null;
 }
 
 export interface PairingCode {

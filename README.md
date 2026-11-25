@@ -1,4 +1,4 @@
-# sc-data-tunnel
+accepts `ReportScreen` (`screenWidth`, `screenHeight`, `pixelRatio`) |# sc-data-tunnel
 
 Connects to Star Citizen's local gRPC telemetry stream
 (`sc.game.telemetry.v1.GameTelemetryService/TelemetryStream`), keeps the latest data in memory,
@@ -85,6 +85,28 @@ must be set to *Private*. To keep the app on this PC only, set `httpHost` to `12
 
 Scripts can pair too: `POST /pair/claim` with `{ "code": "123456", "name": "…" }` returns a
 `token`. Send it as `Authorization: Bearer <token>`.
+
+### Layouts and viewer
+
+`/view` lists the layouts, and `/view/<id>` shows one full screen on a phone, tablet or PC, with live
+telemetry (swipe or use the tabs to change pages). Layouts are JSON files in
+`%APPDATA%\sc-data-tunnel\layouts\`. The first run writes a sample (`sample-cockpit.json`). Until the
+editor exists, edit the files by hand: open viewers pick up a saved change straight away. The model
+is described in [docs/PLAN.md](docs/PLAN.md) (2.3, 2.5), and the TypeScript types are in
+[web/src/layout/types.ts](web/src/layout/types.ts). Every widget still uses a plain placeholder
+look, and buttons don't press keys yet (phase 5).
+
+A device sends its screen size when it pairs (and again whenever it opens the viewer). It is one
+size per device, the whole screen, whatever the orientation or browser bars. On `/devices`,
+*New layout…* creates an empty layout for it in portrait or landscape, with touch-sized cells. The
+viewer keeps that orientation: in full screen it locks the screen where the browser allows it
+(Android), and otherwise a phone or tablet held the other way shows the page turned a quarter turn.
+On a screen of another shape, the viewer keeps the layout's proportions (letterboxed) and says
+which screen the layout was made for.
+
+The viewer talks to the PC over one WebSocket (SignalR, `/hub`). Telemetry arrives there the same
+way as on the SSE stream, along with layout changes. The hub only accepts this PC and paired
+devices, from the app's own pages.
 
 ### Install and updates
 
@@ -178,8 +200,8 @@ Environment variables, or a `.env` file in the working directory (see `.env.exam
 
 ## Endpoints
 
-All responses are JSON with `Access-Control-Allow-Origin: *`, except the setup fixes and the
-pairing endpoints. In the .NET app, requests from other devices need a paired token (see above).
+All responses are JSON with `Access-Control-Allow-Origin: *`, except the setup fixes, the
+pairing endpoints, layout writes and the hub. In the .NET app, requests from other devices need a paired token (see above).
 
 | Endpoint                          | Returns |
 | --------------------------------- | ------- |
@@ -193,14 +215,19 @@ pairing endpoints. In the .NET app, requests from other devices need a paired to
 | `GET /schema` (.NET app)          | Sections → message types, every message's fields (type, JSON type, repeated, optional) and enum values |
 | `GET /setup/checks` (.NET app)    | The setup checklist: `checks` (each with `id`, `status` = `ok` / `failed` / `waiting` / `skipped`, `title`, `detail`, `manual` steps and an optional `fix`), `firstProblem`, `supported` |
 | `POST /setup/fixes/<id>` (.NET app) | Applies a fix: `envVar`, `userCfg`, `restartLauncher`, `firewall` or `disable`. Returns `{ ok, message, report }`. Only from this PC, same-origin, with the header `X-Sc-Data-Tunnel: 1`; otherwise `403` |
-| `GET /devices/list` (.NET app)    | This PC only: `lan`, `urls` (addresses for other devices), `pairing` (the active code and `expiresAt`, or `null`), `devices` (`id`, `name`, `pairedAt`, `lastSeen`) |
+| `GET /devices/list` (.NET app)    | This PC only: `lan`, `urls` (addresses for other devices), `pairing` (the active code and `expiresAt`, or `null`), `devices` (`id`, `name`, `pairedAt`, `lastSeen`, `screen`: `width` ≤ `height` in CSS px and `pixelRatio`, or `null` until the device reports it) |
 | `POST /devices/pairing` (.NET app) | This PC only, with `X-Sc-Data-Tunnel: 1`: starts pairing, returns `{ code, expiresAt, urls }` |
 | `DELETE /devices/<id>` (.NET app) | This PC only, with `X-Sc-Data-Tunnel: 1`: revokes a device (`204`) |
 | `GET /pair/status` (.NET app)     | `client` (`local`, `paired` or `anonymous`), `name`, `suggestedName` |
-| `POST /pair/claim` (.NET app)     | JSON `{ code, name? }`. Sets the token cookie and returns `{ id, name, token }`, or `401` |
+| `POST /pair/claim` (.NET app)     | JSON `{ code, name?, screen? }` (`screen`: `screenWidth`, `screenHeight`, `pixelRatio`; a bad one is ignored). Sets the token cookie and returns `{ id, name, token }`, or `401` |
 | `GET /debug/`                     | Debug page |
 | `GET /setup` (.NET app)           | Setup page |
 | `GET /devices`, `GET /pair` (.NET app) | Devices page (this PC), pairing page (other devices) |
+| `GET /layouts` (.NET app)         | `layouts`: `id`, `name`, `pages` (count), `updatedAt` |
+| `GET /layouts/<id>` (.NET app)    | The layout JSON, with an `ETag` (`If-None-Match` gives `304`) |
+| `PUT /layouts/<id>`, `DELETE /layouts/<id>` (.NET app) | Saves (JSON with matching `id`, a `name`, an integer `version` and a `pages` array, up to 1 MB) or deletes a layout. For now only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1` |
+| `/hub` (.NET app)                 | SignalR hub for the viewer, same-origin only, this PC and paired devices. Sends `snapshot`, `update` and `status` (as on `/telemetry/stream`) and `layoutChanged` (`id`, `etag`, `deleted`); accepts `ReportScreen` |
+| `GET /view`, `GET /view/<id>` (.NET app) | Layout list, viewer |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
 The client reconnects automatically (backoff 1s → 15s).

@@ -8,6 +8,7 @@ import { ConfirmDialog } from "../setup/ConfirmDialog";
 import type { SetupFix } from "../setup/types";
 import { useSetupChecks } from "../setup/useSetupChecks";
 import { useDocumentTitle } from "../useDocumentTitle";
+import { NewLayoutForm } from "./NewLayoutForm";
 import type { DevicesInfo, PairedDevice, PairingCode } from "./types";
 import { useDevices } from "./useDevices";
 
@@ -96,6 +97,25 @@ const DeviceRow = styled.li`
   & span {
     color: #9aa5b1;
     font-size: 13px;
+  }
+`;
+
+const ScreenText = styled.p`
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #9aa5b1;
+`;
+
+const LinkButton = styled.button`
+  padding: 0;
+  border: none;
+  background: none;
+  color: #58a6ff;
+  font: inherit;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
   }
 `;
 
@@ -202,6 +222,28 @@ interface DeviceItemProps {
   onRevoke: (device: PairedDevice) => void;
 }
 
+/** The device's screen, with *New layout…* for it. */
+function ScreenLine({ device }: { device: PairedDevice }) {
+  const [open, setOpen] = useState(false);
+  const toggle = useCallback(() => setOpen((o) => !o), []);
+  const screen = device.screen;
+  const size = useMemo(() => (screen ? { width: screen.width, height: screen.height } : null), [screen]);
+  if (!screen || !size) {
+    return <ScreenText>Screen not reported yet: open the viewer (/view) on the device.</ScreenText>;
+  }
+  return (
+    <>
+      <ScreenText>
+        Screen {screen.width}×{screen.height} · ×{screen.pixelRatio}{" "}
+        <LinkButton type="button" onClick={toggle} aria-expanded={open}>
+          {open ? "Cancel" : "New layout…"}
+        </LinkButton>
+      </ScreenText>
+      {open && <NewLayoutForm deviceName={device.name} deviceId={device.id} screen={size} rotatable />}
+    </>
+  );
+}
+
 function DeviceItem({ device, now, onRevoke }: DeviceItemProps) {
   const revoke = useCallback(() => onRevoke(device), [device, onRevoke]);
   return (
@@ -211,11 +253,31 @@ function DeviceItem({ device, now, onRevoke }: DeviceItemProps) {
         <span>
           Paired {new Date(device.pairedAt).toLocaleDateString()} · last seen {ago(device.lastSeen, now)}
         </span>
+        <ScreenLine device={device} />
       </div>
       <ActionButton type="button" danger onClick={revoke}>
         Revoke
       </ActionButton>
     </DeviceRow>
+  );
+}
+
+/** *New layout…* for this PC's screen, for a viewer open in a full-screen browser here. */
+function ThisPcPanel() {
+  const [open, setOpen] = useState(false);
+  const toggle = useCallback(() => setOpen((o) => !o), []);
+  const screen = useMemo(() => ({ width: window.screen.width, height: window.screen.height }), []);
+  return (
+    <Panel>
+      <h2>This PC</h2>
+      <Muted>
+        Screen {screen.width}×{screen.height}.{" "}
+        <LinkButton type="button" onClick={toggle} aria-expanded={open}>
+          {open ? "Cancel" : "New layout…"}
+        </LinkButton>
+      </Muted>
+      {open && <NewLayoutForm deviceName="This PC" screen={screen} rotatable={false} />}
+    </Panel>
   );
 }
 
@@ -283,6 +345,7 @@ export function DevicesPage() {
       <Bar>
         <h1>Devices</h1>
         <nav>
+          <Link to="/view">Layouts</Link>
           <Link to="/setup">Game setup</Link>
           <Link to="/debug/">Debug page →</Link>
         </nav>
@@ -338,6 +401,8 @@ export function DevicesPage() {
                 </DeviceList>
               )}
             </Panel>
+
+            <ThisPcPanel />
           </>
         )}
       </Main>

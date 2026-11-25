@@ -3,11 +3,13 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../api";
 import { Banner, Bar, Intro, Main, Notice, Panel } from "../components/Page";
+import { measureScreen } from "../hub/useScreenReport";
 import { ActionButton } from "../setup/CheckRow";
 import { useDocumentTitle } from "../useDocumentTitle";
 import type { PairStatus } from "./types";
 
-const AFTER_PAIRING = "/debug/";
+/** A phone or tablet is paired to show layouts. */
+const AFTER_PAIRING = "/view";
 
 const Form = styled.form`
   display: flex;
@@ -42,13 +44,16 @@ const Form = styled.form`
   }
 `;
 
-/** Sends the code to the server, which sets this device's token cookie. Returns null when paired, else the error. */
+/**
+ * Sends the code to the server, which sets this device's token cookie. The screen goes along so the
+ * PC can make a layout for this device straight away. Returns null when paired, else the error.
+ */
 async function claim(code: string, name: string): Promise<string | null> {
   try {
     const res = await fetch("/pair/claim", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, name }),
+      body: JSON.stringify({ code, name, screen: measureScreen() }),
     });
     if (res.ok) return null;
     const body = (await res.json().catch(() => ({}))) as { error?: string };

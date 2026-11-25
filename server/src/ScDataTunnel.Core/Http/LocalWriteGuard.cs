@@ -41,10 +41,12 @@ public static class LocalWriteGuard
     public static string? RejectRead(HttpContext ctx)
     {
         if (ctx.Connection.RemoteIpAddress is not { } remote || !IsLoopback(remote)) return "Only allowed from this PC";
-        var host = ctx.Request.Host.Host;
-        if (!LoopbackHosts.Contains(host, StringComparer.OrdinalIgnoreCase)) return "Only allowed on a loopback address";
+        if (!IsLoopbackHost(ctx.Request.Host.Host)) return "Only allowed on a loopback address";
         return null;
     }
+
+    /// <summary>A <c>Host</c> header name that means this PC: <c>127.0.0.1</c>, <c>localhost</c> or <c>[::1]</c>.</summary>
+    public static bool IsLoopbackHost(string host) => LoopbackHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
 
     /// <summary><see cref="IPAddress.IsLoopback"/>, also for IPv4 loopback mapped to IPv6 (<c>::ffff:127.0.0.1</c>).</summary>
     public static bool IsLoopback(IPAddress address) =>

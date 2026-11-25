@@ -199,3 +199,114 @@ public class DeviceStoreTests
     public void Device_names_come_from_the_user_agent(string? userAgent, string expected) =>
         Assert.Equal(expected, DeviceNames.FromUserAgent(userAgent));
 }
+
+public class DeviceScreenTests
+{
+    private readonly string _dir = TempDir.Create();
+    private readonly ManualTime _time = new(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
+
+    [Fact]
+    public void Keeps_one_screen_whatever_the_orientation_and_skips_unchanged_writes()
+    {
+        var store = new DeviceStore(_dir, _time);
+        var device = store.Claim(store.StartPairing().Code, "Tablet").Device!;
+        var path = Path.Combine(_dir, DeviceStore.FileName);
+
+        Assert.True(store.RecordScreen(device.Id, new ScreenReport(820, 1180, 2)));
+        var written = File.GetLastWriteTimeUtc(path);
+        var content = File.ReadAllText(path);
+
+        // Rotated, later: the same screen, so the file is left alone.
+        _time.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(store.RecordScreen(device.Id, new ScreenReport(1180, 820, 2)));
+        Assert.Equal(content, File.ReadAllText(path));
+        Assert.Equal(written, File.GetLastWriteTimeUtc(path));
+
+        var reloaded = Assert.Single(new DeviceStore(_dir, _time).List()).Screen!;
+        Assert.Equal((820, 1180, 2.0), (reloaded.Width, reloaded.Height, reloaded.PixelRatio));
+        Assert.False(store.RecordScreen("unknown", new ScreenReport(800, 600, 1)));
+    }
+
+    [Fact]
+    public void Stores_the_short_side_first()
+    {
+        var store = new DeviceStore(_dir, _time);
+        var device = store.Claim(store.StartPairing().Code, "Phone").Device!;
+        store.RecordScreen(device.Id, new ScreenReport(844, 390, 3.0004));
+        var screen = Assert.Single(store.List()).Screen!;
+        Assert.Equal((390, 844, 3.0, _time.Now), (screen.Width, screen.Height, screen.PixelRatio, screen.ReportedAt));
+    }
+
+    [Theory]
+    [InlineData(99, 800, 2.0)]
+    [InlineData(400, 10_001, 2.0)]
+    [InlineData(400, 800, 0.4)]
+    [InlineData(400, 800, double.NaN)]
+    public void Rejects_out_of_range_reports(int width, int height, double ratio) =>
+        Assert.NotNull(ScreenReport.Invalid(new ScreenReport(width, height, ratio)));
+
+    [Fact]
+    public void Loads_files_without_a_screen_or_with_the_old_screens()
+    {
+        File.WriteAllText(Path.Combine(_dir, DeviceStore.FileName), """
+            { "devices": [
+              { "id": "a1", "name": "Old phone", "tokenHash": "abc", "pairedAt": "2026-11-01T10:00:00.000Z", "lastSeen": "2026-11-01T10:00:00.000Z" },
+              { "id": "a2", "name": "Tablet", "tokenHash": "def", "pairedAt": "2026-11-01T10:00:00.000Z", "lastSeen": "2026-11-01T10:00:00.000Z",
+                "screens": { "portrait": { "viewportWidth": 820 }, "landscape": null } }
+            ] }
+            """);
+        var devices = new DeviceStore(_dir, _time).List();
+        Assert.Equal(["Old phone", "Tablet"], devices.Select(d => d.Name).Order());
+        Assert.All(devices, d => Assert.Null(d.Screen));
+    }
+}
+
+public sealed class DevicesListScreenTests : IAsyncLifetime
+{
+    private TestApp _t = null!;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _t = await TestApp.StartAsync(Ct);
+
+    public ValueTask DisposeAsync() => _t.DisposeAsync();
+
+    private async Task<System.Text.Json.JsonElement> DevicesList() =>
+        System.Text.Json.JsonDocument.Parse(await _t.Http.GetStringAsync("/devices/list", Ct)).RootElement.GetProperty("devices");
+
+    [Fact]
+    public async Task Lists_the_reported_screen()
+    {
+        _t.PairDevice();
+        _t.Devices.RecordScreen(Assert.Single(_t.Devices.List()).Id, new ScreenReport(390, 844, 3));
+
+        var screen = (await DevicesList())[0].GetProperty("screen");
+        Assert.Equal(390, screen.GetProperty("width").GetInt32());
+        Assert.Equal(844, screen.GetProperty("height").GetInt32());
+        Assert.Equal(3, screen.GetProperty("pixelRatio").GetDouble());
+    }
+
+    private async Task<HttpResponseMessage> Claim(object body)
+    {
+        _t.Remote = TestApp.LanClient;
+        return await _t.Http.PostAsync("/pair/claim", System.Net.Http.Json.JsonContent.Create(body), Ct);
+    }
+
+    [Fact]
+    public async Task Pairing_records_the_screen_it_brings()
+    {
+        var code = _t.Devices.StartPairing().Code;
+        var res = await Claim(new { code, name = "Phone", screen = new { screenWidth = 844, screenHeight = 390, pixelRatio = 3 } });
+        Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+        var screen = Assert.Single(_t.Devices.List()).Screen!;
+        Assert.Equal((390, 844), (screen.Width, screen.Height));
+    }
+
+    [Fact]
+    public async Task A_bad_screen_does_not_stop_pairing()
+    {
+        var code = _t.Devices.StartPairing().Code;
+        var res = await Claim(new { code, name = "Phone", screen = new { screenWidth = 5, screenHeight = 390, pixelRatio = 3 } });
+        Assert.Equal(System.Net.HttpStatusCode.OK, res.StatusCode);
+        Assert.Null(Assert.Single(_t.Devices.List()).Screen);
+    }
+}

@@ -26,6 +26,11 @@
               Access="Public" />
   </ItemGroup>
 
+  <!-- Sample layouts written on first run (Layouts/LayoutStore.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Layouts\Samples\*.json" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="ScDataTunnel.Tests" />
   </ItemGroup>

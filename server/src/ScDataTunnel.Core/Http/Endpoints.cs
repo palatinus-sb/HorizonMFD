@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core.Protos;
+using ScDataTunnel.Core.Realtime;
 using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 
@@ -31,8 +32,26 @@ public static class Endpoints
         app.Use(async (ctx, next) =>
         {
             var request = ctx.Request;
+            if (request.Path.StartsWithSegments(ViewerHub.Path, StringComparison.OrdinalIgnoreCase))
+            {
+                // Same-origin only, no CORS. GET: the WebSocket upgrade (and the fallback transports'
+                // polls); POST: negotiate and long-polling sends; DELETE: closing a long-polling connection.
+                if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsPost(request.Method) && !HttpMethods.IsDelete(request.Method))
+                {
+                    await Json.Write(ctx, StatusCodes.Status405MethodNotAllowed, new { error = "Method not allowed" });
+                    return;
+                }
+                if (HubGuard.Reject(ctx) is { } hubReason)
+                {
+                    await Json.Write(ctx, StatusCodes.Status403Forbidden, new { error = hubReason });
+                    return;
+                }
+                await next(ctx);
+                return;
+            }
             if ((HttpMethods.IsPost(request.Method) && request.Path.StartsWithSegments(SetupFixesPrefix))
-                || PairingEndpoints.IsLocalWrite(request))
+                || PairingEndpoints.IsLocalWrite(request)
+                || LayoutEndpoints.IsLocalWrite(request))
             {
                 if (LocalWriteGuard.Reject(ctx) is { } reason)
                 {
@@ -81,7 +100,7 @@ public static class Endpoints
                 {
                     DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
                     "/status", "/schema", "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
-                    "/telemetry", "/telemetry/stream",
+                    "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, LayoutEndpoints.ViewPage, ViewerHub.Path,
                 }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
@@ -157,6 +176,8 @@ public static class Endpoints
         });
         app.MapGet(SetupPage, StaticFiles.ServeIndex);
         app.MapPairingEndpoints();
+        app.MapLayoutEndpoints();
+        app.MapHub<ViewerHub>(ViewerHub.Path);
         app.MapGet(AssetsPrefix + "{**path}", (HttpContext ctx, string? path) =>
             StaticFiles.Serve(ctx, AssetsPrefix + path, fallbackToIndex: false));
 
