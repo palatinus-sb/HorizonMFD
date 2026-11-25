@@ -98,7 +98,8 @@ export const ActionButton = styled.button<{ danger?: boolean }>`
 
 interface Props {
   check: SetupCheck;
-  index: number;
+  /** The step number, shown as index + 1. Omitted for a check shown on its own. */
+  index?: number;
   highlight: boolean;
   busy: boolean;
   onFix: (fix: SetupFix) => void;
@@ -117,7 +118,7 @@ export function CheckRow({ check, index, highlight, busy, onFix }: Props) {
       </Badge>
       <Body>
         <Title>
-          <StepNumber>{index + 1}.</StepNumber>
+          {index !== undefined && <StepNumber>{index + 1}.</StepNumber>}
           {check.title}
         </Title>
         <Detail>{check.detail}</Detail>
@@ -132,7 +133,7 @@ export function CheckRow({ check, index, highlight, busy, onFix }: Props) {
           </Manual>
         )}
       </Body>
-      {check.status === "failed" && fix && (
+      {(check.status === "failed" || check.status === "waiting") && fix && (
         <ActionButton type="button" disabled={busy} onClick={handleFix}>
           {fix.label}
         </ActionButton>

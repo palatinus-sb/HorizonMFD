@@ -1,6 +1,7 @@
 using System.Globalization;
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
+using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core.Setup;
@@ -15,9 +16,17 @@ public sealed class SetupChecker(
     TelemetryStore store,
     TelemetryTarget target,
     GameLogScanner gameLog,
-    TimeProvider? time = null)
+    FirewallTarget? firewall = null,
+    TimeProvider? time = null,
+    LanActivity? lanActivity = null)
 {
     public const string EnvVar = "GRPC_CLIENT_SERVER_ENABLED";
+
+    /// <summary>Reading the firewall rules takes a moment, and the page polls, so the result is kept this long.</summary>
+    public static readonly TimeSpan FirewallCacheFor = TimeSpan.FromSeconds(30);
+
+    private readonly Lock _firewallLock = new();
+    private (DateTimeOffset At, FirewallState? State)? _firewallCache;
 
     /// <summary>The game registers the service within seconds of launch; after this long it isn't coming.</summary>
     public static readonly TimeSpan RegisterTimeout = TimeSpan.FromMinutes(3);
@@ -55,6 +64,11 @@ public sealed class SetupChecker(
         checks.Add(CheckRegistered(state, registered, now));
         checks.Add(CheckPort(state, status, registered));
         checks.Add(CheckFrames(status, now));
+        checks.Add(CheckFirewall(
+            firewall,
+            environment.IsSupported,
+            firewall is { LanEnabled: true, ExePath: { } exe } ? ReadFirewall(exe, firewall.Port, now) : null,
+            lanActivity?.Last));
 
         var problem = checks.FirstOrDefault(c => c.Status is CheckStatus.Failed or CheckStatus.Waiting);
         return new SetupReport(checks, problem?.Id, environment.IsSupported);
@@ -242,6 +256,75 @@ public sealed class SetupChecker(
             status.FramesReceived == 0 ? "Connected. Frames start once you have spawned in the game." : "No recent frames (in a menu or loading?).", []);
     }
 
+    /// <summary>Forgets the cached firewall rules, after the fix changed them.</summary>
+    public void InvalidateFirewall()
+    {
+        lock (_firewallLock) _firewallCache = null;
+    }
+
+    private FirewallState? ReadFirewall(string exePath, int port, DateTimeOffset now)
+    {
+        lock (_firewallLock)
+        {
+            if (_firewallCache is { } cached && now - cached.At < FirewallCacheFor) return cached.State;
+            var state = environment.ReadFirewall(exePath, port);
+            _firewallCache = (now, state);
+            return state;
+        }
+    }
+
+    /// <summary>
+    /// Whether devices on the LAN get through Windows Firewall. A device that has connected settles
+    /// it: rules alone can mislead, since security software and policies outside them also decide.
+    /// Without one, only a block rule counts as failed; no rule is "not confirmed yet" (Windows
+    /// may still let it through, or ask). Only rules for private networks count: the app never
+    /// asks to be reachable on public ones (café or hotel Wi-Fi).
+    /// </summary>
+    internal static SetupCheck CheckFirewall(FirewallTarget? target, bool supported, FirewallState? state, LanClient? lastClient = null)
+    {
+        // Neutral, unlike the other titles: the detail says whether it is the case.
+        const string title = "Windows Firewall for devices on your network";
+        string[] manual =
+        [
+            "Windows Security → Firewall & network protection → Allow an app through firewall → Change settings → Allow another app → pick sc-data-tunnel.exe, and tick Private.",
+            "Your Wi-Fi or Ethernet network must be set to Private: Settings → Network & internet → (your network) → Network profile type → Private network.",
+        ];
+        if (!supported) return new(SetupIds.Firewall, CheckStatus.Skipped, title, "Can't be checked on this platform yet.", []);
+        if (target is not { LanEnabled: true })
+        {
+            return new(SetupIds.Firewall, CheckStatus.Skipped, title, "LAN access is off (\"httpHost\" is a loopback address), so only this PC can connect.", []);
+        }
+        if (lastClient is not null)
+        {
+            return new(SetupIds.Firewall, CheckStatus.Ok, title,
+                $"Devices can connect: {lastClient.Address} reached sc-data-tunnel at {Local(lastClient.At)}.", []);
+        }
+        if (target.ExePath is null || state is null)
+        {
+            return new(SetupIds.Firewall, CheckStatus.Skipped, title, "Could not read the Windows Firewall rules.", manual);
+        }
+        if (!state.PrivateEnabled)
+        {
+            return new(SetupIds.Firewall, CheckStatus.Ok, title, "Windows Firewall is off for private networks.", []);
+        }
+
+        var fix = new SetupFix(SetupFixIds.Firewall, "Allow on private networks",
+            $"Add a Windows Firewall rule that lets devices on private networks reach sc-data-tunnel (TCP port {target.Port})? Windows asks for admin rights.");
+        if (state.Rules.FirstOrDefault(r => r is { Enabled: true, Allow: false } && r.Profiles.HasFlag(FirewallProfiles.Private)) is { } block)
+        {
+            return new(SetupIds.Firewall, CheckStatus.Failed, title,
+                $"Blocked: the rule \"{block.Name}\" stops phones and tablets on private networks from connecting (Windows adds it when its own prompt is cancelled).",
+                manual, fix);
+        }
+        if (state.Rules.Any(r => r is { Enabled: true, Allow: true } && r.Profiles.HasFlag(FirewallProfiles.Private)))
+        {
+            return new(SetupIds.Firewall, CheckStatus.Ok, title, $"Allowed: a rule lets devices on private networks reach port {target.Port}.", []);
+        }
+        return new(SetupIds.Firewall, CheckStatus.Waiting, title,
+            "Not confirmed yet: no device on your network has connected since sc-data-tunnel started, and there is no firewall rule for it. If a phone can't open the address, allow it.",
+            manual, fix);
+    }
+
     private static string ReadCfg(string channelDir)
     {
         try
@@ -274,6 +357,7 @@ public static class SetupIds
     public const string ServiceRegistered = "serviceRegistered";
     public const string PortReachable = "portReachable";
     public const string FramesFlowing = "framesFlowing";
+    public const string Firewall = "firewall";
 }
 
 /// <summary>Fix ids for <c>POST /setup/fixes/{id}</c>.</summary>
@@ -282,6 +366,7 @@ public static class SetupFixIds
     public const string EnvVar = "envVar";
     public const string UserCfg = "userCfg";
     public const string RestartLauncher = "restartLauncher";
+    public const string Firewall = "firewall";
 
     /// <summary>Undo: removes the variable and the user.cfg lines this app added.</summary>
     public const string Disable = "disable";

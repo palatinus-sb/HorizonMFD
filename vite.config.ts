@@ -1,11 +1,11 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
-const apiTarget = `http://127.0.0.1:${process.env.HTTP_PORT || 3000}`;
+const apiTarget = `http://127.0.0.1:${process.env.HTTP_PORT || 29100}`;
 
 export default defineConfig({
   root: "web",
-  // Pages are client routes (/debug/, /setup); built files are served from /assets/.
+  // Pages are client routes (/debug/, /setup, /devices, /pair); built files are served from /assets/.
   base: "/",
   plugins: [react()],
   build: {
@@ -21,6 +21,10 @@ export default defineConfig({
       "/schema": apiTarget,
       "/setup/checks": apiTarget,
       "/setup/fixes": apiTarget,
+      // The pages /devices and /pair are client routes; only their API calls go to the server.
+      "^/devices/.+": apiTarget,
+      "/pair/claim": apiTarget,
+      "/pair/status": apiTarget,
     },
   },
 });

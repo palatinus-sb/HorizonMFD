@@ -31,6 +31,66 @@ public class SettingsTests
         }
     }
 
+    private static string NewDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    [Fact]
+    public void New_files_are_written_with_the_current_version()
+    {
+        var dir = NewDir();
+        SettingsLoader.Load(dir, NoEnv);
+        Assert.Contains($"\"settingsVersion\": {AppSettings.CurrentVersion}", File.ReadAllText(Path.Combine(dir, SettingsLoader.FileName)));
+    }
+
+    [Fact]
+    public void An_old_file_with_the_old_loopback_default_moves_to_the_lan_once()
+    {
+        var dir = NewDir();
+        var path = Path.Combine(dir, SettingsLoader.FileName);
+        File.WriteAllText(path, """{ "grpcAddress": "127.0.0.1:2942", "httpHost": "127.0.0.1", "httpPort": 3000 }""");
+        var messages = new List<string>();
+
+        var settings = SettingsLoader.Load(dir, NoEnv, messages.Add);
+        Assert.Equal("0.0.0.0", settings.HttpHost);
+        Assert.Equal(AppSettings.DefaultHttpPort, settings.HttpPort);
+        Assert.Equal("127.0.0.1:2942", settings.GrpcAddress);
+        Assert.Single(messages);
+        var json = File.ReadAllText(path);
+        Assert.Contains("\"httpHost\": \"0.0.0.0\"", json);
+        Assert.Contains($"\"httpPort\": {AppSettings.DefaultHttpPort}", json);
+        Assert.Contains($"\"settingsVersion\": {AppSettings.CurrentVersion}", json);
+
+        // From now on a loopback host and port 3000 are choices, and stay.
+        File.WriteAllText(path, json.Replace("\"0.0.0.0\"", "\"127.0.0.1\"").Replace($"{AppSettings.DefaultHttpPort}", "3000"));
+        var again = SettingsLoader.Load(dir, NoEnv, messages.Add);
+        Assert.Equal(("127.0.0.1", 3000), (again.HttpHost, again.HttpPort));
+        Assert.Single(messages);
+    }
+
+    [Fact]
+    public void A_version_2_file_keeps_its_host_but_moves_off_port_3000()
+    {
+        var dir = NewDir();
+        File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), """{ "settingsVersion": 2, "httpHost": "127.0.0.1", "httpPort": 3000 }""");
+        var settings = SettingsLoader.Load(dir, NoEnv);
+        Assert.Equal(("127.0.0.1", AppSettings.DefaultHttpPort), (settings.HttpHost, settings.HttpPort));
+    }
+
+    [Fact]
+    public void An_old_file_with_another_host_is_left_alone()
+    {
+        var dir = NewDir();
+        var path = Path.Combine(dir, SettingsLoader.FileName);
+        const string text = """{ "httpHost": "192.168.1.10", /* mine */ }""";
+        File.WriteAllText(path, text);
+        Assert.Equal("192.168.1.10", SettingsLoader.Load(dir, NoEnv).HttpHost);
+        Assert.Equal(text, File.ReadAllText(path));
+    }
+
     [Fact]
     public void Environment_variables_override_the_file()
     {
@@ -38,7 +98,7 @@ public class SettingsTests
         var settings = SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault);
         Assert.Equal("127.0.0.1:50051", settings.GrpcAddress);
         Assert.Equal(8080, settings.HttpPort);
-        Assert.Equal("127.0.0.1", settings.HttpHost);
+        Assert.Equal("0.0.0.0", settings.HttpHost);
     }
 
     [Fact]
@@ -190,7 +250,7 @@ public class TrayStatusTests
 public class TrayMenuTests
 {
     private static readonly TrayMenuActions NoActions = new(
-        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
+        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
 
     private static TrayMenuState State(bool? autostart = false, string? updates = null, string? pending = null, bool canRestart = true) =>
         new("0.1.0", "Waiting for the game", autostart, updates, pending, canRestart);
@@ -203,7 +263,7 @@ public class TrayMenuTests
         var items = TrayMenu.Build(State(), NoActions);
         Assert.Equal(
             ["sc-data-tunnel 0.1.0", "Waiting for the game", "-", "Open sc-data-tunnel", "Open debug page", "Setup / diagnostics",
-             "Copy page address", "-", "Open log folder", "Start with Windows", "-", "Restart sc-data-tunnel", "Exit"],
+             "Copy page address", "Pair a device…", "-", "Open log folder", "Start with Windows", "-", "Restart sc-data-tunnel", "Exit"],
             Texts(items));
         Assert.False(items[0].Enabled);
         Assert.False(items[1].Enabled);

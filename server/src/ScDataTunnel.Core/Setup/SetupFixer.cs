@@ -7,12 +7,17 @@ namespace ScDataTunnel.Core.Setup;
 /// Applies the setup assistant's fixes (docs/PLAN.md 2.9). Only called after the user confirmed one
 /// on the setup page; every change is logged.
 /// </summary>
-public sealed class SetupFixer(SetupChecker checker, ISetupEnvironment environment, GameMonitor game, ILogger<SetupFixer>? logger = null)
+public sealed class SetupFixer(
+    SetupChecker checker,
+    ISetupEnvironment environment,
+    GameMonitor game,
+    ILogger<SetupFixer>? logger = null,
+    FirewallTarget? firewall = null)
 {
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public static readonly IReadOnlyList<string> FixIds =
-        [SetupFixIds.EnvVar, SetupFixIds.UserCfg, SetupFixIds.RestartLauncher, SetupFixIds.Disable];
+        [SetupFixIds.EnvVar, SetupFixIds.UserCfg, SetupFixIds.RestartLauncher, SetupFixIds.Firewall, SetupFixIds.Disable];
 
     /// <summary>Null for an unknown fix id. One fix runs at a time.</summary>
     public async Task<SetupFixResult?> ApplyAsync(string id, CancellationToken ct)
@@ -28,6 +33,7 @@ public sealed class SetupFixer(SetupChecker checker, ISetupEnvironment environme
                 SetupFixIds.EnvVar => SetEnvVar(),
                 SetupFixIds.UserCfg => AddUserCfgLines(),
                 SetupFixIds.RestartLauncher => await RestartLauncherAsync(ct),
+                SetupFixIds.Firewall => await AllowThroughFirewallAsync(ct),
                 _ => Disable(),
             };
             return new SetupFixResult(ok, message, checker.Check());
@@ -79,7 +85,20 @@ public sealed class SetupFixer(SetupChecker checker, ISetupEnvironment environme
         return await environment.RestartLauncherAsync(launcher, env, ct);
     }
 
-    /// <summary>Undo: removes the variable and only the user.cfg lines this app added.</summary>
+    private async Task<(bool, string)> AllowThroughFirewallAsync(CancellationToken ct)
+    {
+        if (firewall is not { LanEnabled: true, ExePath: { } exe }) return (false, "LAN access is off, so no firewall rule is needed.");
+        try
+        {
+            return await environment.AllowThroughFirewallAsync(exe, firewall.Port, ct);
+        }
+        finally
+        {
+            checker.InvalidateFirewall();
+        }
+    }
+
+    /// <summary>Undo: removes the variable and only the user.cfg lines this app added. The firewall rule stays, it is for the LAN, not the game.</summary>
     private (bool, string) Disable()
     {
         environment.SetUserEnvVar(SetupChecker.EnvVar, null);

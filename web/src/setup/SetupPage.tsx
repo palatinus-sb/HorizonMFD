@@ -5,6 +5,7 @@ import { ActionButton, CheckRow } from "./CheckRow";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { SetupFix } from "./types";
 import { useSetupChecks } from "./useSetupChecks";
+import { Banner, Bar, Intro, Main, Notice } from "../components/Page";
 import { useDocumentTitle } from "../useDocumentTitle";
 
 const DISABLE_FIX: SetupFix = {
@@ -14,44 +15,6 @@ const DISABLE_FIX: SetupFix = {
     "Remove the GRPC_CLIENT_SERVER_ENABLED variable and the user.cfg lines sc-data-tunnel added? Lines you wrote yourself are kept.",
 };
 
-const Bar = styled.header`
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 16px;
-  background: #161b22;
-  border-bottom: 1px solid #2a313b;
-
-  & > h1 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-  }
-  & > a {
-    margin-left: auto;
-    color: #58a6ff;
-    text-decoration: none;
-  }
-  & > a:hover {
-    text-decoration: underline;
-  }
-`;
-
-const Main = styled.main`
-  max-width: 820px;
-  margin: 0 auto;
-  padding: 20px 16px 40px;
-`;
-
-const Intro = styled.p`
-  margin: 0 0 16px;
-  color: #9aa5b1;
-  line-height: 1.5;
-`;
-
 const List = styled.ol`
   display: flex;
   flex-direction: column;
@@ -59,38 +22,6 @@ const List = styled.ol`
   margin: 0;
   padding: 0;
   list-style: none;
-`;
-
-const Banner = styled.div<{ ok: boolean }>`
-  display: flex;
-  align-items: start;
-  gap: 12px;
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid ${(p) => (p.ok ? "#2f6f3e" : "#8e3a3a")};
-  border-radius: 8px;
-  background: ${(p) => (p.ok ? "#12261a" : "#2a1515")};
-  line-height: 1.45;
-
-  & > span {
-    flex: 1;
-  }
-  & > button {
-    border: none;
-    background: transparent;
-    color: #9aa5b1;
-    font-size: 16px;
-    cursor: pointer;
-  }
-`;
-
-const Notice = styled.p`
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid #6b5419;
-  border-radius: 8px;
-  background: #2b2310;
-  color: #e3b341;
 `;
 
 const Footer = styled.section`
@@ -112,7 +43,11 @@ export function SetupPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
-  const allOk = useMemo(() => !!report && report.checks.every((c) => c.status === "ok"), [report]);
+  // The firewall check is about phones and tablets, not telemetry: only a failure (blocked) counts here.
+  const allOk = useMemo(
+    () => !!report && report.checks.every((c) => c.status === "ok" || (c.id === "firewall" && c.status !== "failed")),
+    [report],
+  );
 
   const confirm = useCallback(async () => {
     if (!pending) return;
@@ -135,7 +70,10 @@ export function SetupPage() {
     <>
       <Bar>
         <h1>Game setup</h1>
-        <Link to="/debug/">Debug page →</Link>
+        <nav>
+          <Link to="/devices">Devices</Link>
+          <Link to="/debug/">Debug page →</Link>
+        </nav>
       </Bar>
       <Main>
         <Intro>

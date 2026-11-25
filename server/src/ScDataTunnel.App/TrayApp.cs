@@ -74,6 +74,7 @@ internal sealed class TrayApp : IDisposable
     public void Run()
     {
         UpdateTray();
+        Log.Information("[startup] tray icon shown, {Ms} ms after launch", StartupClock.ElapsedMs);
         _tray.StartTimer(TimeSpan.FromSeconds(1), UpdateTray);
         _tray.RunOnce(FirstRunDelay, OfferSetupOnFirstRun);
         s_running = this;
@@ -103,6 +104,7 @@ internal sealed class TrayApp : IDisposable
             OpenDebug: () => OpenShell(BaseUrl() + Endpoints.DebugPrefix),
             OpenSetup: () => OpenShell(BaseUrl() + Endpoints.SetupPage),
             CopyAddress: CopyAddress,
+            PairDevice: () => OpenShell(BaseUrl() + PairingEndpoints.DevicesPage),
             OpenLogs: () =>
             {
                 Directory.CreateDirectory(AppPaths.LogDir);

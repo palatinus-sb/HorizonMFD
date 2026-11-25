@@ -1,0 +1,201 @@
+using System.Net;
+using ScDataTunnel.Core.Pairing;
+using ScDataTunnel.Core.Settings;
+
+namespace ScDataTunnel.Tests;
+
+public class LanAddressesTests
+{
+    private static NetworkAddress Addr(string ip, bool gateway = false) => new(IPAddress.Parse(ip), gateway);
+
+    private static readonly NetworkAddress[] Adapters =
+    [
+        Addr("172.20.16.1"),                // WSL / Hyper-V switch, no gateway
+        Addr("192.168.1.10", gateway: true), // Wi-Fi
+        Addr("169.254.10.20"),              // link-local
+        Addr("fe80::1"),                    // IPv6
+        Addr("127.0.0.1"),
+        Addr("192.168.1.10", gateway: true),
+    ];
+
+    [Fact]
+    public void Any_address_lists_ipv4_adapters_with_a_gateway_first()
+    {
+        Assert.Equal(["192.168.1.10", "172.20.16.1"], LanAddresses.Hosts("0.0.0.0", Adapters));
+        Assert.Equal(["192.168.1.10", "172.20.16.1"], LanAddresses.Hosts("[::]", Adapters));
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("localhost")]
+    [InlineData("::1")]
+    [InlineData("[::1]")]
+    public void Loopback_means_lan_is_off(string host)
+    {
+        Assert.Empty(LanAddresses.Hosts(host, Adapters));
+        var lan = new LanAddresses(new AppSettings { HttpHost = host }, () => Adapters);
+        Assert.False(lan.Enabled);
+        Assert.Empty(lan.Urls());
+    }
+
+    [Fact]
+    public void A_specific_address_is_the_only_one()
+    {
+        var lan = new LanAddresses(new AppSettings { HttpHost = "192.168.1.10", HttpPort = 3001 }, () => Adapters);
+        Assert.True(lan.Enabled);
+        Assert.Equal(["http://192.168.1.10:3001"], lan.Urls());
+    }
+}
+
+/// <summary>A clock the test moves by hand.</summary>
+internal sealed class ManualTime(DateTimeOffset start) : TimeProvider
+{
+    public DateTimeOffset Now { get; set; } = start;
+
+    public override DateTimeOffset GetUtcNow() => Now;
+
+    public void Advance(TimeSpan by) => Now += by;
+}
+
+public class DeviceStoreTests
+{
+    private readonly string _dir = TempDir.Create();
+    private readonly ManualTime _time = new(new DateTimeOffset(2026, 11, 25, 12, 0, 0, TimeSpan.Zero));
+
+    private DeviceStore NewStore() => new(_dir, _time);
+
+    [Fact]
+    public void The_right_code_pairs_a_device_and_its_token_authenticates()
+    {
+        var store = NewStore();
+        var code = store.StartPairing();
+        Assert.Matches("^[0-9]{6}$", code.Code);
+        Assert.Equal(_time.Now + DeviceStore.CodeLifetime, code.ExpiresAt);
+
+        var result = store.Claim(code.Code, "  Pilot's phone  ");
+        Assert.True(result.Ok);
+        Assert.Equal("Pilot's phone", result.Device!.Name);
+        Assert.Equal(result.Device, store.Authenticate(result.Token));
+        Assert.Null(store.Authenticate("not-a-token"));
+        Assert.Null(store.Authenticate(null));
+    }
+
+    [Fact]
+    public void Spaces_and_dashes_in_the_code_are_ignored()
+    {
+        var store = NewStore();
+        var code = store.StartPairing().Code;
+        Assert.True(store.Claim($"{code[..3]} - {code[3..]}", null).Ok);
+    }
+
+    [Fact]
+    public void A_code_works_once()
+    {
+        var store = NewStore();
+        var code = store.StartPairing().Code;
+        Assert.True(store.Claim(code, "A").Ok);
+        Assert.False(store.Claim(code, "B").Ok);
+        Assert.Null(store.ActiveCode);
+        Assert.Single(store.List());
+    }
+
+    [Fact]
+    public void Wrong_codes_throw_the_code_away_after_the_limit()
+    {
+        var store = NewStore();
+        var code = store.StartPairing().Code;
+        var wrong = code == "000000" ? "111111" : "000000";
+        for (var i = 1; i < DeviceStore.MaxAttempts; i++)
+        {
+            Assert.Equal("Wrong code", store.Claim(wrong, null).Error);
+        }
+        Assert.StartsWith("Too many", store.Claim(wrong, null).Error);
+        Assert.False(store.Claim(code, null).Ok);
+        Assert.Empty(store.List());
+    }
+
+    [Fact]
+    public void An_expired_code_is_rejected()
+    {
+        var store = NewStore();
+        var code = store.StartPairing().Code;
+        _time.Advance(DeviceStore.CodeLifetime);
+        Assert.Null(store.ActiveCode);
+        Assert.StartsWith("No pairing code", store.Claim(code, null).Error);
+    }
+
+    [Fact]
+    public void A_new_code_replaces_the_old_one()
+    {
+        var store = NewStore();
+        var first = store.StartPairing().Code;
+        var second = store.StartPairing().Code;
+        if (first != second) Assert.False(store.Claim(first, null).Ok);
+        Assert.True(store.Claim(second, null).Ok);
+    }
+
+    [Fact]
+    public void Only_the_token_hash_is_saved_and_a_reload_still_authenticates()
+    {
+        var store = NewStore();
+        var result = store.Claim(store.StartPairing().Code, "Tablet");
+
+        var file = File.ReadAllText(Path.Combine(_dir, DeviceStore.FileName));
+        Assert.DoesNotContain(result.Token!, file, StringComparison.Ordinal);
+        Assert.Contains(DeviceStore.Hash(result.Token!), file, StringComparison.Ordinal);
+
+        var reloaded = NewStore();
+        Assert.Equal("Tablet", reloaded.Authenticate(result.Token)?.Name);
+    }
+
+    [Fact]
+    public void Revoked_devices_no_longer_authenticate_after_a_reload_either()
+    {
+        var store = NewStore();
+        var result = store.Claim(store.StartPairing().Code, "Phone");
+        Assert.True(store.Revoke(result.Device!.Id));
+        Assert.False(store.Revoke(result.Device.Id));
+        Assert.Null(store.Authenticate(result.Token));
+        Assert.Null(NewStore().Authenticate(result.Token));
+    }
+
+    [Fact]
+    public void Last_seen_is_saved_on_dispose()
+    {
+        var store = NewStore();
+        var result = store.Claim(store.StartPairing().Code, "Phone");
+        _time.Advance(TimeSpan.FromMinutes(2));
+        store.Authenticate(result.Token);
+        store.Dispose();
+        Assert.Equal(_time.Now, NewStore().List().Single().LastSeen);
+    }
+
+    [Fact]
+    public void A_broken_file_reads_as_no_devices()
+    {
+        File.WriteAllText(Path.Combine(_dir, DeviceStore.FileName), "{ not json");
+        Assert.Empty(NewStore().List());
+    }
+
+    [Fact]
+    public void Names_are_trimmed_and_shortened()
+    {
+        var store = NewStore();
+        Assert.Equal("Device", store.Claim(store.StartPairing().Code, " \t ").Device!.Name);
+        var longName = new string('x', 100);
+        Assert.Equal(DeviceStore.MaxNameLength, store.Claim(store.StartPairing().Code, longName).Device!.Name.Length);
+    }
+
+    [Theory]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15", "iPhone")]
+    [InlineData("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)", "iPad")]
+    [InlineData("Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36", "Android phone")]
+    [InlineData("Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/131.0 Safari/537.36", "Android tablet")]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36", "Windows PC")]
+    [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", "Mac")]
+    [InlineData("Mozilla/5.0 (X11; Linux x86_64)", "Linux PC")]
+    [InlineData("curl/8.5.0", "Device")]
+    [InlineData(null, "Device")]
+    public void Device_names_come_from_the_user_agent(string? userAgent, string expected) =>
+        Assert.Equal(expected, DeviceNames.FromUserAgent(userAgent));
+}

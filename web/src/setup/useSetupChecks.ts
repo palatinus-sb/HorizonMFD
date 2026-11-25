@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SetupFixResult, SetupReport } from "./types";
-
-/** Required on every fix request (the server rejects writes without it, see LocalWriteGuard.cs). */
-const GUARD_HEADER = { "X-Sc-Data-Tunnel": "1" };
+import { GUARD_HEADER } from "../api";
 
 /** Polls the setup checks, and applies fixes. */
 export function useSetupChecks(intervalMs = 2000) {

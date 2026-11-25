@@ -6,6 +6,7 @@ using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
 using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Input;
+using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Settings;
 using ScDataTunnel.Core.Setup;
@@ -38,18 +39,26 @@ public static class CoreServices
             ? new WindowsSetupEnvironment(sp.GetService<ILogger<WindowsSetupEnvironment>>())
             : new NoSetupEnvironment());
         services.AddSingleton<GameLogScanner>();
+        services.AddSingleton(sp => new DeviceStore(AppPaths.AppDataDir, sp.GetService<TimeProvider>(), sp.GetService<ILogger<DeviceStore>>()));
+        var lan = new LanAddresses(settings);
+        services.AddSingleton(lan);
+        services.AddSingleton(new FirewallTarget(Environment.ProcessPath, settings.HttpPort, lan.Enabled));
+        services.AddSingleton(sp => new LanActivity(sp.GetService<TimeProvider>()));
         services.AddSingleton(sp => new SetupChecker(
             sp.GetRequiredService<GameMonitor>(),
             sp.GetRequiredService<ISetupEnvironment>(),
             sp.GetRequiredService<TelemetryStore>(),
             sp.GetRequiredService<TelemetryTarget>(),
             sp.GetRequiredService<GameLogScanner>(),
-            sp.GetService<TimeProvider>()));
+            sp.GetRequiredService<FirewallTarget>(),
+            sp.GetService<TimeProvider>(),
+            sp.GetRequiredService<LanActivity>()));
         services.AddSingleton(sp => new SetupFixer(
             sp.GetRequiredService<SetupChecker>(),
             sp.GetRequiredService<ISetupEnvironment>(),
             sp.GetRequiredService<GameMonitor>(),
-            sp.GetService<ILogger<SetupFixer>>()));
+            sp.GetService<ILogger<SetupFixer>>(),
+            sp.GetRequiredService<FirewallTarget>()));
 
         services.AddSingleton(sp =>
         {
@@ -93,15 +102,16 @@ public static class CoreServices
         return services;
     }
 
-    /// <summary>Adds the HTTP rules and maps every endpoint.</summary>
+    /// <summary>Adds LAN access control and the HTTP rules, and maps every endpoint.</summary>
     public static WebApplication MapScDataTunnel(this WebApplication app)
     {
+        app.UseScDataTunnelAccessControl();
         app.UseScDataTunnelHttpRules();
         app.MapScDataTunnelEndpoints();
         return app;
     }
 
-    /// <summary>Builds the web host on <see cref="AppSettings.HttpHost"/>:<see cref="AppSettings.HttpPort"/>.</summary>
+    /// <summary>Builds the web host on <see cref="AppSettings.HttpHost"/>:<see cref="AppSettings.HttpPort"/> (every interface for <c>0.0.0.0</c>).</summary>
     public static WebApplication BuildWebApp(AppSettings settings, string[] args, Action<WebApplicationBuilder>? configure = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
@@ -109,7 +119,17 @@ public static class CoreServices
             Args = args,
             ContentRootPath = AppContext.BaseDirectory,
         });
-        builder.WebHost.UseUrls($"http://{settings.HttpHost}:{settings.HttpPort}");
+        if (LanAddresses.IsAnyHost(settings.HttpHost))
+        {
+            // IPv6 "any" in dual mode (IPv4 "any" where IPv6 is missing): one socket serves 127.0.0.1,
+            // ::1 (what "localhost" resolves to first) and the LAN. IPv4 clients then show up as
+            // IPv4-mapped addresses, which LocalWriteGuard.IsLoopback handles.
+            builder.WebHost.ConfigureKestrel(o => o.ListenAnyIP(settings.HttpPort));
+        }
+        else
+        {
+            builder.WebHost.UseUrls($"http://{settings.HttpHost}:{settings.HttpPort}");
+        }
         builder.Services.AddScDataTunnelCore(settings);
         configure?.Invoke(builder);
 

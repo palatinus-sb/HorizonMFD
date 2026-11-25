@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ScDataTunnel.Core;
+using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Settings;
 using Serilog;
 using Serilog.Events;
@@ -43,16 +46,20 @@ internal static class Program
         }
 
         Log.Logger = CreateLogger(console: headless);
+        Log.Information("[startup] sc-data-tunnel {Version} starting, {Ms} ms after launch",
+            typeof(Program).Assembly.GetName().Version?.ToString(3), StartupClock.ElapsedMs);
         try
         {
-            var settings = SettingsLoader.Load(AppPaths.AppDataDir);
+            var settings = SettingsLoader.Load(AppPaths.AppDataDir, onMigrated: m => Log.Information("[settings] {Change}", m));
             using var web = CoreServices.BuildWebApp(settings, webArgs, b => b.Services.AddSerilog());
 
             if (headless || !OperatingSystem.IsWindows())
             {
                 // The tray is Win32 only; Linux gets its own in phase 9 (docs/PLAN.md 2.8).
                 if (!headless) Log.Information("No tray icon on this platform yet: running headless");
-                web.Run();
+                web.Start();
+                LogAddresses(web, settings);
+                web.WaitForShutdown();
                 return 0;
             }
 
@@ -68,7 +75,7 @@ internal static class Program
                     $"Change httpPort in {Path.Combine(AppPaths.AppDataDir, SettingsLoader.FileName)}.");
                 return 1;
             }
-            Log.Information("[http] listening on http://{Host}:{Port} (debug page: /debug/)", settings.HttpHost, settings.HttpPort);
+            LogAddresses(web, settings);
 
             string? restartExe = null;
             using (var tray = new TrayApp(web, settings))
@@ -90,6 +97,17 @@ internal static class Program
         {
             Log.CloseAndFlush();
         }
+    }
+
+    /// <summary>Where the app can be opened: on this PC, and the addresses LAN devices pair on.</summary>
+    private static void LogAddresses(WebApplication web, AppSettings settings)
+    {
+        Log.Information("[startup] web server up, {Ms} ms after launch", StartupClock.ElapsedMs);
+        var lan = web.Services.GetRequiredService<LanAddresses>();
+        var local = LanAddresses.IsAnyHost(settings.HttpHost) ? "127.0.0.1" : settings.HttpHost;
+        Log.Information("[http] listening on http://{Host}:{Port} (debug page: /debug/)", local, settings.HttpPort);
+        foreach (var url in lan.Urls()) Log.Information("[http] and on the LAN at {Url} (devices pair at /pair)", url);
+        if (!lan.Enabled) Log.Information("[http] LAN access is off (httpHost {Host})", settings.HttpHost);
     }
 
     /// <summary>

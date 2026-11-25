@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core;
 using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Settings;
 using ScDataTunnel.Core.Setup;
 
@@ -14,6 +15,7 @@ namespace ScDataTunnel.Tests;
 public sealed class SetupEndpointTests : IAsyncLifetime
 {
     private readonly FakeSetupEnvironment _env = new();
+    private readonly DeviceStore _devices = new(TempDir.Create());
     private WebApplication _app = null!;
     private HttpClient _http = null!;
     private IPAddress? _remote = IPAddress.Loopback;
@@ -24,6 +26,7 @@ public sealed class SetupEndpointTests : IAsyncLifetime
         builder.WebHost.UseTestServer();
         builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = TempDir.Create() }, startBackgroundServices: false);
         builder.Services.AddSingleton<ISetupEnvironment>(_env);
+        builder.Services.AddSingleton(_devices);
         _app = builder.Build();
         // TestServer leaves the remote address empty; set it like Kestrel would.
         _app.Use((ctx, next) =>
@@ -57,7 +60,7 @@ public sealed class SetupEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement;
         var checks = body.GetProperty("checks").EnumerateArray().ToArray();
-        Assert.Equal(8, checks.Length);
+        Assert.Equal(9, checks.Length);
         Assert.Equal("envVar", checks[1].GetProperty("id").GetString());
         Assert.Equal("failed", checks[1].GetProperty("status").GetString());
         Assert.Equal("envVar", checks[1].GetProperty("fix").GetProperty("id").GetString());
@@ -112,7 +115,11 @@ public sealed class SetupEndpointTests : IAsyncLifetime
     public async Task Fix_from_another_device_is_forbidden()
     {
         _remote = IPAddress.Parse("192.168.1.20");
-        var response = await Post("/setup/fixes/envVar");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Post("/setup/fixes/envVar")).StatusCode);
+
+        // Paired devices may read the checks, but not apply fixes.
+        var token = _devices.Claim(_devices.StartPairing().Code, "Phone").Token!;
+        var response = await Post("/setup/fixes/envVar", r => r.Headers.Authorization = new("Bearer", token));
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Empty(_env.Vars);
     }

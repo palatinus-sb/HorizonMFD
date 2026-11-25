@@ -39,6 +39,18 @@ public interface ISetupEnvironment
     /// </summary>
     Task<(bool Ok, string Message)> RestartLauncherAsync(
         LauncherProcess launcher, IReadOnlyDictionary<string, string> environment, CancellationToken ct);
+
+    /// <summary>
+    /// The inbound firewall rules that apply to <paramref name="exePath"/> or TCP <paramref name="port"/>
+    /// (see <see cref="Firewall.Applies"/>). Reading needs no admin rights. Null when they can't be read.
+    /// </summary>
+    FirewallState? ReadFirewall(string exePath, int port);
+
+    /// <summary>
+    /// Replaces the app's firewall rules with one that lets devices on private networks reach
+    /// <paramref name="port"/>. Asks for admin rights (UAC); false with a reason when not applied.
+    /// </summary>
+    Task<(bool Ok, string Message)> AllowThroughFirewallAsync(string exePath, int port, CancellationToken ct);
 }
 
 /// <summary>Platforms the assistant doesn't support yet.</summary>
@@ -53,5 +65,10 @@ public sealed class NoSetupEnvironment : ISetupEnvironment
 
     public Task<(bool Ok, string Message)> RestartLauncherAsync(
         LauncherProcess launcher, IReadOnlyDictionary<string, string> environment, CancellationToken ct) =>
+        Task.FromResult((false, "Not supported on this platform."));
+
+    public FirewallState? ReadFirewall(string exePath, int port) => null;
+
+    public Task<(bool Ok, string Message)> AllowThroughFirewallAsync(string exePath, int port, CancellationToken ct) =>
         Task.FromResult((false, "Not supported on this platform."));
 }

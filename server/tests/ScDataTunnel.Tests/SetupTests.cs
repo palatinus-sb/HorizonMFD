@@ -1,5 +1,6 @@
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
+using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 
@@ -37,6 +38,132 @@ internal sealed class FakeSetupEnvironment : ISetupEnvironment
         Restarts.Add(environment);
         Launcher = launcher with { StartedAt = DateTimeOffset.UtcNow };
         return Task.FromResult((true, "Restarted the RSI Launcher."));
+    }
+
+    /// <summary>Null makes <see cref="ReadFirewall"/> report "can't read".</summary>
+    public FirewallState? Firewall { get; set; }
+
+    public int FirewallReads { get; private set; }
+
+    public List<(string Exe, int Port)> FirewallFixes { get; } = [];
+
+    public FirewallState? ReadFirewall(string exePath, int port)
+    {
+        FirewallReads++;
+        return Firewall;
+    }
+
+    public Task<(bool Ok, string Message)> AllowThroughFirewallAsync(string exePath, int port, CancellationToken ct)
+    {
+        FirewallFixes.Add((exePath, port));
+        Firewall = new FirewallState(true, [new FirewallRule(ScDataTunnel.Core.Setup.Firewall.RuleName, true, true, FirewallProfiles.Private)]);
+        return Task.FromResult((true, "Added."));
+    }
+}
+
+public class FirewallTests
+{
+    private static readonly FirewallTarget Target = new(@"C:\Apps\sc-data-tunnel\current\sc-data-tunnel.exe", 3000, LanEnabled: true);
+
+    private static FirewallRule Rule(bool allow, FirewallProfiles profiles, bool enabled = true) => new("rule", enabled, allow, profiles);
+
+    private static SetupCheck Check(params FirewallRule[] rules) =>
+        SetupChecker.CheckFirewall(Target, supported: true, new FirewallState(true, rules));
+
+    [Fact]
+    public void No_rule_is_not_confirmed_yet_and_offers_the_fix()
+    {
+        // Security software or policies outside the rules may still let devices in, so it isn't a failure.
+        var check = Check();
+        Assert.Equal(CheckStatus.Waiting, check.Status);
+        Assert.StartsWith("Not confirmed yet", check.Detail, StringComparison.Ordinal);
+        Assert.Equal(SetupFixIds.Firewall, check.Fix?.Id);
+    }
+
+    [Fact]
+    public void A_device_that_connected_proves_it_even_against_the_rules()
+    {
+        var client = new LanClient(System.Net.IPAddress.Parse("192.168.0.50"), DateTimeOffset.UtcNow);
+        var check = SetupChecker.CheckFirewall(Target, true, new FirewallState(true, [Rule(false, FirewallProfiles.Private)]), client);
+        Assert.Equal(CheckStatus.Ok, check.Status);
+        Assert.Contains("192.168.0.50", check.Detail, StringComparison.Ordinal);
+        Assert.Null(check.Fix);
+        // Also when the rules can't be read.
+        Assert.Equal(CheckStatus.Ok, SetupChecker.CheckFirewall(Target, true, null, client).Status);
+    }
+
+    [Fact]
+    public void The_title_does_not_claim_a_result()
+    {
+        Assert.DoesNotContain("can connect", Check().Title, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void An_allow_rule_for_private_networks_passes()
+    {
+        Assert.Equal(CheckStatus.Ok, Check(Rule(true, FirewallProfiles.Private | FirewallProfiles.Public)).Status);
+    }
+
+    [Fact]
+    public void Public_only_or_disabled_rules_do_not_count()
+    {
+        Assert.Equal(CheckStatus.Waiting, Check(Rule(true, FirewallProfiles.Public), Rule(true, FirewallProfiles.Private, enabled: false)).Status);
+    }
+
+    [Fact]
+    public void A_block_rule_wins_over_an_allow_rule()
+    {
+        var check = Check(Rule(true, FirewallProfiles.Private), Rule(false, FirewallProfiles.Private | FirewallProfiles.Public));
+        Assert.Equal(CheckStatus.Failed, check.Status);
+        Assert.StartsWith("Blocked", check.Detail, StringComparison.Ordinal);
+        Assert.NotNull(check.Fix);
+    }
+
+    [Fact]
+    public void A_firewall_that_is_off_passes()
+    {
+        Assert.Equal(CheckStatus.Ok, SetupChecker.CheckFirewall(Target, true, new FirewallState(false, [])).Status);
+    }
+
+    [Fact]
+    public void Skipped_when_lan_is_off_unsupported_or_unreadable()
+    {
+        Assert.Equal(CheckStatus.Skipped, SetupChecker.CheckFirewall(Target with { LanEnabled = false }, true, new FirewallState(true, [])).Status);
+        Assert.Equal(CheckStatus.Skipped, SetupChecker.CheckFirewall(null, true, null).Status);
+        Assert.Equal(CheckStatus.Skipped, SetupChecker.CheckFirewall(Target, false, null).Status);
+        Assert.Equal(CheckStatus.Skipped, SetupChecker.CheckFirewall(Target, true, null).Status);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Apps\sc-data-tunnel\current\sc-data-tunnel.exe", null, 6, true)]
+    [InlineData(@"c:\apps\SC-DATA-TUNNEL\current\sc-data-tunnel.exe", "*", 256, true)]
+    [InlineData(@"C:\Other\app.exe", "3000", 6, false)]
+    [InlineData(null, "3000", 6, true)]
+    [InlineData("", "80,2990-3010", 6, true)]
+    [InlineData(null, "*", 6, false)]
+    [InlineData(null, "3001", 6, false)]
+    [InlineData(@"C:\Apps\sc-data-tunnel\current\sc-data-tunnel.exe", null, 17, false)]
+    public void Rules_apply_to_the_exe_or_an_explicit_port(string? program, string? ports, int protocol, bool expected) =>
+        Assert.Equal(expected, Firewall.Applies(program, ports, protocol, Target.ExePath!, Target.Port));
+
+    [Fact]
+    public void The_fix_replaces_the_apps_rules_with_one_for_private_networks()
+    {
+        var command = Firewall.FixCommand(Target.ExePath!, 3000);
+        Assert.Contains("delete rule name=all program=\"C:\\Apps\\sc-data-tunnel\\current\\sc-data-tunnel.exe\"", command, StringComparison.Ordinal);
+        Assert.EndsWith("dir=in action=allow program=\"C:\\Apps\\sc-data-tunnel\\current\\sc-data-tunnel.exe\" protocol=TCP localport=3000 profile=private", command, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_firewall_can_be_read_on_windows()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows only");
+            return;
+        }
+        var state = new WindowsSetupEnvironment().ReadFirewall(Environment.ProcessPath!, 3000);
+        Assert.NotNull(state);
     }
 }
 
@@ -205,7 +332,7 @@ public class SetupCheckerTests
         var report = Checker().Check();
         Assert.Equal(
             [SetupIds.Install, SetupIds.EnvVar, SetupIds.LauncherRestarted, SetupIds.UserCfg, SetupIds.GameRunning,
-             SetupIds.ServiceRegistered, SetupIds.PortReachable, SetupIds.FramesFlowing],
+             SetupIds.ServiceRegistered, SetupIds.PortReachable, SetupIds.FramesFlowing, SetupIds.Firewall],
             report.Checks.Select(c => c.Id));
         Assert.True(report.Supported);
     }
@@ -439,8 +566,25 @@ public class SetupFixerTests
         _monitor = new GameMonitor(_locator, "auto");
         _monitor.Refresh(rescanInstalls: true);
         var store = new TelemetryStore(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", 100);
-        var checker = new SetupChecker(_monitor, _env, store, new TelemetryTarget("auto", _monitor), new GameLogScanner());
-        _fixer = new SetupFixer(checker, _env, _monitor);
+        var checker = new SetupChecker(_monitor, _env, store, new TelemetryTarget("auto", _monitor), new GameLogScanner(), Firewall);
+        _fixer = new SetupFixer(checker, _env, _monitor, firewall: Firewall);
+    }
+
+    private static readonly FirewallTarget Firewall = new(@"C:\Apps\sc-data-tunnel.exe", 3000, LanEnabled: true);
+
+    [Fact]
+    public async Task Allows_the_app_through_the_firewall_and_rereads_the_rules()
+    {
+        _env.Firewall = new FirewallState(true, []);
+        var before = await _fixer.ApplyAsync(SetupFixIds.EnvVar, TestContext.Current.CancellationToken);
+        Assert.Equal(CheckStatus.Waiting, Get(before!.Report, SetupIds.Firewall).Status);
+
+        var result = await _fixer.ApplyAsync(SetupFixIds.Firewall, TestContext.Current.CancellationToken);
+        Assert.True(result!.Ok);
+        Assert.Equal((Firewall.ExePath!, 3000), Assert.Single(_env.FirewallFixes));
+        // The cached "no rule" result is dropped, so the report shows the new rule.
+        Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.Firewall).Status);
+        Assert.Equal(2, _env.FirewallReads);
     }
 
     private static SetupCheck Get(SetupReport report, string id) => report.Checks.Single(c => c.Id == id);

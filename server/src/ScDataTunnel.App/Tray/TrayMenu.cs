@@ -28,6 +28,7 @@ internal sealed record TrayMenuActions(
     Action OpenDebug,
     Action OpenSetup,
     Action CopyAddress,
+    Action PairDevice,
     Action OpenLogs,
     Action ToggleAutostart,
     Action CheckForUpdates,
@@ -48,6 +49,7 @@ internal static class TrayMenu
             new("Open debug page", actions.OpenDebug),
             new("Setup / diagnostics", actions.OpenSetup),
             new("Copy page address", actions.CopyAddress),
+            new("Pair a device…", actions.PairDevice),
             TrayMenuItem.Separator,
             new("Open log folder", actions.OpenLogs),
         };

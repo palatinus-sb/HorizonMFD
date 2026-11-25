@@ -9,8 +9,9 @@ using ScDataTunnel.Core.Game;
 namespace ScDataTunnel.Core.Setup;
 
 /// <summary>
-/// <c>HKCU\Environment</c> and the <c>RSI Launcher</c> process. No admin rights needed. Only reads
-/// process info (start time, image path) and never touches the game process.
+/// <c>HKCU\Environment</c>, the <c>RSI Launcher</c> process and the Windows Firewall rules. No admin
+/// rights needed, except for adding the firewall rule (UAC). Only reads process info (start time,
+/// image path) and never touches the game process.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed partial class WindowsSetupEnvironment(ILogger<WindowsSetupEnvironment>? logger = null) : ISetupEnvironment
@@ -120,6 +121,82 @@ public sealed partial class WindowsSetupEnvironment(ILogger<WindowsSetupEnvironm
         {
             logger?.LogWarning(ex, "[setup] could not start the RSI Launcher");
             return (false, $"Closed the RSI Launcher, but could not start it again: {ex.Message}");
+        }
+    }
+
+    private const int FwProfilePrivate = 2, FwDirectionIn = 1, FwActionAllow = 1, ErrorCancelled = 1223;
+
+    /// <summary>
+    /// Reads the rules through the firewall's COM API (<c>HNetCfg.FwPolicy2</c>), late-bound, so no
+    /// interop assembly is needed. Reading needs no admin rights.
+    /// </summary>
+    public FirewallState? ReadFirewall(string exePath, int port)
+    {
+        try
+        {
+            if (Type.GetTypeFromProgID("HNetCfg.FwPolicy2") is not { } type) return null;
+            dynamic policy = Activator.CreateInstance(type)!;
+            try
+            {
+                bool privateEnabled = policy.FirewallEnabled[FwProfilePrivate];
+                var rules = new List<FirewallRule>();
+                foreach (dynamic rule in policy.Rules)
+                {
+                    try
+                    {
+                        if ((int)rule.Direction != FwDirectionIn) continue;
+                        if (!Firewall.Applies((string?)rule.ApplicationName, (string?)rule.LocalPorts, (int)rule.Protocol, exePath, port)) continue;
+                        rules.Add(new FirewallRule((string?)rule.Name ?? "", (bool)rule.Enabled, (int)rule.Action == FwActionAllow, (FirewallProfiles)((int)rule.Profiles & 7)));
+                    }
+                    finally
+                    {
+                        Marshal.FinalReleaseComObject(rule);
+                    }
+                }
+                return new FirewallState(privateEnabled, rules);
+            }
+            finally
+            {
+                Marshal.FinalReleaseComObject(policy);
+            }
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException or UnauthorizedAccessException or ArgumentException)
+        {
+            logger?.LogDebug(ex, "[setup] could not read the firewall rules");
+            return null;
+        }
+    }
+
+    /// <summary>Runs <see cref="Firewall.FixCommand"/> elevated: Windows shows the UAC prompt.</summary>
+    public async Task<(bool Ok, string Message)> AllowThroughFirewallAsync(string exePath, int port, CancellationToken ct)
+    {
+        var start = new ProcessStartInfo("cmd.exe", Firewall.FixCommand(exePath, port))
+        {
+            UseShellExecute = true,
+            Verb = "runas",
+            WindowStyle = ProcessWindowStyle.Hidden,
+        };
+        try
+        {
+            using var process = Process.Start(start);
+            if (process is null) return (false, "Could not start netsh.");
+            await process.WaitForExitAsync(ct).WaitAsync(TimeSpan.FromMinutes(2), ct);
+            if (process.ExitCode != 0)
+            {
+                logger?.LogWarning("[setup] netsh exited with {Code} adding the firewall rule", process.ExitCode);
+                return (false, $"netsh could not add the rule (exit code {process.ExitCode}).");
+            }
+            logger?.LogInformation("[setup] added the firewall rule {Rule} for {Exe}, TCP {Port}, private networks", Firewall.RuleName, exePath, port);
+            return (true, "Devices on private networks can now connect.");
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == ErrorCancelled)
+        {
+            return (false, "Cancelled: the firewall rule needs admin rights.");
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or TimeoutException)
+        {
+            logger?.LogWarning(ex, "[setup] could not add the firewall rule");
+            return (false, $"Could not add the firewall rule: {ex.Message}");
         }
     }
 

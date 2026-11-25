@@ -20,12 +20,19 @@ public static class Endpoints
 
     /// <summary>
     /// CORS for every read, 204 for preflight (which allows GET only), 405 for anything but GET.
-    /// The exception is POST to the setup fixes: same-origin only, from this PC (<see cref="LocalWriteGuard"/>).
+    /// The exceptions:
+    /// <list type="bullet">
+    /// <item>The writes that change the PC (setup fixes, pairing, revoking): same-origin only, from this PC (<see cref="LocalWriteGuard"/>).</item>
+    /// <item>The pairing pages and calls: same-origin only, no CORS (<see cref="PairingEndpoints"/>).</item>
+    /// </list>
+    /// Runs after <see cref="AccessControl"/>, which has already turned away unpaired LAN devices.
     /// </summary>
     public static IApplicationBuilder UseScDataTunnelHttpRules(this IApplicationBuilder app) =>
         app.Use(async (ctx, next) =>
         {
-            if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments(SetupFixesPrefix))
+            var request = ctx.Request;
+            if ((HttpMethods.IsPost(request.Method) && request.Path.StartsWithSegments(SetupFixesPrefix))
+                || PairingEndpoints.IsLocalWrite(request))
             {
                 if (LocalWriteGuard.Reject(ctx) is { } reason)
                 {
@@ -33,6 +40,17 @@ public static class Endpoints
                     return;
                 }
                 await next(ctx);
+                return;
+            }
+            if (PairingEndpoints.IsSameOriginOnly(request.Path))
+            {
+                if (HttpMethods.IsGet(request.Method)
+                    || (HttpMethods.IsPost(request.Method) && request.Path.Equals(AccessControl.PairClaimPath, StringComparison.OrdinalIgnoreCase)))
+                {
+                    await next(ctx);
+                    return;
+                }
+                await Json.Write(ctx, StatusCodes.Status405MethodNotAllowed, new { error = "Method not allowed" });
                 return;
             }
             ctx.Response.Headers.AccessControlAllowOrigin = "*";
@@ -59,7 +77,12 @@ public static class Endpoints
 
         app.MapGet("/", ctx => Json.Write(ctx, 200, new
         {
-            endpoints = new[] { DebugPrefix, SetupPage, "/status", "/schema", "/setup/checks", "/telemetry", "/telemetry/stream" }
+            endpoints = new[]
+                {
+                    DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
+                    "/status", "/schema", "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
+                    "/telemetry", "/telemetry/stream",
+                }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
 
@@ -133,6 +156,7 @@ public static class Endpoints
             return StaticFiles.ServeIndex(ctx);
         });
         app.MapGet(SetupPage, StaticFiles.ServeIndex);
+        app.MapPairingEndpoints();
         app.MapGet(AssetsPrefix + "{**path}", (HttpContext ctx, string? path) =>
             StaticFiles.Serve(ctx, AssetsPrefix + path, fallbackToIndex: false));
 
