@@ -55,6 +55,38 @@ public sealed class ProtoCache(string root, int keepBuilds = 3)
         }
     }
 
+    /// <summary>
+    /// The newest cached build of a channel recorded with this changelist, e.g. the build a running
+    /// session was launched from after the launcher has already patched the files on disk.
+    /// </summary>
+    public FileDescriptorSet? FindByChangelist(string channel, string changelist, out ProtoCacheMeta? meta)
+    {
+        meta = null;
+        var channelDir = Path.Combine(Root, Safe(channel));
+        if (!Directory.Exists(channelDir)) return null;
+        var candidates = new List<ProtoCacheMeta>();
+        foreach (var metaPath in Directory.EnumerateFiles(channelDir, MetaFile, SearchOption.AllDirectories))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<ProtoCacheMeta>(File.ReadAllText(metaPath), JsonOptions) is { } m
+                    && m.Changelist == changelist && string.Equals(m.Channel, channel, StringComparison.OrdinalIgnoreCase))
+                {
+                    candidates.Add(m);
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+        foreach (var candidate in candidates.OrderByDescending(m => m.SavedAt))
+        {
+            if (TryLoad(channel, candidate.BuildKey, out meta) is { } set) return set;
+        }
+        meta = null;
+        return null;
+    }
+
     /// <summary>Saves a set. Returns true when it replaced different bytes for the same build.</summary>
     public bool Save(FileDescriptorSet set, ProtoCacheMeta meta)
     {

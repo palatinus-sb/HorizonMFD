@@ -24,6 +24,7 @@ public sealed class App : Application
     private TrayState? _shownState;
     private DispatcherTimer? _timer;
     private TelemetryStore? _store;
+    private Updater? _updater;
     private bool _quitting;
 
     public override void OnFrameworkInitializationCompleted()
@@ -31,6 +32,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && Web is not null && Settings is not null)
         {
             _store = Web.Services.GetRequiredService<TelemetryStore>();
+            _updater = new Updater(Settings.CheckForUpdates);
             _tray = CreateTrayIcon(desktop, Settings);
             TrayIcon.SetIcons(this, [_tray]);
 
@@ -58,7 +60,8 @@ public sealed class App : Application
         var quit = new NativeMenuItem("Quit");
         quit.Click += async (_, _) => await QuitAsync(desktop);
 
-        var menu = new NativeMenu { Items = { openDebug, openLogs, new NativeMenuItemSeparator() } };
+        var version = new NativeMenuItem($"sc-data-tunnel {_updater?.CurrentVersion}") { IsEnabled = false };
+        var menu = new NativeMenu { Items = { version, new NativeMenuItemSeparator(), openDebug, openLogs, new NativeMenuItemSeparator() } };
 
         var autostart = CreateAutostart();
         if (autostart.IsSupported)
@@ -92,11 +95,37 @@ public sealed class App : Application
             menu.Items.Add(startWithOs);
             menu.Items.Add(new NativeMenuItemSeparator());
         }
+        if (_updater is { IsEnabled: true } updater) AddUpdateItems(menu, updater, desktop);
         menu.Items.Add(quit);
 
         var tray = new TrayIcon { Menu = menu };
         tray.Clicked += (_, _) => OpenShell(debugUrl);
         return tray;
+    }
+
+    /// <summary>"Check for updates" (its text shows the last result) and, once one is downloaded, "Restart to update".</summary>
+    private void AddUpdateItems(NativeMenu menu, Updater updater, IClassicDesktopStyleApplicationLifetime desktop)
+    {
+        var check = new NativeMenuItem(updater.Status);
+        check.Click += async (_, _) => await updater.CheckNowAsync();
+
+        var restart = new NativeMenuItem("Restart to update") { IsVisible = false };
+        restart.Click += async (_, _) =>
+        {
+            if (updater.ApplyOnExit()) await QuitAsync(desktop);
+        };
+
+        updater.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            check.Header = updater.Status;
+            var pending = updater.PendingVersion;
+            restart.IsVisible = pending is not null;
+            restart.Header = $"Restart to update to {pending}";
+        });
+
+        menu.Items.Add(check);
+        menu.Items.Add(restart);
+        menu.Items.Add(new NativeMenuItemSeparator());
     }
 
     private void UpdateTray()
@@ -118,6 +147,7 @@ public sealed class App : Application
         if (_quitting) return;
         _quitting = true;
         _timer?.Stop();
+        _updater?.Dispose();
         if (_tray is not null) _tray.IsVisible = false;
 
         if (Web is not null)

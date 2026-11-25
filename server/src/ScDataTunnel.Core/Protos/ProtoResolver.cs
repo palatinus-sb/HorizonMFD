@@ -73,6 +73,9 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>The build and exe extraction last failed for: not retried until one of them changes.</summary>
     private BuildRef? _failedFor;
 
+    /// <summary>The patched session last warned about (no cached protos for it).</summary>
+    private BuildRef? _warnedPatchedFor;
+
     public ProtoResolver(
         ActiveProtoSource active,
         BundledProtoSource bundled,
@@ -152,6 +155,8 @@ public sealed class ProtoResolver : BackgroundService
             return;
         }
 
+        if (TryResolvePatchedSession(install)) return;
+
         var exe = ExeStamp.Of(install.ExePath);
         var key = new BuildRef(install.Channel, install.BuildKey(), exe);
         if (_resolvedFor == key || _failedFor == key) return;
@@ -220,8 +225,49 @@ public sealed class ProtoResolver : BackgroundService
         }
     }
 
+    /// <summary>
+    /// The launcher patched the files while the game runs (docs/PLAN.md 2.10): the manifest and exe
+    /// on disk are the new build, but the session still speaks the old protos. Keep reflection
+    /// descriptors (they come from the session), else use a cached build with the session's
+    /// changelist. Returns false to fall back to the normal chain for the installed build.
+    /// </summary>
+    private bool TryResolvePatchedSession(GameInstall install)
+    {
+        var state = _game.Current;
+        if (!state.PatchedSinceLaunch || state.Session?.Changelist is not { } changelist) return false;
+        var key = SessionKey(install.Channel, changelist);
+        if (_resolvedFor == key) return true;
+
+        if (_active.Current.Name == "reflection")
+        {
+            _resolvedFor = key;
+            return true;
+        }
+
+        var cached = _cache.FindByChangelist(install.Channel, changelist, out var meta);
+        if (cached is not null && meta is not null && Create("cache", cached, out var fromCache))
+        {
+            _logger?.LogInformation("[proto] {Channel} was patched while running; using the cached protos of the running session ({Changelist})", install.Channel, changelist);
+            _active.Set(fromCache!, new ProtoBuild(install.Channel, meta.BuildKey, meta.Branch, meta.Changelist));
+            _resolvedFor = key;
+            _failedFor = null;
+            return true;
+        }
+
+        if (_warnedPatchedFor != key)
+        {
+            _logger?.LogWarning("[proto] {Channel} was patched while running and no protos for the running session ({Changelist}) are cached; the installed build's protos may not match until the game restarts", install.Channel, changelist);
+            _warnedPatchedFor = key;
+        }
+        return false;
+    }
+
+    private static BuildRef SessionKey(string channel, string changelist) => new(channel, $"session-{changelist}", null);
+
+    /// <summary>False after a patch while running: the exe on disk is no longer the one the game runs.</summary>
     private bool IsRunningFrom(GameInstall install) =>
-        _game.Current.Running?.ExePath is { } running && string.Equals(running, install.ExePath, StringComparison.OrdinalIgnoreCase);
+        !_game.Current.PatchedSinceLaunch
+        && _game.Current.Running?.ExePath is { } running && string.Equals(running, install.ExePath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Queues one more resolve after <paramref name="delay"/> (at most one pending at a time).</summary>
     private void ScheduleRetry(TimeSpan delay, CancellationToken ct)
@@ -258,9 +304,17 @@ public sealed class ProtoResolver : BackgroundService
         }
 
         if (!Create("reflection", set, out var source)) return;
-        var install = _game.Current.Active;
+        var state = _game.Current;
+        var install = state.Active;
         ProtoBuild? build = null;
-        if (install is not null)
+        if (install is not null && state.PatchedSinceLaunch && state.Session?.Changelist is { } changelist)
+        {
+            // The descriptors describe the running session, not the newer build on disk: don't
+            // file them under the installed build's key.
+            build = new ProtoBuild(install.Channel, SessionKey(install.Channel, changelist).BuildKey, null, changelist);
+            _resolvedFor = SessionKey(install.Channel, changelist);
+        }
+        else if (install is not null)
         {
             var key = install.BuildKey();
             build = new ProtoBuild(install.Channel, key, install.Manifest?.Branch, install.Manifest?.Changelist);

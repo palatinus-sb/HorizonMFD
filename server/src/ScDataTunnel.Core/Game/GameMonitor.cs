@@ -80,7 +80,14 @@ public sealed class GameMonitor : BackgroundService
             : previous.Installs;
 
         var active = PickActive(installs, running);
-        var next = new GameState(installs, running, active);
+        var session = runningChanged ? null : previous.Session;
+        if (session is null && running is not null && active is not null && (running.Channel is null || running.Channel == active.Channel))
+        {
+            // Retried on every poll until found: the game writes the log a moment after launch,
+            // and until then the previous session's log is still there.
+            session = _locator.ReadSessionLog(active) is { } header && header.BelongsTo(running) ? header : null;
+        }
+        var next = new GameState(installs, running, active, session);
         if (Same(previous, next)) return;
 
         lock (_lock) _current = next;
@@ -117,7 +124,7 @@ public sealed class GameMonitor : BackgroundService
     }
 
     private static bool Same(GameState a, GameState b) =>
-        a.Running == b.Running && a.Active == b.Active && a.Installs.SequenceEqual(b.Installs);
+        a.Running == b.Running && a.Active == b.Active && a.Session == b.Session && a.Installs.SequenceEqual(b.Installs);
 
     private void WatchManifest(GameInstall? active)
     {
@@ -160,6 +167,16 @@ public sealed class GameMonitor : BackgroundService
         {
             var status = GameStatus.From(next);
             _logger.LogInformation("[game] active install: {Install} at {Dir}", status.Describe() ?? "none", next.Active?.Dir ?? "-");
+        }
+        if (next.Session is { } session && session != previous.Session)
+        {
+            _logger.LogInformation("[game] running session: {Version} (changelist {Changelist}), started {Started:u}",
+                session.Version ?? "unknown version", session.Changelist ?? "unknown", session.StartedAt);
+        }
+        if (next.PatchedSinceLaunch && !previous.PatchedSinceLaunch)
+        {
+            _logger.LogWarning("[game] {Channel} was patched to changelist {Installed} while session {Session} is running; restart the game to update",
+                next.Active?.Channel, next.Active?.Manifest?.Changelist, next.Session?.Changelist);
         }
     }
 

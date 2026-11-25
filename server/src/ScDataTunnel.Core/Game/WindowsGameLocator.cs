@@ -21,10 +21,25 @@ public sealed partial class WindowsGameLocator(string? configuredRoot, ILogger<W
             using (process)
             {
                 var path = TryGetImagePath(process.Id);
-                result.Add(new RunningGame(process.Id, path, GamePaths.ChannelFromExe(path)));
+                result.Add(new RunningGame(process.Id, path, GamePaths.ChannelFromExe(path), TryGetStartTime(process)));
             }
         }
         return result;
+    }
+
+    public GameLogHeader? ReadSessionLog(GameInstall install) => GameLogHeader.TryRead(install.Dir);
+
+    /// <summary>Needs only limited query access (GetProcessTimes), like the image path.</summary>
+    private static DateTimeOffset? TryGetStartTime(Process process)
+    {
+        try
+        {
+            return new DateTimeOffset(process.StartTime.ToUniversalTime(), TimeSpan.Zero);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     public IReadOnlyList<GameInstall> FindInstalls(IEnumerable<string> extraRoots)

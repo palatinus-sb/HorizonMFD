@@ -156,6 +156,51 @@ public class ProtoResolverTests
     }
 
     [Fact]
+    public async Task A_patch_while_running_keeps_the_protos_of_the_running_session()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-10);
+        h.Locator.Running = [new RunningGame(9, null, "LIVE", start)];
+        h.Locator.Logs["LIVE"] = FakeLocator.Log("13220821", start);
+        h.Monitor.Refresh(rescanInstalls: false);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions); // b1 extracted and cached with changelist 13220821
+
+        // The launcher patches LIVE to b2 while b1 is still running.
+        h.Locator.Installs = [FakeLocator.Install("LIVE", "b2", changelist: "13230000")];
+        h.Monitor.Refresh(rescanInstalls: true);
+        Assert.True(h.Monitor.Current.PatchedSinceLaunch);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions);
+        Assert.Equal("cache", h.Active.Current.Name);
+        Assert.Equal(new ProtoBuild("LIVE", "b1", "sc-alpha-4.10.0", "13220821"), h.Active.Build);
+
+        // Once the game exits, the installed build is used.
+        h.Locator.Running = [];
+        h.Monitor.Refresh(rescanInstalls: false);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(2, h.Extractions);
+        Assert.Equal("b2", h.Active.Build?.BuildKey);
+    }
+
+    [Fact]
+    public async Task A_patch_while_running_without_cached_session_protos_uses_the_installed_build()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-10);
+        h.Locator.Installs = [FakeLocator.Install("LIVE", "b2", changelist: "13230000")];
+        h.Locator.Running = [new RunningGame(9, null, "LIVE", start)];
+        h.Locator.Logs["LIVE"] = FakeLocator.Log("13220821", start);
+        h.Monitor.Refresh(rescanInstalls: true);
+
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions);
+        Assert.Equal("b2", h.Active.Build?.BuildKey);
+    }
+
+    [Fact]
     public async Task No_install_means_bundled()
     {
         var ct = TestContext.Current.CancellationToken;

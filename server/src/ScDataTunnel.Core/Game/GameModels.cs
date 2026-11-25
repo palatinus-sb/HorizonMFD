@@ -61,12 +61,20 @@ public sealed record GameInstall(string Channel, string Dir, string ExePath, Bui
 }
 
 /// <summary>A running <c>StarCitizen.exe</c>.</summary>
-public sealed record RunningGame(int Pid, string? ExePath, string? Channel);
+public sealed record RunningGame(int Pid, string? ExePath, string? Channel, DateTimeOffset? StartedAt = null);
 
 /// <summary>What the app knows about the game right now.</summary>
-public sealed record GameState(IReadOnlyList<GameInstall> Installs, RunningGame? Running, GameInstall? Active)
+/// <param name="Session">The running session's <c>Game.log</c> header, once read; null when not running.</param>
+public sealed record GameState(IReadOnlyList<GameInstall> Installs, RunningGame? Running, GameInstall? Active, GameLogHeader? Session = null)
 {
     public static readonly GameState Empty = new([], null, null);
+
+    /// <summary>
+    /// True when the launcher patched the active channel after the running session started: the
+    /// files on disk (manifest, exe) are a newer build than the one being played.
+    /// </summary>
+    public bool PatchedSinceLaunch =>
+        Session?.Changelist is { } session && Active?.Manifest?.Changelist is { } installed && session != installed;
 }
 
 /// <summary>The <c>game</c> block of <c>/status</c>.</summary>
@@ -81,6 +89,15 @@ public sealed record GameStatus
     public string? BuildId { get; init; }
     public string? Changelist { get; init; }
 
+    /// <summary>Version of the running session, from its <c>Game.log</c> header.</summary>
+    public string? SessionVersion { get; init; }
+
+    /// <summary>Changelist of the running session, from its <c>Game.log</c> header.</summary>
+    public string? SessionChangelist { get; init; }
+
+    /// <summary>The installed build (fields above) is newer than the running session: restart the game to update.</summary>
+    public bool PatchedSinceLaunch { get; init; }
+
     public static GameStatus From(GameState state) => new()
     {
         Running = state.Running is not null,
@@ -91,12 +108,23 @@ public sealed record GameStatus
         Version = state.Active?.Manifest?.Version,
         BuildId = state.Active?.Manifest?.BuildId,
         Changelist = state.Active?.Manifest?.Changelist,
+        SessionVersion = state.Session?.Version,
+        SessionChangelist = state.Session?.Changelist,
+        PatchedSinceLaunch = state.PatchedSinceLaunch,
     };
 
-    /// <summary>e.g. <c>LIVE 4.10.0 (13220821)</c>, or null when no install is known.</summary>
+    /// <summary>
+    /// e.g. <c>LIVE 4.10.0 (13220821)</c>, or null when no install is known. When patched since
+    /// launch: <c>LIVE 4.10.201.48085 (13220821), restart for 13230000</c>, describing the running session.
+    /// </summary>
     public string? Describe()
     {
         if (Channel is null) return null;
+        if (PatchedSinceLaunch)
+        {
+            var running = SessionVersion is null ? $"{Channel} ({SessionChangelist})" : $"{Channel} {SessionVersion} ({SessionChangelist})";
+            return $"{running}, restart for {Changelist}";
+        }
         var branch = Branch?.Replace("sc-alpha-", "", StringComparison.Ordinal);
         return branch is null ? Channel : Changelist is null ? $"{Channel} {branch}" : $"{Channel} {branch} ({Changelist})";
     }

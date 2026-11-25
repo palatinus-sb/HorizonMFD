@@ -80,6 +80,19 @@ public class SettingsTests
         var ex = Assert.Throws<InvalidOperationException>(() => SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault));
         Assert.Contains("EVENTS_BUFFER", ex.Message);
     }
+
+    [Theory]
+    [InlineData("false", false)]
+    [InlineData("0", false)]
+    [InlineData(" TRUE ", true)]
+    [InlineData("", true)]
+    public void Update_checks_can_be_turned_off_from_the_environment(string value, bool expected)
+    {
+        var env = new Dictionary<string, string?> { ["CHECK_FOR_UPDATES"] = value };
+        Assert.Equal(expected, SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault).CheckForUpdates);
+        Assert.Throws<InvalidOperationException>(() =>
+            SettingsLoader.ApplyEnvironment(new AppSettings(), new Dictionary<string, string?> { ["CHECK_FOR_UPDATES"] = "maybe" }.GetValueOrDefault));
+    }
 }
 
 public class TrayStatusTests

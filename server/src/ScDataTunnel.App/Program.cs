@@ -4,6 +4,7 @@ using ScDataTunnel.Core;
 using ScDataTunnel.Core.Settings;
 using Serilog;
 using Serilog.Events;
+using Velopack;
 
 namespace ScDataTunnel.App;
 
@@ -15,6 +16,12 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        // Must run first: handles Velopack's install/update/uninstall hooks (and exits for them),
+        // and applies an update downloaded in an earlier run.
+        var velopack = VelopackApp.Build();
+        if (OperatingSystem.IsWindows()) velopack = velopack.OnBeforeUninstallFastCallback(_ => RemoveAutostart());
+        velopack.Run();
+
         var headless = args.Contains("--headless");
         var webArgs = args.Where(a => a != "--headless").ToArray();
         if (headless) NativeMethods.AttachParentConsole();
@@ -68,6 +75,20 @@ internal static class Program
         finally
         {
             Log.CloseAndFlush();
+        }
+    }
+
+    /// <summary>An uninstalled app must not stay in the Run key.</summary>
+    private static void RemoveAutostart()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            new WindowsRunKeyAutostart(Environment.ProcessPath ?? "").SetEnabled(false);
+        }
+        catch (Exception)
+        {
+            // Best effort: uninstalling must not fail over this.
         }
     }
 
