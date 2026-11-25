@@ -314,3 +314,86 @@ internal static class TempDir
         return dir;
     }
 }
+
+public class SetupFixerTests
+{
+    private readonly FakeLocator _locator = new();
+    private readonly FakeSetupEnvironment _env = new();
+    private readonly GameMonitor _monitor;
+    private readonly SetupFixer _fixer;
+    private readonly string _live = TempDir.Create();
+    private readonly string _ptu = TempDir.Create();
+
+    public SetupFixerTests()
+    {
+        _locator.Installs =
+        [
+            new("LIVE", _live, Path.Combine(_live, "Bin64", "StarCitizen.exe"), null, null),
+            new("PTU", _ptu, Path.Combine(_ptu, "Bin64", "StarCitizen.exe"), null, null),
+        ];
+        _monitor = new GameMonitor(_locator, "auto");
+        _monitor.Refresh(rescanInstalls: true);
+        var store = new TelemetryStore(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", 100);
+        var checker = new SetupChecker(_monitor, _env, store, new TelemetryTarget("auto", _monitor), new GameLogScanner());
+        _fixer = new SetupFixer(checker, _env, _monitor);
+    }
+
+    private static SetupCheck Get(SetupReport report, string id) => report.Checks.Single(c => c.Id == id);
+
+    [Fact]
+    public async Task Sets_the_variable()
+    {
+        var result = await _fixer.ApplyAsync(SetupFixIds.EnvVar, TestContext.Current.CancellationToken);
+        Assert.True(result!.Ok);
+        Assert.Equal("true", _env.Vars[SetupChecker.EnvVar]);
+        Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.EnvVar).Status);
+    }
+
+    [Fact]
+    public async Task Adds_user_cfg_lines_with_each_channels_port_and_rescans()
+    {
+        File.WriteAllText(Path.Combine(_ptu, "USER.cfg"), "r_DisplayInfo = 2\r\n");
+        var scans = _locator.InstallScans;
+
+        var result = await _fixer.ApplyAsync(SetupFixIds.UserCfg, TestContext.Current.CancellationToken);
+        Assert.True(result!.Ok);
+        Assert.Equal(2942, GamePaths.ParseUserCfgPort(File.ReadAllText(Path.Combine(_live, "user.cfg"))));
+        var ptu = File.ReadAllText(Path.Combine(_ptu, "USER.cfg"));
+        Assert.StartsWith("r_DisplayInfo = 2\r\n", ptu);
+        Assert.Equal(50051, GamePaths.ParseUserCfgPort(ptu));
+        Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.UserCfg).Status);
+        Assert.True(_locator.InstallScans > scans);
+    }
+
+    [Fact]
+    public async Task Disable_undoes_only_its_own_changes()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "r_DisplayInfo = 2\r\n");
+        await _fixer.ApplyAsync(SetupFixIds.EnvVar, ct);
+        await _fixer.ApplyAsync(SetupFixIds.UserCfg, ct);
+
+        var result = await _fixer.ApplyAsync(SetupFixIds.Disable, ct);
+        Assert.True(result!.Ok);
+        Assert.False(_env.Vars.ContainsKey(SetupChecker.EnvVar));
+        Assert.Equal("r_DisplayInfo = 2\r\n", File.ReadAllText(Path.Combine(_live, "user.cfg")));
+        Assert.Equal("", File.ReadAllText(Path.Combine(_ptu, "user.cfg")));
+    }
+
+    [Fact]
+    public async Task Restarts_the_launcher_with_the_variable()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var none = await _fixer.ApplyAsync(SetupFixIds.RestartLauncher, ct);
+        Assert.False(none!.Ok);
+
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        _env.Launcher = new LauncherProcess(7, @"C:\RSI\RSI Launcher.exe", DateTimeOffset.UtcNow.AddHours(-1));
+        var result = await _fixer.ApplyAsync(SetupFixIds.RestartLauncher, ct);
+        Assert.True(result!.Ok);
+        Assert.Equal("true", Assert.Single(_env.Restarts)[SetupChecker.EnvVar]);
+    }
+
+    [Fact]
+    public async Task Unknown_fix_is_null() => Assert.Null(await _fixer.ApplyAsync("format-c", TestContext.Current.CancellationToken));
+}

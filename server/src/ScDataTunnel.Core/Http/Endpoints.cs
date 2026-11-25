@@ -14,10 +14,25 @@ public static class Endpoints
 {
     public const string DebugPrefix = "/debug/";
 
-    /// <summary>CORS for every response, 204 for preflight, 405 for anything but GET.</summary>
+    public const string SetupFixesPrefix = "/setup/fixes";
+
+    /// <summary>
+    /// CORS for every read, 204 for preflight (which allows GET only), 405 for anything but GET.
+    /// The exception is POST to the setup fixes: same-origin only, from this PC (<see cref="LocalWriteGuard"/>).
+    /// </summary>
     public static IApplicationBuilder UseScDataTunnelHttpRules(this IApplicationBuilder app) =>
         app.Use(async (ctx, next) =>
         {
+            if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.StartsWithSegments(SetupFixesPrefix))
+            {
+                if (LocalWriteGuard.Reject(ctx) is { } reason)
+                {
+                    await Json.Write(ctx, StatusCodes.Status403Forbidden, new { error = reason });
+                    return;
+                }
+                await next(ctx);
+                return;
+            }
             ctx.Response.Headers.AccessControlAllowOrigin = "*";
             if (HttpMethods.IsOptions(ctx.Request.Method))
             {
@@ -52,6 +67,18 @@ public static class Endpoints
 
         var setup = app.ServiceProvider.GetRequiredService<SetupChecker>();
         app.MapGet("/setup/checks", ctx => Json.Write(ctx, 200, setup.Check()));
+
+        var fixer = app.ServiceProvider.GetRequiredService<SetupFixer>();
+        app.MapPost(SetupFixesPrefix + "/{id}", async (HttpContext ctx, string id) =>
+        {
+            var result = await fixer.ApplyAsync(id, ctx.RequestAborted);
+            if (result is null)
+            {
+                await Json.Write(ctx, 404, new { error = $"Unknown fix \"{id}\"", fixes = SetupFixer.FixIds });
+                return;
+            }
+            await Json.Write(ctx, result.Ok ? 200 : 409, result);
+        });
 
         app.MapGet("/telemetry", ctx =>
         {

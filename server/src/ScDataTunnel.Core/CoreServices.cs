@@ -45,6 +45,11 @@ public static class CoreServices
             sp.GetRequiredService<TelemetryTarget>(),
             sp.GetRequiredService<GameLogScanner>(),
             sp.GetService<TimeProvider>()));
+        services.AddSingleton(sp => new SetupFixer(
+            sp.GetRequiredService<SetupChecker>(),
+            sp.GetRequiredService<ISetupEnvironment>(),
+            sp.GetRequiredService<GameMonitor>(),
+            sp.GetService<ILogger<SetupFixer>>()));
 
         services.AddSingleton(sp =>
         {
