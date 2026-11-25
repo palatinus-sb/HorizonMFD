@@ -125,6 +125,26 @@ public class TrayStatusTests
     }
 
     [Fact]
+    public void Tooltip_names_the_failing_setup_check_instead_of_the_error()
+    {
+        var tooltip = TrayStatus.Tooltip(TrayState.Red, Status(false, error: "Unavailable"), "GRPC_CLIENT_SERVER_ENABLED is set");
+        Assert.EndsWith("\nSetup: ✗ GRPC_CLIENT_SERVER_ENABLED is set", tooltip);
+        Assert.DoesNotContain("Unavailable", tooltip);
+    }
+
+    [Fact]
+    public void App_state_round_trips_and_tolerates_a_broken_file()
+    {
+        var dir = TempDir.Create();
+        Assert.False(AppState.Load(dir).SetupShown);
+        Assert.True(new AppState { SetupShown = true }.TrySave(dir));
+        Assert.True(AppState.Load(dir).SetupShown);
+
+        File.WriteAllText(Path.Combine(dir, AppState.FileName), "{ not json");
+        Assert.False(AppState.Load(dir).SetupShown);
+    }
+
+    [Fact]
     public void Tooltip_shows_the_build_and_warns_about_bundled_protos()
     {
         var status = Status(true, Now) with

@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core.Settings;
+using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 using Serilog;
 
@@ -24,6 +25,9 @@ public sealed class App : Application
     private TrayState? _shownState;
     private DispatcherTimer? _timer;
     private TelemetryStore? _store;
+    private SetupChecker? _setup;
+    private string? _setupHint;
+    private DateTimeOffset _setupHintAt;
     private Updater? _updater;
     private bool _quitting;
 
@@ -32,6 +36,7 @@ public sealed class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && Web is not null && Settings is not null)
         {
             _store = Web.Services.GetRequiredService<TelemetryStore>();
+            _setup = Web.Services.GetRequiredService<SetupChecker>();
             _updater = new Updater(Settings.CheckForUpdates);
             _tray = CreateTrayIcon(desktop, Settings);
             TrayIcon.SetIcons(this, [_tray]);
@@ -39,16 +44,20 @@ public sealed class App : Application
             UpdateTray();
             _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateTray());
             _timer.Start();
+            DispatcherTimer.RunOnce(() => OfferSetupOnFirstRun(Settings), FirstRunDelay);
         }
         base.OnFrameworkInitializationCompleted();
     }
 
     private TrayIcon CreateTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, AppSettings settings)
     {
-        var debugUrl = $"http://{BrowserHost(settings.HttpHost)}:{settings.HttpPort}/debug/";
+        var debugUrl = BaseUrl(settings) + "/debug/";
 
         var openDebug = new NativeMenuItem("Open debug page");
         openDebug.Click += (_, _) => OpenShell(debugUrl);
+
+        var openSetup = new NativeMenuItem("Setup / diagnostics");
+        openSetup.Click += (_, _) => OpenShell(SetupUrl(settings));
 
         var openLogs = new NativeMenuItem("Open log folder");
         openLogs.Click += (_, _) =>
@@ -61,7 +70,7 @@ public sealed class App : Application
         quit.Click += async (_, _) => await QuitAsync(desktop);
 
         var version = new NativeMenuItem($"sc-data-tunnel {_updater?.CurrentVersion}") { IsEnabled = false };
-        var menu = new NativeMenu { Items = { version, new NativeMenuItemSeparator(), openDebug, openLogs, new NativeMenuItemSeparator() } };
+        var menu = new NativeMenu { Items = { version, new NativeMenuItemSeparator(), openDebug, openSetup, openLogs, new NativeMenuItemSeparator() } };
 
         var autostart = CreateAutostart();
         if (autostart.IsSupported)
@@ -139,8 +148,63 @@ public sealed class App : Application
             _tray.Icon = new WindowIcon(stream);
             _shownState = state;
         }
-        _tray.ToolTipText = TrayStatus.Tooltip(state, status);
+        _tray.ToolTipText = TrayStatus.Tooltip(state, status, state == TrayState.Red ? SetupHint() : null);
     }
+
+    /// <summary>
+    /// The first setup problem, for the red tooltip. The checks read files and the registry, so they
+    /// run at most every <see cref="SetupHintInterval"/>, not on every tray tick.
+    /// </summary>
+    private string? SetupHint()
+    {
+        if (_setup is null) return null;
+        var now = DateTimeOffset.UtcNow;
+        if (now - _setupHintAt < SetupHintInterval) return _setupHint;
+        _setupHintAt = now;
+        try
+        {
+            _setupHint = _setup.Check().Problem is { Status: CheckStatus.Failed } problem ? problem.Title : null;
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Setup checks failed");
+            _setupHint = null;
+        }
+        return _setupHint;
+    }
+
+    /// <summary>
+    /// First run only (docs/PLAN.md 2.9): open the setup page if a check fails. Waits a moment so the
+    /// first game scan and connection attempt are done. Remembered either way, so it never nags.
+    /// </summary>
+    private void OfferSetupOnFirstRun(AppSettings settings)
+    {
+        if (_setup is null || _quitting) return;
+        var appState = AppState.Load(AppPaths.AppDataDir);
+        if (appState.SetupShown) return;
+        try
+        {
+            var report = _setup.Check();
+            if (report.Supported && report.Checks.Any(c => c.Status == CheckStatus.Failed))
+            {
+                Log.Information("First run: opening the setup page ({Problem})", report.FirstProblem);
+                OpenShell(SetupUrl(settings));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Setup checks failed");
+        }
+        appState = appState with { SetupShown = true };
+        if (!appState.TrySave(AppPaths.AppDataDir)) Log.Warning("Could not save {File}", AppState.FileName);
+    }
+
+    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SetupHintInterval = TimeSpan.FromSeconds(10);
+
+    private static string BaseUrl(AppSettings settings) => $"http://{BrowserHost(settings.HttpHost)}:{settings.HttpPort}";
+
+    private static string SetupUrl(AppSettings settings) => BaseUrl(settings) + Core.Http.Endpoints.SetupPage;
 
     private async Task QuitAsync(IClassicDesktopStyleApplicationLifetime desktop)
     {

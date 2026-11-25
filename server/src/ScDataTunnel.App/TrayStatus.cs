@@ -27,7 +27,8 @@ public static class TrayStatus
         return status.LastFrameAt is { } last && now - last <= StaleAfter ? TrayState.Green : TrayState.Amber;
     }
 
-    public static string Tooltip(TrayState state, TelemetryStatus status)
+    /// <param name="setupProblem">Title of the first failing setup check, shown while red (e.g. the env var is missing).</param>
+    public static string Tooltip(TrayState state, TelemetryStatus status, string? setupProblem = null)
     {
         var game = status.Game.Describe();
         var lines = new List<string>
@@ -43,6 +44,11 @@ public static class TrayStatus
         if (status.ProtoSource == "bundled" && status.Game.Channel is not null)
         {
             lines.Add("Using bundled protos (may not match this build)");
+        }
+        else if (state == TrayState.Red && setupProblem is not null)
+        {
+            // More useful than the connection error, which only says nothing is listening.
+            lines.Add($"Setup: ✗ {setupProblem}");
         }
         else if (state == TrayState.Red && status.LastError is { } err)
         {
