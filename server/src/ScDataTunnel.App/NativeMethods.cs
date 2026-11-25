@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace ScDataTunnel.App;
 
-/// <summary>The few Win32 calls needed before (or without) Avalonia. No-ops on other platforms.</summary>
+/// <summary>The few Win32 calls needed before (or without) the tray. No-ops on other platforms.</summary>
 internal static partial class NativeMethods
 {
     private const int AttachParentProcess = -1;
@@ -21,7 +21,7 @@ internal static partial class NativeMethods
         if (OperatingSystem.IsWindows()) AttachConsole(AttachParentProcess);
     }
 
-    /// <summary>Shows a message without needing an Avalonia window (e.g. before Avalonia starts).</summary>
+    /// <summary>Shows a message box without a window of our own (e.g. before the tray starts).</summary>
     public static void ShowMessage(string text)
     {
         if (OperatingSystem.IsWindows()) MessageBox(IntPtr.Zero, text, "sc-data-tunnel", MbIconInformation);

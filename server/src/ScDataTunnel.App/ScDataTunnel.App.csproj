@@ -6,7 +6,6 @@
     <AssemblyName>sc-data-tunnel</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\tray-red.ico</ApplicationIcon>
-    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Required by [LibraryImport] source-generated P/Invoke. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -16,8 +15,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" />
-    <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="Velopack" />
@@ -28,7 +25,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <InternalsVisibleTo Include="ScDataTunnel.Tests" />
+  </ItemGroup>
+
+  <!-- Tray icons, loaded from disk by Win32Tray (LoadImage). -->
+  <ItemGroup>
+    <Content Include="Assets\tray-*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Ship the built debug page (yarn build → dist/web) next to the exe when it exists. -->

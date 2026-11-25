@@ -1,5 +1,7 @@
 using ScDataTunnel.App;
+using ScDataTunnel.App.Tray;
 using ScDataTunnel.Core.Settings;
+using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Tests;
@@ -158,5 +160,106 @@ public class TrayStatusTests
         Assert.Equal(
             "sc-data-tunnel: receiving telemetry\nLIVE 4.10.0 (13220821) · 127.0.0.1:2942\nUsing bundled protos (may not match this build)",
             tooltip);
+    }
+
+    [Fact]
+    public void Headline_and_status_line_describe_the_state()
+    {
+        Assert.Equal("Receiving telemetry", TrayStatus.Headline(TrayState.Green, Status(true, Now)));
+        Assert.Equal("Connected, no recent frames", TrayStatus.Headline(TrayState.Amber, Status(true)));
+        Assert.Equal("Waiting for the game", TrayStatus.Headline(TrayState.Red, Status(false)));
+        var running = Status(false) with { Game = new ScDataTunnel.Core.Game.GameStatus { Running = true, Channel = "LIVE", Branch = "sc-alpha-4.10.0", Changelist = "13220821" } };
+        Assert.Equal("Game running, not connected", TrayStatus.Headline(TrayState.Red, running));
+
+        Assert.Equal("Game running, not connected · LIVE 4.10.0 (13220821)", TrayStatus.StatusLine(TrayState.Red, running));
+        Assert.Equal("Waiting for the game", TrayStatus.StatusLine(TrayState.Red, Status(false)));
+    }
+
+    [Fact]
+    public void Open_goes_to_setup_only_while_a_check_fails()
+    {
+        static SetupReport Report(params string[] statuses) =>
+            new(statuses.Select((s, i) => new SetupCheck($"c{i}", s, "t", "d", [])).ToArray(), null, true);
+
+        Assert.Equal("/debug/", TrayStatus.OpenTarget(null));
+        Assert.Equal("/setup", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Failed, CheckStatus.Skipped)));
+        Assert.Equal("/debug/", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Waiting, CheckStatus.Skipped)));
+    }
+}
+
+public class TrayMenuTests
+{
+    private static readonly TrayMenuActions NoActions = new(
+        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
+
+    private static TrayMenuState State(bool? autostart = false, string? updates = null, string? pending = null, bool canRestart = true) =>
+        new("0.1.0", "Waiting for the game", autostart, updates, pending, canRestart);
+
+    private static string[] Texts(IReadOnlyList<TrayMenuItem> items) => items.Select(i => i.IsSeparator ? "-" : i.Text).ToArray();
+
+    [Fact]
+    public void Lists_the_items_in_order_with_exit_last()
+    {
+        var items = TrayMenu.Build(State(), NoActions);
+        Assert.Equal(
+            ["sc-data-tunnel 0.1.0", "Waiting for the game", "-", "Open sc-data-tunnel", "Open debug page", "Setup / diagnostics",
+             "Copy page address", "-", "Open log folder", "Start with Windows", "-", "Restart sc-data-tunnel", "Exit"],
+            Texts(items));
+        Assert.False(items[0].Enabled);
+        Assert.False(items[1].Enabled);
+        Assert.True(items.Single(i => i.Text == "Open sc-data-tunnel").IsDefault);
+        Assert.Single(items, i => i.IsDefault);
+    }
+
+    [Fact]
+    public void Optional_items_follow_the_state()
+    {
+        var dev = Texts(TrayMenu.Build(State(autostart: null, canRestart: false), NoActions));
+        Assert.DoesNotContain("Start with Windows", dev);
+        Assert.DoesNotContain("Restart sc-data-tunnel", dev);
+        Assert.DoesNotContain("Check for updates", dev);
+
+        var items = TrayMenu.Build(State(autostart: true, updates: "Check for updates", pending: "0.2.0"), NoActions);
+        Assert.True(items.Single(i => i.Text == "Start with Windows").Checked);
+        var texts = Texts(items);
+        Assert.Contains("Check for updates", texts);
+        Assert.Contains("Restart to update to 0.2.0", texts);
+        Assert.Equal("Exit", texts[^1]);
+    }
+
+    [Fact]
+    public void Items_run_their_action()
+    {
+        var log = new List<string>();
+        var actions = NoActions with { Exit = () => log.Add("exit"), Open = () => log.Add("open") };
+        var items = TrayMenu.Build(State(), actions);
+        items.Single(i => i.Text == "Open sc-data-tunnel").OnClick!();
+        items.Single(i => i.Text == "Exit").OnClick!();
+        Assert.Equal(["open", "exit"], log);
+    }
+}
+
+public class Win32TrayTests
+{
+    [Fact]
+    public void Shows_and_removes_the_icon()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows only");
+            return;
+        }
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "tray-red.ico");
+        Assert.True(File.Exists(icon), $"{icon} is copied next to the app");
+
+        using var tray = new Win32Tray();
+        tray.SetTooltip("sc-data-tunnel test");
+        Assert.False(tray.IsIconShown); // nothing to show without an icon
+        tray.SetIcon(icon);
+        Assert.True(tray.IsIconShown);
+        tray.SetTooltip("sc-data-tunnel test, updated");
+        Assert.True(tray.IsIconShown);
+        tray.Dispose();
+        Assert.False(tray.IsIconShown);
     }
 }

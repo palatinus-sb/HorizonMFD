@@ -1,11 +1,9 @@
 using System.Diagnostics;
-using Avalonia;
-using Avalonia.Controls;
-using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Platform;
-using Avalonia.Threading;
+using System.Runtime.Versioning;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using ScDataTunnel.App.Tray;
+using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Settings;
 using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
@@ -13,157 +11,163 @@ using Serilog;
 
 namespace ScDataTunnel.App;
 
-/// <summary>Tray-only Avalonia app: no main window, just the status icon and its menu.</summary>
-public sealed class App : Application
+/// <summary>The tray app: no window, just the status icon and its menu, on <see cref="Win32Tray"/>.</summary>
+[SupportedOSPlatform("windows")]
+internal sealed class TrayApp : IDisposable
 {
-    /// <summary>The running web host, started by <see cref="Program"/> before Avalonia.</summary>
-    internal static WebApplication? Web { get; set; }
+    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan SetupHintInterval = TimeSpan.FromSeconds(10);
 
-    internal static AppSettings? Settings { get; set; }
+    /// <summary>Set while the tray runs; read from the Ctrl+C handler's thread.</summary>
+    private static volatile TrayApp? s_running;
 
-    private TrayIcon? _tray;
+    private readonly WebApplication _web;
+    private readonly AppSettings _settings;
+    private readonly TelemetryStore _store;
+    private readonly SetupChecker _setup;
+    private readonly Updater _updater;
+    private readonly IAutostart _autostart;
+    private readonly string? _ownExe;
+    private readonly Win32Tray _tray;
     private TrayState? _shownState;
-    private DispatcherTimer? _timer;
-    private TelemetryStore? _store;
-    private SetupChecker? _setup;
     private string? _setupHint;
     private DateTimeOffset _setupHintAt;
-    private Updater? _updater;
     private bool _quitting;
-    private IClassicDesktopStyleApplicationLifetime? _desktop;
 
-    /// <summary>Set once the tray is up; read from the Ctrl+C handler's thread.</summary>
-    private static volatile App? s_running;
-
-    /// <summary>True once <see cref="RequestQuit"/> can shut the app down cleanly.</summary>
-    internal static bool CanQuit => s_running is not null;
-
-    /// <summary>Quits like the tray's Quit item. Call on the UI thread.</summary>
-    internal static void RequestQuit()
+    public TrayApp(WebApplication web, AppSettings settings)
     {
-        if (s_running is { _desktop: { } desktop } app) _ = app.QuitAsync(desktop);
-    }
-
-    public override void OnFrameworkInitializationCompleted()
-    {
-        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && Web is not null && Settings is not null)
-        {
-            _desktop = desktop;
-            _store = Web.Services.GetRequiredService<TelemetryStore>();
-            _setup = Web.Services.GetRequiredService<SetupChecker>();
-            _updater = new Updater(Settings.CheckForUpdates);
-            _tray = CreateTrayIcon(desktop, Settings);
-            TrayIcon.SetIcons(this, [_tray]);
-
-            UpdateTray();
-            _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateTray());
-            _timer.Start();
-            DispatcherTimer.RunOnce(() => OfferSetupOnFirstRun(Settings), FirstRunDelay);
-            s_running = this;
-        }
-        base.OnFrameworkInitializationCompleted();
-    }
-
-    private TrayIcon CreateTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, AppSettings settings)
-    {
-        var debugUrl = BaseUrl(settings) + "/debug/";
-
-        var openDebug = new NativeMenuItem("Open debug page");
-        openDebug.Click += (_, _) => OpenShell(debugUrl);
-
-        var openSetup = new NativeMenuItem("Setup / diagnostics");
-        openSetup.Click += (_, _) => OpenShell(SetupUrl(settings));
-
-        var openLogs = new NativeMenuItem("Open log folder");
-        openLogs.Click += (_, _) =>
-        {
-            Directory.CreateDirectory(AppPaths.LogDir);
-            OpenShell(AppPaths.LogDir);
-        };
-
-        var quit = new NativeMenuItem("Quit");
-        quit.Click += async (_, _) => await QuitAsync(desktop);
-
-        var version = new NativeMenuItem($"sc-data-tunnel {_updater?.CurrentVersion}") { IsEnabled = false };
-        var menu = new NativeMenu { Items = { version, new NativeMenuItemSeparator(), openDebug, openSetup, openLogs, new NativeMenuItemSeparator() } };
-
-        var autostart = CreateAutostart();
-        if (autostart.IsSupported)
+        _web = web;
+        _settings = settings;
+        _store = web.Services.GetRequiredService<TelemetryStore>();
+        _setup = web.Services.GetRequiredService<SetupChecker>();
+        _updater = new Updater(settings.CheckForUpdates);
+        _ownExe = OwnExe();
+        _autostart = _ownExe is not null ? new WindowsRunKeyAutostart(_ownExe) : new NoAutostart();
+        if (_autostart.IsSupported)
         {
             try
             {
-                autostart.Refresh();
+                _autostart.Refresh();
             }
             catch (Exception ex)
             {
                 Log.Warning(ex, "Could not refresh the autostart entry");
             }
-            var startWithOs = new NativeMenuItem("Start with Windows")
-            {
-                ToggleType = MenuItemToggleType.CheckBox,
-                IsChecked = autostart.IsEnabled,
-            };
-            startWithOs.Click += (_, _) =>
-            {
-                try
-                {
-                    autostart.SetEnabled(!autostart.IsEnabled);
-                    Log.Information("Start with Windows {State}", autostart.IsEnabled ? "enabled" : "disabled");
-                }
-                catch (Exception ex)
-                {
-                    Log.Warning(ex, "Could not change the autostart entry");
-                }
-                startWithOs.IsChecked = autostart.IsEnabled;
-            };
-            menu.Items.Add(startWithOs);
-            menu.Items.Add(new NativeMenuItemSeparator());
         }
-        if (_updater is { IsEnabled: true } updater) AddUpdateItems(menu, updater, desktop);
-        menu.Items.Add(quit);
-
-        var tray = new TrayIcon { Menu = menu };
-        tray.Clicked += (_, _) => OpenShell(debugUrl);
-        return tray;
+        _tray = new Win32Tray { MenuProvider = BuildMenu };
+        _tray.Activated += OpenUi;
     }
 
-    /// <summary>"Check for updates" (its text shows the last result) and, once one is downloaded, "Restart to update".</summary>
-    private void AddUpdateItems(NativeMenu menu, Updater updater, IClassicDesktopStyleApplicationLifetime desktop)
+    /// <summary>Set by "Restart sc-data-tunnel": <see cref="Program"/> starts the app again once this one has stopped.</summary>
+    public bool RestartRequested { get; private set; }
+
+    /// <summary>Our own exe, to restart; null when started through dotnet.exe.</summary>
+    public string? RestartExe => _ownExe;
+
+    /// <summary>True while <see cref="RequestQuit"/> can shut the app down cleanly.</summary>
+    internal static bool CanQuit => s_running is not null;
+
+    /// <summary>Quits like the menu's Exit. Safe to call from any thread.</summary>
+    internal static void RequestQuit() => s_running?._tray.Post(() => s_running?.Quit());
+
+    /// <summary>Shows the icon and runs until Exit (or Ctrl+C, or Restart).</summary>
+    public void Run()
     {
-        var check = new NativeMenuItem(updater.Status);
-        check.Click += async (_, _) => await updater.CheckNowAsync();
-
-        var restart = new NativeMenuItem("Restart to update") { IsVisible = false };
-        restart.Click += async (_, _) =>
+        UpdateTray();
+        _tray.StartTimer(TimeSpan.FromSeconds(1), UpdateTray);
+        _tray.RunOnce(FirstRunDelay, OfferSetupOnFirstRun);
+        s_running = this;
+        try
         {
-            if (updater.ApplyOnExit()) await QuitAsync(desktop);
-        };
-
-        updater.Changed += () => Dispatcher.UIThread.Post(() =>
+            _tray.Run();
+        }
+        finally
         {
-            check.Header = updater.Status;
-            var pending = updater.PendingVersion;
-            restart.IsVisible = pending is not null;
-            restart.Header = $"Restart to update to {pending}";
-        });
+            s_running = null;
+        }
+    }
 
-        menu.Items.Add(check);
-        menu.Items.Add(restart);
-        menu.Items.Add(new NativeMenuItemSeparator());
+    private IReadOnlyList<TrayMenuItem> BuildMenu()
+    {
+        var status = _store.Status;
+        var state = TrayStatus.From(status, DateTimeOffset.UtcNow);
+        var menuState = new TrayMenuState(
+            _updater.CurrentVersion,
+            TrayStatus.StatusLine(state, status),
+            _autostart.IsSupported ? _autostart.IsEnabled : null,
+            _updater.IsEnabled ? _updater.Status : null,
+            _updater.IsEnabled ? _updater.PendingVersion : null,
+            CanRestart: _ownExe is not null);
+        return TrayMenu.Build(menuState, new TrayMenuActions(
+            Open: OpenUi,
+            OpenDebug: () => OpenShell(BaseUrl() + Endpoints.DebugPrefix),
+            OpenSetup: () => OpenShell(BaseUrl() + Endpoints.SetupPage),
+            CopyAddress: CopyAddress,
+            OpenLogs: () =>
+            {
+                Directory.CreateDirectory(AppPaths.LogDir);
+                OpenShell(AppPaths.LogDir);
+            },
+            ToggleAutostart: ToggleAutostart,
+            CheckForUpdates: () => _ = _updater.CheckNowAsync(),
+            ApplyUpdate: () =>
+            {
+                if (_updater.ApplyOnExit()) Quit();
+            },
+            Restart: () =>
+            {
+                RestartRequested = true;
+                Log.Information("Restarting from the tray menu");
+                Quit();
+            },
+            Exit: Quit));
+    }
+
+    /// <summary>The setup page while a setup check fails, otherwise the debug page.</summary>
+    private void OpenUi()
+    {
+        SetupReport? report = null;
+        try
+        {
+            report = _setup.Check();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Setup checks failed");
+        }
+        OpenShell(BaseUrl() + TrayStatus.OpenTarget(report));
+    }
+
+    private void CopyAddress()
+    {
+        var address = BaseUrl() + Endpoints.DebugPrefix;
+        if (_tray.SetClipboardText(address)) Log.Information("Copied {Address} to the clipboard", address);
+        else Log.Warning("Could not copy {Address} to the clipboard", address);
+    }
+
+    private void ToggleAutostart()
+    {
+        try
+        {
+            _autostart.SetEnabled(!_autostart.IsEnabled);
+            Log.Information("Start with Windows {State}", _autostart.IsEnabled ? "enabled" : "disabled");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not change the autostart entry");
+        }
     }
 
     private void UpdateTray()
     {
-        if (_tray is null || _store is null) return;
         var status = _store.Status;
         var state = TrayStatus.From(status, DateTimeOffset.UtcNow);
         if (state != _shownState)
         {
-            using var stream = AssetLoader.Open(new Uri($"avares://sc-data-tunnel/Assets/tray-{state.ToString().ToLowerInvariant()}.ico"));
-            _tray.Icon = new WindowIcon(stream);
+            _tray.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", $"tray-{state.ToString().ToLowerInvariant()}.ico"));
             _shownState = state;
         }
-        _tray.ToolTipText = TrayStatus.Tooltip(state, status, state == TrayState.Red ? SetupHint() : null);
+        _tray.SetTooltip(TrayStatus.Tooltip(state, status, state == TrayState.Red ? SetupHint() : null));
     }
 
     /// <summary>
@@ -172,7 +176,6 @@ public sealed class App : Application
     /// </summary>
     private string? SetupHint()
     {
-        if (_setup is null) return null;
         var now = DateTimeOffset.UtcNow;
         if (now - _setupHintAt < SetupHintInterval) return _setupHint;
         _setupHintAt = now;
@@ -192,9 +195,9 @@ public sealed class App : Application
     /// First run only (docs/PLAN.md 2.9): open the setup page if a check fails. Waits a moment so the
     /// first game scan and connection attempt are done. Remembered either way, so it never nags.
     /// </summary>
-    private void OfferSetupOnFirstRun(AppSettings settings)
+    private void OfferSetupOnFirstRun()
     {
-        if (_setup is null || _quitting) return;
+        if (_quitting) return;
         var appState = AppState.Load(AppPaths.AppDataDir);
         if (appState.SetupShown) return;
         try
@@ -203,7 +206,7 @@ public sealed class App : Application
             if (report.Supported && report.Checks.Any(c => c.Status == CheckStatus.Failed))
             {
                 Log.Information("First run: opening the setup page ({Problem})", report.FirstProblem);
-                OpenShell(SetupUrl(settings));
+                OpenShell(BaseUrl() + Endpoints.SetupPage);
             }
         }
         catch (Exception ex)
@@ -214,46 +217,36 @@ public sealed class App : Application
         if (!appState.TrySave(AppPaths.AppDataDir)) Log.Warning("Could not save {File}", AppState.FileName);
     }
 
-    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan SetupHintInterval = TimeSpan.FromSeconds(10);
-
-    private static string BaseUrl(AppSettings settings) => $"http://{BrowserHost(settings.HttpHost)}:{settings.HttpPort}";
-
-    private static string SetupUrl(AppSettings settings) => BaseUrl(settings) + Core.Http.Endpoints.SetupPage;
-
-    private async Task QuitAsync(IClassicDesktopStyleApplicationLifetime desktop)
+    /// <summary>Removes the icon, stops the web host (3 s at most) and ends the message loop.</summary>
+    private void Quit()
     {
         if (_quitting) return;
         _quitting = true;
-        _timer?.Stop();
-        _updater?.Dispose();
-        if (_tray is not null) _tray.IsVisible = false;
-
-        if (Web is not null)
+        _tray.Exit();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        try
         {
-            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            try
-            {
-                await Web.StopAsync(cts.Token);
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Web host did not stop cleanly");
-            }
+            // No synchronization context on this thread, so blocking here can't deadlock.
+            _web.StopAsync(cts.Token).GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Web host did not stop cleanly");
         }
         Log.Information("Shut down");
-        desktop.Shutdown();
     }
 
+    private string BaseUrl() => $"http://{BrowserHost(_settings.HttpHost)}:{_settings.HttpPort}";
+
     /// <summary>
-    /// Only when running as our own exe: started as <c>dotnet sc-data-tunnel.dll</c>, the process
-    /// path is dotnet.exe, which would make a broken Run entry.
+    /// Our exe, when running as it: started as <c>dotnet sc-data-tunnel.dll</c>, the process path is
+    /// dotnet.exe, which would make a broken Run entry and a wrong restart.
     /// </summary>
-    private static IAutostart CreateAutostart() =>
-        OperatingSystem.IsWindows() && Environment.ProcessPath is { } exe
-            && string.Equals(Path.GetFileNameWithoutExtension(exe), typeof(App).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase)
-            ? new WindowsRunKeyAutostart(exe)
-            : new NoAutostart();
+    private static string? OwnExe() =>
+        Environment.ProcessPath is { } exe
+            && string.Equals(Path.GetFileNameWithoutExtension(exe), typeof(TrayApp).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase)
+            ? exe
+            : null;
 
     /// <summary>A browser can't open 0.0.0.0 / [::]; use loopback for those.</summary>
     private static string BrowserHost(string host) => host switch
@@ -273,5 +266,11 @@ public sealed class App : Application
         {
             Log.Warning(ex, "Could not open {Target}", target);
         }
+    }
+
+    public void Dispose()
+    {
+        _updater.Dispose();
+        _tray.Dispose();
     }
 }

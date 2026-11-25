@@ -50,10 +50,13 @@ yarn build && yarn start
 A .NET 10 rewrite of the server lives in [server/](server/) (see [docs/PLAN.md](docs/PLAN.md), feature 2).
 It serves the same endpoints, plus `maxAge` and `/schema`, and runs in the system tray. The tray icon
 is green while frames arrive, amber when connected without recent frames, and red while waiting for
-the game. Its tooltip shows the detected channel and build. Its menu shows the app version and has
-*Open debug page*, *Setup / diagnostics*, *Open log folder*, *Start with Windows* (off by default),
-*Check for updates* (installed copies only) and *Quit*. While red, the tooltip names the first
-failing setup check.
+the game. Its tooltip shows the detected channel and build; while red, it names the first failing
+setup check. Left click opens the setup page while a setup check fails, otherwise the debug page.
+The right-click menu shows the app version and a live status line, and has *Open sc-data-tunnel*
+(same as left click), *Open debug page*, *Setup / diagnostics*, *Copy page address*,
+*Open log folder*, *Start with Windows* (off by default), *Check for updates* (installed copies
+only), *Restart sc-data-tunnel* (applies edits to `settings.json`) and *Exit*. Started with
+`dotnet run`, Ctrl+C in the terminal exits it too.
 
 It finds the game by itself, from the running `StarCitizen.exe`, the RSI Launcher log, or the
 default install folder. It reads the installed build from `build_manifest.id` and the gRPC port

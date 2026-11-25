@@ -1,3 +1,5 @@
+using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Setup;
 using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.App;
@@ -27,18 +29,33 @@ public static class TrayStatus
         return status.LastFrameAt is { } last && now - last <= StaleAfter ? TrayState.Green : TrayState.Amber;
     }
 
+    /// <summary>The state in a few words, e.g. "Receiving telemetry".</summary>
+    public static string Headline(TrayState state, TelemetryStatus status) => state switch
+    {
+        TrayState.Green => "Receiving telemetry",
+        TrayState.Amber => "Connected, no recent frames",
+        _ => status.Game.Running ? "Game running, not connected" : "Waiting for the game",
+    };
+
+    /// <summary>The menu's status line: the headline, plus the game build when known.</summary>
+    public static string StatusLine(TrayState state, TelemetryStatus status) =>
+        status.Game.Describe() is { } game ? $"{Headline(state, status)} · {game}" : Headline(state, status);
+
+    /// <summary>
+    /// Where "Open sc-data-tunnel" (and a left click) goes: the setup page while a check fails,
+    /// otherwise the debug page.
+    /// </summary>
+    public static string OpenTarget(SetupReport? report) =>
+        report?.Checks.Any(c => c.Status == CheckStatus.Failed) == true ? Endpoints.SetupPage : Endpoints.DebugPrefix;
+
     /// <param name="setupProblem">Title of the first failing setup check, shown while red (e.g. the env var is missing).</param>
     public static string Tooltip(TrayState state, TelemetryStatus status, string? setupProblem = null)
     {
         var game = status.Game.Describe();
+        var headline = Headline(state, status);
         var lines = new List<string>
         {
-            state switch
-            {
-                TrayState.Green => "sc-data-tunnel: receiving telemetry",
-                TrayState.Amber => "sc-data-tunnel: connected, no recent frames",
-                _ => status.Game.Running ? "sc-data-tunnel: game running, not connected" : "sc-data-tunnel: waiting for the game",
-            },
+            $"sc-data-tunnel: {char.ToLowerInvariant(headline[0])}{headline[1..]}",
             game is null ? status.GrpcAddress : $"{game} · {status.GrpcAddress}",
         };
         if (status.ProtoSource == "bundled" && status.Game.Channel is not null)
