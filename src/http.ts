@@ -4,6 +4,7 @@ import { serveStatic } from "./static.js";
 import { EVENTS_SECTION, type TelemetryStore } from "./store.js";
 
 const DEBUG_PREFIX = "/debug/";
+const ASSETS_PREFIX = "/assets/";
 
 function sendJson(res: http.ServerResponse, statusCode: number, body: unknown): void {
   const payload = JSON.stringify(body);
@@ -61,8 +62,14 @@ export function createHttpServer(store: TelemetryStore, webDir: string): http.Se
       res.end();
       return;
     }
+    // The web app is built with base "/": its files are under /assets/, and /debug/* is a client
+    // route that loads index.html.
     if (url.pathname.startsWith(DEBUG_PREFIX)) {
-      serveStatic(res, webDir, url.pathname.slice(DEBUG_PREFIX.length), sendJson);
+      serveStatic(res, webDir, "", sendJson);
+      return;
+    }
+    if (url.pathname.startsWith(ASSETS_PREFIX)) {
+      serveStatic(res, webDir, url.pathname.slice(1), sendJson);
       return;
     }
 

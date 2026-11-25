@@ -5,7 +5,8 @@ const apiTarget = `http://127.0.0.1:${process.env.HTTP_PORT || 3000}`;
 
 export default defineConfig({
   root: "web",
-  base: "/debug/",
+  // Pages are client routes (/debug/, /setup); built files are served from /assets/.
+  base: "/",
   plugins: [react()],
   build: {
     outDir: "../dist/web",
@@ -17,6 +18,9 @@ export default defineConfig({
     proxy: {
       "/status": apiTarget,
       "/telemetry": apiTarget,
+      "/schema": apiTarget,
+      "/setup/checks": apiTarget,
+      "/setup/fixes": apiTarget,
     },
   },
 });

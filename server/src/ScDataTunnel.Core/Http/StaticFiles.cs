@@ -4,18 +4,21 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ScDataTunnel.Core.Http;
 
-/// <summary>The directory holding the built debug page.</summary>
+/// <summary>The directory holding the built web app (debug and setup pages).</summary>
 public sealed record WebRoot(string Path);
 
 /// <summary>
-/// Serves the built debug page, like <c>src/static.ts</c>. Unknown paths fall back to index.html;
-/// paths escaping the web root are rejected.
+/// Serves the built web app, like <c>src/static.ts</c>. Unknown paths fall back to index.html
+/// (unless <c>fallbackToIndex</c> is off); paths escaping the web root are rejected.
 /// </summary>
 internal static class StaticFiles
 {
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
 
-    public static Task Serve(HttpContext ctx, string relativePath)
+    /// <summary>index.html, for the app's client routes.</summary>
+    public static Task ServeIndex(HttpContext ctx) => Serve(ctx, "");
+
+    public static Task Serve(HttpContext ctx, string relativePath, bool fallbackToIndex = true)
     {
         // Without the trailing separator the prefix check below would match nothing ("…\web\" + "\").
         var webDir = Path.TrimEndingDirectorySeparator(ctx.RequestServices.GetRequiredService<WebRoot>().Path);
@@ -37,6 +40,7 @@ internal static class StaticFiles
             var immutable = resolved.StartsWith(Path.Combine(webDir, "assets") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
             return SendFile(ctx, resolved, immutable ? "public, max-age=31536000, immutable" : "no-cache");
         }
+        if (!fallbackToIndex) return Json.Write(ctx, 404, new { error = "Not found" });
         return SendFile(ctx, indexFile, "no-cache");
     }
 
