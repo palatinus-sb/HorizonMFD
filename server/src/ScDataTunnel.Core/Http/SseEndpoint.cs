@@ -8,7 +8,7 @@ using ScDataTunnel.Core.Store;
 namespace ScDataTunnel.Core.Http;
 
 /// <summary>
-/// Serves <c>GET /telemetry/stream</c> as Server-Sent Events, like <c>src/sse.ts</c>:
+/// Serves <c>GET /telemetry/stream</c> as Server-Sent Events:
 /// <list type="bullet">
 /// <item><c>snapshot</c> once on connect: <c>{ status, sections, events }</c></item>
 /// <item><c>update</c> (≤ 10 Hz, only when something changed): <c>{ status, sections: changed only, events: new only }</c></item>

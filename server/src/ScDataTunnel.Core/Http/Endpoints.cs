@@ -10,7 +10,7 @@ using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core.Http;
 
-/// <summary>The HTTP API: the routes and response shapes of the Node server in <c>src/http.ts</c>, plus <c>maxAge</c> and <c>/schema</c>.</summary>
+/// <summary>The HTTP API: status, telemetry sections, events, <c>maxAge</c> and <c>/schema</c>.</summary>
 public static class Endpoints
 {
     public const string DebugPrefix = "/debug/";

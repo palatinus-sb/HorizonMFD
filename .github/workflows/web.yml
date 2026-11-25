@@ -3,9 +3,9 @@ name: Web
 on:
   push:
     branches: [main]
-    paths: ["web/**", "src/**", "package.json", "yarn.lock", "vite.config.ts", "tsconfig.json", ".github/workflows/web.yml"]
+    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", "src/**", "package.json", "yarn.lock", "vite.config.ts", "tsconfig.json", ".github/workflows/web.yml"]
+    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", ".github/workflows/web.yml"]
 
 permissions:
   contents: read

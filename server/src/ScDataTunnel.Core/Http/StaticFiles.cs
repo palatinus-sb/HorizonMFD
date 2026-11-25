@@ -8,7 +8,7 @@ namespace ScDataTunnel.Core.Http;
 public sealed record WebRoot(string Path);
 
 /// <summary>
-/// Serves the built web app, like <c>src/static.ts</c>. Unknown paths fall back to index.html
+/// Serves the built web app. Unknown paths fall back to index.html
 /// (unless <c>fallbackToIndex</c> is off); paths escaping the web root are rejected.
 /// </summary>
 internal static class StaticFiles

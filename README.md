@@ -1,8 +1,8 @@
-accepts `ReportScreen` (`screenWidth`, `screenHeight`, `pixelRatio`) |# sc-data-tunnel
+# sc-data-tunnel
 
-Connects to Star Citizen's local gRPC telemetry stream
+A Windows tray app that connects to Star Citizen's local gRPC telemetry stream
 (`sc.game.telemetry.v1.GameTelemetryService/TelemetryStream`), keeps the latest data in memory,
-and serves it as JSON over plain HTTP GET endpoints.
+and serves it as JSON over plain HTTP GET endpoints, plus a live viewer for phones and tablets.
 
 > The telemetry service is undocumented by CIG and build-specific. Protos and behaviour may change with patches.
 
@@ -28,27 +28,10 @@ same page undoes its changes. By hand:
    `Service 'sc.game.telemetry.v1.GameTelemetryService' registered`.
    Frames start flowing once you've spawned.
 
-LIVE listens on `127.0.0.1:2942`. For the Node server, set `GRPC_ADDRESS` to match the channel.
+## Desktop app
 
-## Protos
-
-Copy `api.proto` and `types.proto` into `proto/sc/game/telemetry/v1/`. They're loaded at runtime,
-so after a patch you just replace the files and restart. No code generation needed. Endpoint
-sections are derived from the fields of `TelemetryStreamResponse`.
-
-## Run
-
-```sh
-yarn install
-yarn dev        # server (tsx watch) + debug page (Vite) together
-# or
-yarn build && yarn start
-```
-
-## Desktop app (.NET, preview)
-
-A .NET 10 rewrite of the server lives in [server/](server/) (see [docs/PLAN.md](docs/PLAN.md), feature 2).
-It serves the same endpoints, plus `maxAge` and `/schema`, and runs in the system tray. The tray icon
+The app is a .NET 10 program in [server/](server/) (see [docs/PLAN.md](docs/PLAN.md), feature 2)
+that runs in the system tray. The tray icon
 is green while frames arrive, amber when connected without recent frames, and red while waiting for
 the game. Its tooltip shows the detected channel and build; while red, it names the first failing
 setup check. Left click opens the setup page while a setup check fails, otherwise the debug page.
@@ -126,13 +109,18 @@ to turn the automatic checks off. Uninstall from *Settings → Apps*. This also 
 [release workflow](.github/workflows/release.yml) builds the debug page, runs the tests, publishes,
 packs with Velopack (including a delta from the previous release) and uploads the GitHub release.
 
+### Protos
+
 Protos are taken from the game rather than from `proto/`. Reflection is tried once per start (the
 game doesn't offer it as of 4.10). Otherwise the descriptors are extracted from `StarCitizen.exe`
 once per game build and cached in `%APPDATA%\sc-data-tunnel\protos\<channel>\<buildId>\`. The protos
-bundled at build time are only a fallback.
+in `proto/sc/game/telemetry/v1/` are compiled in at build time and are only a fallback. Endpoint
+sections are derived from the fields of `TelemetryStreamResponse`.
+
+### Build and run
 
 ```sh
-yarn build                                   # builds the debug page into dist/web (optional)
+yarn install && yarn build                   # builds the web pages into dist/web
 dotnet run --project server/src/ScDataTunnel.App               # tray app
 dotnet run --project server/src/ScDataTunnel.App -- --headless # server only, logs to the console
 dotnet test server
@@ -148,13 +136,15 @@ first run:
 | `channel`          | `auto`     | `auto` = the running game's channel, else LIVE; or `PTU`, `EPTU`, … |
 | `gameDir`          | `null`     | The `StarCitizen` folder (holding `LIVE`, `PTU`, …) when it isn't found automatically |
 | `httpHost`         | `0.0.0.0`  | Listens on the LAN, where devices must pair first; `127.0.0.1` keeps it on this PC |
-| `httpPort`, `eventsBuffer`, `webDir` | as below | |
+| `httpPort`         | `29100`    | Not 3000, which web dev servers use |
+| `eventsBuffer`     | `100`      | Number of recent events kept |
+| `webDir`           | `dist/web` | Built web pages |
 | `protoCacheBuilds` | `3`        | Game builds kept per channel in the proto cache |
 | `checkForUpdates`  | `true`     | Check GitHub Releases for updates (installed copies only) |
 
-The environment variables from the table below override them, as do `GAME_CHANNEL`, `GAME_DIR` and
-`CHECK_FOR_UPDATES`.
-`PROTO_DIR` and `PROTO_FILE` don't apply. Logs are written to `%APPDATA%\sc-data-tunnel\logs\`.
+For development, the environment variables `GRPC_ADDRESS`, `GAME_CHANNEL`, `GAME_DIR`, `HTTP_HOST`,
+`HTTP_PORT`, `EVENTS_BUFFER`, `WEB_DIR` and `CHECK_FOR_UPDATES` override the file. Logs are written
+to `%APPDATA%\sc-data-tunnel\logs\`.
 
 `/status` also reports `protoSource` (`reflection`, `cache`, `extracted` or `bundled`), `protoBuild`
 and a `game` block: `running`, `pid`, `channel`, `dir`, and the installed build (`branch`,
@@ -166,42 +156,26 @@ protos, if it has them, until the game restarts.
 To run the extraction test against a real exe:
 `$env:SC_EXE='…\StarCitizen\LIVE\Bin64\StarCitizen.exe'; dotnet test server`.
 
-There is one difference from the Node server: a section's unset nested messages are left out
-instead of being sent as `null`.
-
 ## Debug page
 
 A live view of every section (pretty-printed JSON), the event log, and connection status.
 
-- **Production** (`yarn build && yarn start`): http://127.0.0.1:29100/debug/
+- **Production** (after `yarn build`, served by the app): http://127.0.0.1:29100/debug/
 - **Development** (`yarn dev`): http://localhost:5173/debug/ — Vite with hot reload, proxying API
-  calls to the Node server on `HTTP_PORT`. To work on the setup page, run the .NET app headless
-  instead and open http://localhost:5173/setup.
+  calls to the app on `HTTP_PORT` (run it with `--headless`). `yarn typecheck` and `yarn test`
+  check the web code.
 
-The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`)
+The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`, `/view`)
 and built with base `/`, so its files are served from `/assets/`. It receives live data from `/telemetry/stream`
 (Server-Sent Events) and has a pause button to freeze the view while inspecting values.
 Values that change are highlighted for 1 s. The ⛶ button on a card shows that section fullscreen
 (also reachable directly via the URL hash, e.g. `/debug/#vehicle`); `Esc` or ✕ returns to the grid.
 
-## Configuration
-
-Environment variables, or a `.env` file in the working directory (see `.env.example`):
-
-| Variable        | Default                           | Notes                                  |
-| --------------- | --------------------------------- | -------------------------------------- |
-| `GRPC_ADDRESS`  | `127.0.0.1:2942`                  | Game telemetry server                  |
-| `HTTP_HOST`     | `127.0.0.1` (.NET app: `0.0.0.0`) | Use `0.0.0.0` to expose on your LAN (the Node server has no pairing) |
-| `HTTP_PORT`     | `29100`                           | Not 3000, which web dev servers use    |
-| `PROTO_DIR`     | `./proto`                         | Proto include root                     |
-| `PROTO_FILE`    | `sc/game/telemetry/v1/api.proto`  | Entry proto, relative to `PROTO_DIR`   |
-| `EVENTS_BUFFER` | `100`                             | Number of recent events kept           |
-| `WEB_DIR`       | `./dist/web`                      | Built debug page                       |
-
 ## Endpoints
 
 All responses are JSON with `Access-Control-Allow-Origin: *`, except the setup fixes, the
-pairing endpoints, layout writes and the hub. In the .NET app, requests from other devices need a paired token (see above).
+pairing endpoints, layout writes and the hub. Requests from other devices need a paired token (see above).
+A section's unset nested messages are left out rather than sent as `null`.
 
 | Endpoint                          | Returns |
 | --------------------------------- | ------- |
@@ -211,23 +185,23 @@ pairing endpoints, layout writes and the hub. In the .NET app, requests from oth
 | `GET /telemetry/<section>`        | `{ data, updatedAt, connected }` for one section, e.g. `vehicle`, `weapons`, `actor`, `turret`, `force-feedback` (snake_case also accepted) |
 | `GET /telemetry/events?since=…`   | Buffered recent events, each with `seq` and `receivedAt`; `since` is epoch ms or an ISO date |
 | `GET /telemetry/stream`           | Server-Sent Events: `snapshot` on connect, `update` (changed sections + new events, ≤ 10 Hz), `status` every 1 s |
-| `?maxAge=…` (.NET app)            | On `/telemetry` and `/telemetry/<section>`: sections not updated within `maxAge` (`2000`, `500ms`, `2s`, `1m`) return `data: null` and `stale: true` |
-| `GET /schema` (.NET app)          | Sections → message types, every message's fields (type, JSON type, repeated, optional) and enum values |
-| `GET /setup/checks` (.NET app)    | The setup checklist: `checks` (each with `id`, `status` = `ok` / `failed` / `waiting` / `skipped`, `title`, `detail`, `manual` steps and an optional `fix`), `firstProblem`, `supported` |
-| `POST /setup/fixes/<id>` (.NET app) | Applies a fix: `envVar`, `userCfg`, `restartLauncher`, `firewall` or `disable`. Returns `{ ok, message, report }`. Only from this PC, same-origin, with the header `X-Sc-Data-Tunnel: 1`; otherwise `403` |
-| `GET /devices/list` (.NET app)    | This PC only: `lan`, `urls` (addresses for other devices), `pairing` (the active code and `expiresAt`, or `null`), `devices` (`id`, `name`, `pairedAt`, `lastSeen`, `screen`: `width` ≤ `height` in CSS px and `pixelRatio`, or `null` until the device reports it) |
-| `POST /devices/pairing` (.NET app) | This PC only, with `X-Sc-Data-Tunnel: 1`: starts pairing, returns `{ code, expiresAt, urls }` |
-| `DELETE /devices/<id>` (.NET app) | This PC only, with `X-Sc-Data-Tunnel: 1`: revokes a device (`204`) |
-| `GET /pair/status` (.NET app)     | `client` (`local`, `paired` or `anonymous`), `name`, `suggestedName` |
-| `POST /pair/claim` (.NET app)     | JSON `{ code, name?, screen? }` (`screen`: `screenWidth`, `screenHeight`, `pixelRatio`; a bad one is ignored). Sets the token cookie and returns `{ id, name, token }`, or `401` |
+| `?maxAge=…`            | On `/telemetry` and `/telemetry/<section>`: sections not updated within `maxAge` (`2000`, `500ms`, `2s`, `1m`) return `data: null` and `stale: true` |
+| `GET /schema`          | Sections → message types, every message's fields (type, JSON type, repeated, optional) and enum values |
+| `GET /setup/checks`    | The setup checklist: `checks` (each with `id`, `status` = `ok` / `failed` / `waiting` / `skipped`, `title`, `detail`, `manual` steps and an optional `fix`), `firstProblem`, `supported` |
+| `POST /setup/fixes/<id>` | Applies a fix: `envVar`, `userCfg`, `restartLauncher`, `firewall` or `disable`. Returns `{ ok, message, report }`. Only from this PC, same-origin, with the header `X-Sc-Data-Tunnel: 1`; otherwise `403` |
+| `GET /devices/list`    | This PC only: `lan`, `urls` (addresses for other devices), `pairing` (the active code and `expiresAt`, or `null`), `devices` (`id`, `name`, `pairedAt`, `lastSeen`, `screen`: `width` ≤ `height` in CSS px and `pixelRatio`, or `null` until the device reports it) |
+| `POST /devices/pairing` | This PC only, with `X-Sc-Data-Tunnel: 1`: starts pairing, returns `{ code, expiresAt, urls }` |
+| `DELETE /devices/<id>` | This PC only, with `X-Sc-Data-Tunnel: 1`: revokes a device (`204`) |
+| `GET /pair/status`     | `client` (`local`, `paired` or `anonymous`), `name`, `suggestedName` |
+| `POST /pair/claim`     | JSON `{ code, name?, screen? }` (`screen`: `screenWidth`, `screenHeight`, `pixelRatio`; a bad one is ignored). Sets the token cookie and returns `{ id, name, token }`, or `401` |
 | `GET /debug/`                     | Debug page |
-| `GET /setup` (.NET app)           | Setup page |
-| `GET /devices`, `GET /pair` (.NET app) | Devices page (this PC), pairing page (other devices) |
-| `GET /layouts` (.NET app)         | `layouts`: `id`, `name`, `pages` (count), `updatedAt` |
-| `GET /layouts/<id>` (.NET app)    | The layout JSON, with an `ETag` (`If-None-Match` gives `304`) |
-| `PUT /layouts/<id>`, `DELETE /layouts/<id>` (.NET app) | Saves (JSON with matching `id`, a `name`, an integer `version` and a `pages` array, up to 1 MB) or deletes a layout. For now only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1` |
-| `/hub` (.NET app)                 | SignalR hub for the viewer, same-origin only, this PC and paired devices. Sends `snapshot`, `update` and `status` (as on `/telemetry/stream`) and `layoutChanged` (`id`, `etag`, `deleted`); accepts `ReportScreen` |
-| `GET /view`, `GET /view/<id>` (.NET app) | Layout list, viewer |
+| `GET /setup`           | Setup page |
+| `GET /devices`, `GET /pair` | Devices page (this PC), pairing page (other devices) |
+| `GET /layouts`         | `layouts`: `id`, `name`, `pages` (count), `updatedAt` |
+| `GET /layouts/<id>`    | The layout JSON, with an `ETag` (`If-None-Match` gives `304`) |
+| `PUT /layouts/<id>`, `DELETE /layouts/<id>` | Saves (JSON with matching `id`, a `name`, an integer `version` and a `pages` array, up to 1 MB) or deletes a layout. For now only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1` |
+| `/hub`                 | SignalR hub for the viewer, same-origin only, this PC and paired devices. Sends `snapshot`, `update` and `status` (as on `/telemetry/stream`) and `layoutChanged` (`id`, `etag`, `deleted`); accepts `ReportScreen` |
+| `GET /view`, `GET /view/<id>` | Layout list, viewer |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
 The client reconnects automatically (backoff 1s → 15s).

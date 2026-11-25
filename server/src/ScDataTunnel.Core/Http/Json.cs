@@ -9,7 +9,7 @@ internal static class Json
 {
     /// <summary>
     /// camelCase envelopes (<c>updatedAt</c>, <c>framesReceived</c>, …) with nulls written out, matching
-    /// the Node server so <c>web/</c> works unchanged. Section data is raw JSON and keeps proto names.
+    /// what <c>web/</c> expects. Section data is raw JSON and keeps proto names.
     /// </summary>
     public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {

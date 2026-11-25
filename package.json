@@ -2,25 +2,20 @@
   "name": "sc-data-tunnel",
   "version": "0.1.0",
   "private": true,
-  "description": "Bridges Star Citizen's local gRPC telemetry stream to plain HTTP GET JSON endpoints.",
+  "description": "The web pages (debug, setup, devices, viewer) served by the sc-data-tunnel desktop app.",
   "type": "module",
   "engines": {
     "node": ">=20.12"
   },
   "scripts": {
-    "dev": "concurrently -k -n server,web -c cyan,magenta \"yarn dev:server\" \"yarn dev:web\"",
-    "dev:server": "tsx watch src/index.ts",
-    "dev:web": "vite",
-    "build": "tsc && tsc -p web/tsconfig.json && vite build",
-    "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit && tsc -p web/tsconfig.json",
+    "dev": "vite",
+    "build": "tsc -p web/tsconfig.json && vite build",
+    "typecheck": "tsc -p web/tsconfig.json",
     "test": "vitest run"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@grpc/grpc-js": "^1.14.7",
-    "@grpc/proto-loader": "^0.8.1",
     "@microsoft/signalr": "^11.0.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
@@ -32,8 +27,6 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "concurrently": "^10.0.7",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.2"
