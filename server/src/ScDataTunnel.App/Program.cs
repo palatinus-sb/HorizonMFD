@@ -25,6 +25,13 @@ internal static class Program
         var headless = args.Contains("--headless");
         var webArgs = args.Where(a => a != "--headless").ToArray();
         if (headless) NativeMethods.AttachParentConsole();
+#if DEBUG
+        // Dev runs (dotnet run) of the tray app: without a console, Ctrl+C in the terminal never
+        // reaches this GUI process and dotnet run waits forever. Attach, so logs show there and
+        // Ctrl+C quits (see QuitOnCtrlC). Release builds stay detached, so an installed copy
+        // started from a terminal isn't tied to it.
+        else NativeMethods.AttachParentConsole();
+#endif
 
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
         if (!createdNew)
@@ -63,6 +70,7 @@ internal static class Program
 
             App.Web = web;
             App.Settings = settings;
+            QuitOnCtrlC();
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(webArgs, Avalonia.Controls.ShutdownMode.OnExplicitShutdown);
             return 0;
         }
@@ -77,6 +85,20 @@ internal static class Program
             Log.CloseAndFlush();
         }
     }
+
+    /// <summary>
+    /// Ctrl+C (only delivered when attached to a terminal) quits like the tray's Quit: the web host
+    /// stops cleanly and the tray icon is removed. Before the tray is up, the default handling ends
+    /// the process.
+    /// </summary>
+    private static void QuitOnCtrlC() =>
+        Console.CancelKeyPress += (_, e) =>
+        {
+            if (!App.CanQuit) return;
+            e.Cancel = true;
+            Log.Information("Ctrl+C received, shutting down");
+            Avalonia.Threading.Dispatcher.UIThread.Post(App.RequestQuit);
+        };
 
     /// <summary>An uninstalled app must not stay in the Run key.</summary>
     private static void RemoveAutostart()

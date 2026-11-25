@@ -30,11 +30,25 @@ public sealed class App : Application
     private DateTimeOffset _setupHintAt;
     private Updater? _updater;
     private bool _quitting;
+    private IClassicDesktopStyleApplicationLifetime? _desktop;
+
+    /// <summary>Set once the tray is up; read from the Ctrl+C handler's thread.</summary>
+    private static volatile App? s_running;
+
+    /// <summary>True once <see cref="RequestQuit"/> can shut the app down cleanly.</summary>
+    internal static bool CanQuit => s_running is not null;
+
+    /// <summary>Quits like the tray's Quit item. Call on the UI thread.</summary>
+    internal static void RequestQuit()
+    {
+        if (s_running is { _desktop: { } desktop } app) _ = app.QuitAsync(desktop);
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && Web is not null && Settings is not null)
         {
+            _desktop = desktop;
             _store = Web.Services.GetRequiredService<TelemetryStore>();
             _setup = Web.Services.GetRequiredService<SetupChecker>();
             _updater = new Updater(Settings.CheckForUpdates);
@@ -45,6 +59,7 @@ public sealed class App : Application
             _timer = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => UpdateTray());
             _timer.Start();
             DispatcherTimer.RunOnce(() => OfferSetupOnFirstRun(Settings), FirstRunDelay);
+            s_running = this;
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -226,7 +241,7 @@ public sealed class App : Application
                 Log.Warning(ex, "Web host did not stop cleanly");
             }
         }
-        Log.Information("Shut down from the tray menu");
+        Log.Information("Shut down");
         desktop.Shutdown();
     }
 
