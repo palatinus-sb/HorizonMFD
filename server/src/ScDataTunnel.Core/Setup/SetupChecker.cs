@@ -199,12 +199,26 @@ public sealed class SetupChecker(
         {
             return new(SetupIds.PortReachable, CheckStatus.Waiting, title, $"Will connect to {status.GrpcAddress} once the telemetry server is up.", []);
         }
-        var expected = state.Active is { } active ? active.GrpcPort ?? GamePaths.DefaultGrpcPort(active.Channel) : (int?)null;
-        var hint = !target.IsAuto && expected is { } p && PortOf(status.GrpcAddress) != p
-            ? $" {state.Active!.Channel} uses port {p}; set grpcAddress to \"auto\" or 127.0.0.1:{p}."
-            : "";
-        return new(SetupIds.PortReachable, CheckStatus.Failed, title,
-            $"Can't connect to {status.GrpcAddress}{(status.LastError is { } e ? $": {e}" : "")}.{hint}", []);
+        // The game registers the service at launch but only opens the port once the player has
+        // loaded in, so until it listens a refused connection is expected, not a failure.
+        var targetPort = PortOf(status.GrpcAddress);
+        var listening = environment.ListeningPorts(state.Running.Pid) ?? [];
+        if (targetPort is { } wanted && listening.Contains(wanted))
+        {
+            return new(SetupIds.PortReachable, CheckStatus.Failed, title,
+                $"The game listens on port {wanted}, but connecting to {status.GrpcAddress} fails{(status.LastError is { } e ? $": {e}" : "")}.", []);
+        }
+        // The game may listen on unrelated ports too, so only a known telemetry port counts as a mismatch.
+        int[] telemetryPorts = [GamePaths.LiveGrpcPort, GamePaths.TestGrpcPort, .. state.Active?.GrpcPort is { } cfg ? [cfg] : Array.Empty<int>()];
+        if (listening.FirstOrDefault(telemetryPorts.Contains) is var other and > 0)
+        {
+            return new(SetupIds.PortReachable, CheckStatus.Failed, title,
+                $"The game listens on port {other}, but sc-data-tunnel connects to {status.GrpcAddress}. Set grpcAddress to \"auto\", or make the port in user.cfg match.",
+                [$"In %APPDATA%\\sc-data-tunnel\\settings.json, set \"grpcAddress\" to \"auto\" or \"127.0.0.1:{other}\", then restart sc-data-tunnel."]);
+        }
+        var port = targetPort is { } p ? $" ({p})" : "";
+        return new(SetupIds.PortReachable, CheckStatus.Waiting, title,
+            $"The game opens its telemetry port{port} once you've loaded in. sc-data-tunnel connects then.", []);
     }
 
     private static SetupCheck CheckFrames(TelemetryStatus status, DateTimeOffset now)

@@ -130,6 +130,57 @@ public sealed partial class WindowsSetupEnvironment(ILogger<WindowsSetupEnvironm
         return processes.Length > 0;
     }
 
+    /// <summary>IPv4 and IPv6 listeners from <c>GetExtendedTcpTable</c>; no admin rights needed.</summary>
+    public IReadOnlyList<int>? ListeningPorts(int pid)
+    {
+        var v4 = ReadListeners(AfInet, Tcp4RowSize, Tcp4PortOffset, Tcp4PidOffset, pid);
+        var v6 = ReadListeners(AfInet6, Tcp6RowSize, Tcp6PortOffset, Tcp6PidOffset, pid);
+        if (v4 is null && v6 is null) return null;
+        return (v4 ?? []).Concat(v6 ?? []).Distinct().Order().ToArray();
+    }
+
+    // MIB_TCPROW_OWNER_PID: state, localAddr, localPort, remoteAddr, remotePort, owningPid (all DWORDs).
+    private const int Tcp4RowSize = 24, Tcp4PortOffset = 8, Tcp4PidOffset = 20;
+
+    // MIB_TCP6ROW_OWNER_PID: localAddr[16], localScopeId, localPort, remoteAddr[16], remoteScopeId, remotePort, state, owningPid.
+    private const int Tcp6RowSize = 56, Tcp6PortOffset = 20, Tcp6PidOffset = 52;
+
+    private const uint AfInet = 2, AfInet6 = 23, TcpTableOwnerPidListener = 3, ErrorInsufficientBuffer = 122;
+
+    private static unsafe List<int>? ReadListeners(uint family, int rowSize, int portOffset, int pidOffset, int pid)
+    {
+        uint size = 0;
+        // The table can grow between the size query and the read, so retry a few times.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var buffer = new byte[Math.Max(size, 4)];
+            fixed (byte* p = buffer)
+            {
+                var result = GetExtendedTcpTable(p, ref size, false, family, TcpTableOwnerPidListener, 0);
+                if (result == ErrorInsufficientBuffer) continue;
+                if (result != 0) return null;
+
+                var count = BitConverter.ToUInt32(buffer, 0);
+                var ports = new List<int>();
+                for (long i = 0; i < count; i++)
+                {
+                    var row = 4 + (int)(i * rowSize);
+                    if (row + rowSize > buffer.Length) break;
+                    if (BitConverter.ToUInt32(buffer, row + pidOffset) != (uint)pid) continue;
+                    // The port is in network byte order in the low 16 bits.
+                    var raw = BitConverter.ToUInt32(buffer, row + portOffset);
+                    ports.Add((int)(((raw & 0xFF) << 8) | ((raw >> 8) & 0xFF)));
+                }
+                return ports;
+            }
+        }
+        return null;
+    }
+
+    [LibraryImport("iphlpapi.dll")]
+    private static unsafe partial uint GetExtendedTcpTable(
+        byte* table, ref uint size, [MarshalAs(UnmanagedType.Bool)] bool order, uint family, uint tableClass, uint reserved);
+
     [LibraryImport("advapi32.dll", EntryPoint = "RegQueryInfoKeyW")]
     private static partial int RegQueryInfoKey(
         SafeRegistryHandle key, nint className, nint classNameLength, nint reserved, nint subKeys,

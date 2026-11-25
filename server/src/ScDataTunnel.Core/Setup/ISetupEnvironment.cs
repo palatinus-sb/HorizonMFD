@@ -27,6 +27,12 @@ public interface ISetupEnvironment
     LauncherProcess? FindLauncher();
 
     /// <summary>
+    /// TCP ports <paramref name="pid"/> is listening on, from the system's connection table (the
+    /// process itself is never opened). Null when it can't be told.
+    /// </summary>
+    IReadOnlyList<int>? ListeningPorts(int pid);
+
+    /// <summary>
     /// Closes every launcher process (including the one behind its tray icon) and starts it again
     /// with <paramref name="environment"/> added to its environment. Returns false with a reason when
     /// it could not.
@@ -43,6 +49,7 @@ public sealed class NoSetupEnvironment : ISetupEnvironment
     public void SetUserEnvVar(string name, string? value) => throw new PlatformNotSupportedException();
     public DateTimeOffset? UserEnvLastWrite() => null;
     public LauncherProcess? FindLauncher() => null;
+    public IReadOnlyList<int>? ListeningPorts(int pid) => null;
 
     public Task<(bool Ok, string Message)> RestartLauncherAsync(
         LauncherProcess launcher, IReadOnlyDictionary<string, string> environment, CancellationToken ct) =>

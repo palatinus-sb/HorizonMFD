@@ -26,6 +26,11 @@ internal sealed class FakeSetupEnvironment : ISetupEnvironment
     public DateTimeOffset? UserEnvLastWrite() => LastWrite;
     public LauncherProcess? FindLauncher() => Launcher;
 
+    /// <summary>Listening ports by PID; null makes <see cref="ListeningPorts"/> report "can't tell".</summary>
+    public Dictionary<int, int[]>? Listening { get; set; } = [];
+
+    public IReadOnlyList<int>? ListeningPorts(int pid) => Listening is null ? null : Listening.GetValueOrDefault(pid, []);
+
     public Task<(bool Ok, string Message)> RestartLauncherAsync(
         LauncherProcess launcher, IReadOnlyDictionary<string, string> environment, CancellationToken ct)
     {
@@ -252,7 +257,57 @@ public class SetupCheckerTests
         var report = Checker().Check();
         Assert.Equal(CheckStatus.Ok, Get(report, SetupIds.LauncherRestarted).Status);
         Assert.Equal(CheckStatus.Ok, Get(report, SetupIds.ServiceRegistered).Status);
-        Assert.Equal(CheckStatus.Failed, Get(report, SetupIds.PortReachable).Status);
+        // Registered, but the port only opens once the player has loaded in.
+        Assert.Equal(CheckStatus.Waiting, Get(report, SetupIds.PortReachable).Status);
+    }
+
+    /// <summary>Game 42 running on LIVE, service registered, not connected.</summary>
+    private SetupCheck PortCheck(string grpcAddress = "auto")
+    {
+        SetGame(running: true, sessionStart: DateTimeOffset.UtcNow.AddMinutes(-1));
+        File.WriteAllText(Path.Combine(_live, GameLogHeader.FileName), GameLogScanner.RegisteredLine);
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        if (grpcAddress != "auto") _store.SetGrpcAddress(grpcAddress);
+        return Get(Checker(grpcAddress).Check(), SetupIds.PortReachable);
+    }
+
+    [Fact]
+    public void Port_not_open_yet_is_waiting_not_failed()
+    {
+        var check = PortCheck();
+        Assert.Equal(CheckStatus.Waiting, check.Status);
+        Assert.Contains("2942", check.Detail);
+        Assert.Contains("loaded in", check.Detail);
+    }
+
+    [Fact]
+    public void Unrelated_listeners_and_unknown_tables_are_waiting()
+    {
+        _env.Listening = new() { [42] = [61234] };
+        Assert.Equal(CheckStatus.Waiting, PortCheck().Status);
+
+        _env.Listening = null;
+        Assert.Equal(CheckStatus.Waiting, PortCheck().Status);
+    }
+
+    [Fact]
+    public void Listening_on_the_target_port_but_refusing_fails()
+    {
+        _env.Listening = new() { [42] = [2942] };
+        _store.MarkDisconnected("Unavailable: refused");
+        var check = PortCheck();
+        Assert.Equal(CheckStatus.Failed, check.Status);
+        Assert.Contains("Unavailable: refused", check.Detail);
+    }
+
+    [Fact]
+    public void Listening_on_another_telemetry_port_is_a_mismatch()
+    {
+        _env.Listening = new() { [42] = [61234, 50051] };
+        var check = PortCheck("127.0.0.1:2942");
+        Assert.Equal(CheckStatus.Failed, check.Status);
+        Assert.Contains("50051", check.Detail);
+        Assert.Contains("127.0.0.1:2942", check.Detail);
     }
 
     [Fact]
@@ -316,6 +371,32 @@ public class SetupCheckerTests
     }
 }
 
+public class WindowsSetupEnvironmentTests
+{
+    [Fact]
+    public void Lists_the_ports_a_process_listens_on()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("Windows only");
+            return;
+        }
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+            var ports = new WindowsSetupEnvironment().ListeningPorts(Environment.ProcessId);
+            Assert.NotNull(ports);
+            Assert.Contains(port, ports);
+            Assert.DoesNotContain(port, new WindowsSetupEnvironment().ListeningPorts(int.MaxValue - 1) ?? []);
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+}
 internal static class TempDir
 {
     public static string Create()
