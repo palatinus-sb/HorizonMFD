@@ -68,6 +68,51 @@ public class ProtoResolverTests
     }
 
     [Fact]
+    public async Task Reextract_scans_the_exe_again_even_when_cached_or_failed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var exe = TempExe(TimeSpan.FromHours(1));
+        var h = new Harness(exe);
+        h.Extract = () => throw new IOException("file in use");
+        await h.Resolver.ResolveAsync(ct);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal(1, h.Extractions);
+
+        h.Extract = BundledProtoSource.DescriptorSet;
+        await h.Resolver.ReextractAsync(ct);
+        Assert.Equal(2, h.Extractions);
+        Assert.Equal("extracted", h.Active.Current.Name);
+        Assert.False(h.Resolver.Status.Extracting);
+        Assert.Null(h.Resolver.Status.LastError);
+        Assert.NotNull(h.Resolver.Status.LastExtractedAt);
+        Assert.NotNull(h.Cache.TryLoad("LIVE", "b1", out _));
+
+        // Cached now, but asked for: scanned again.
+        await h.Resolver.ReextractAsync(ct);
+        Assert.Equal(3, h.Extractions);
+    }
+
+    [Fact]
+    public async Task Reextract_reports_why_it_could_not_run()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var exe = TempExe(TimeSpan.FromHours(1));
+        var h = new Harness(exe);
+        h.Extract = () => throw new InvalidDataException("no descriptors");
+        h.Resolver.RequestReextract();
+        Assert.True(h.Resolver.Status.Extracting);
+        await h.Resolver.ReextractAsync(ct);
+        Assert.False(h.Resolver.Status.Extracting);
+        Assert.Contains("no descriptors", h.Resolver.Status.LastError);
+        Assert.Equal("bundled", h.Active.Current.Name);
+
+        h.Locator.Installs = [];
+        h.Monitor.Refresh(rescanInstalls: true);
+        await h.Resolver.ReextractAsync(ct);
+        Assert.Contains("No Star Citizen install", h.Resolver.Status.LastError);
+    }
+
+    [Fact]
     public async Task A_recently_written_exe_is_not_scanned_until_the_game_runs_from_it()
     {
         var ct = TestContext.Current.CancellationToken;

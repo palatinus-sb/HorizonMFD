@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useHub } from "../hub/HubProvider";
 import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
@@ -7,6 +7,7 @@ import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { useScreenReport } from "../hub/useScreenReport";
 import { aspectMismatch, needsRotation, rotatedSize, type Size } from "../layout/fit";
 import { isPendingOver, startPending, type PendingPress } from "../layout/states";
+import { themeVars } from "../layout/theme";
 import type { Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { useDocumentTitle } from "../useDocumentTitle";
@@ -37,8 +38,8 @@ const Screen = styled.div<{ turn: Size | null }>`
     height: ${p.turn.width}px;
     transform-origin: top left;
     transform: translateX(${p.turn.width}px) rotate(90deg);`}
-  background: #0b0e12;
-  color: #e6edf3;
+  background: var(--theme-background);
+  color: var(--theme-text);
   overflow: hidden;
 `;
 
@@ -51,7 +52,7 @@ const Toolbar = styled.header`
   font-size: 14px;
 
   & a {
-    color: #58a6ff;
+    color: var(--theme-accent);
     text-decoration: none;
   }
   & > strong {
@@ -68,19 +69,26 @@ const Toolbar = styled.header`
   }
 `;
 
+/** Shown while the screen is kept on (useWakeLock). */
+const Awake = styled.span`
+  flex: none;
+  color: var(--theme-muted);
+  font-size: 12px;
+`;
+
 const ToolButton = styled.button`
   padding: 4px 10px;
-  border: 1px solid #2a313b;
+  border: 1px solid var(--theme-border);
   border-radius: 6px;
-  background: #161b22;
+  background: var(--theme-panel);
   color: inherit;
   font: inherit;
   cursor: pointer;
   white-space: nowrap;
 
   &[aria-current="page"] {
-    border-color: #58a6ff;
-    color: #58a6ff;
+    border-color: var(--theme-accent);
+    color: var(--theme-accent);
   }
   &:disabled {
     opacity: 0.4;
@@ -105,11 +113,11 @@ const Strip = styled.div<{ tone: "error" | "warn" | "info" }>`
 const Centered = styled.p`
   margin: auto;
   padding: 24px;
-  color: #9aa5b1;
+  color: var(--theme-muted);
   text-align: center;
 
   & a {
-    color: #58a6ff;
+    color: var(--theme-accent);
   }
 `;
 
@@ -131,7 +139,7 @@ interface PageTabProps {
 }
 
 function PageTab({ index, name, current, onSelect }: PageTabProps) {
-  const select = useCallback(() => onSelect(index), [index, onSelect]);
+  const select = () => onSelect(index);
   return (
     <ToolButton type="button" aria-current={current ? "page" : undefined} onClick={select}>
       {name}
@@ -148,7 +156,7 @@ export function ViewerPage() {
   const viewport = useViewportSize();
   const fullscreen = useFullscreen();
   const touch = useCoarsePointer();
-  useWakeLock();
+  const wakeLock = useWakeLock();
   // The layout keeps its orientation: locked in full screen where the browser can, else the page turns.
   useOrientationLock(layout?.target?.orientation, fullscreen.active);
   const rotated = needsRotation(layout?.target, viewport, touch);
@@ -157,42 +165,36 @@ export function ViewerPage() {
 
   const location = useLocation();
   const navigate = useNavigate();
-  const pageIds = useMemo(() => layout?.pages.map((p) => p.id) ?? [], [layout]);
+  const pageIds = layout?.pages.map((p) => p.id) ?? [];
   const pageIndex = pageIndexFromHash(location.hash, pageIds);
   const page = layout?.pages[pageIndex];
 
-  const goTo = useCallback(
-    (index: number) => {
-      const target = pageIds[index];
-      if (target !== undefined) void navigate({ hash: target }, { replace: true });
-    },
-    [navigate, pageIds],
-  );
-  const step = useCallback(
-    (direction: 1 | -1) => goTo(Math.min(pageIds.length - 1, Math.max(0, pageIndex + direction))),
-    [goTo, pageIds.length, pageIndex],
-  );
-  const prev = useCallback(() => step(-1), [step]);
-  const next = useCallback(() => step(1), [step]);
+  const goTo = (index: number) => {
+    const target = pageIds[index];
+    if (target !== undefined) void navigate({ hash: target }, { replace: true });
+  };
+  const step = (direction: 1 | -1) => goTo(Math.min(pageIds.length - 1, Math.max(0, pageIndex + direction)));
+  const prev = () => step(-1);
+  const next = () => step(1);
 
-  const ctx = useMemo<ValueContext>(() => ({ sections: telemetry.sections, now }), [telemetry.sections, now]);
-  const ctxRef = useRef(ctx);
-  useEffect(() => {
-    ctxRef.current = ctx;
-  }, [ctx]);
+  const ctx: ValueContext = { sections: telemetry.sections, now };
 
   const [pending, setPending] = useState<Record<string, PendingPress>>({});
-  const onPress = useCallback((widget: Widget) => {
-    const started = startPending(widget, ctxRef.current);
+  const onPress = (widget: Widget) => {
+    const started = startPending(widget, ctx);
     if (started) setPending((current) => ({ ...current, [widget.id]: started }));
-  }, []);
+  };
 
   // A press that didn't reach the game: no pending state (nothing will change in-game), a flash on
   // the widget and a short message saying why.
   const [rejected, setRejected] = useState<{ widgetId: string; text: string } | null>(null);
-  const rejectedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(rejectedTimer.current), []);
-  const onRejected = useCallback(({ widget, reason, detail }: RejectedPress) => {
+  // Each rejection is a new object, so a new one shows for the full time.
+  useEffect(() => {
+    if (!rejected) return;
+    const timer = setTimeout(() => setRejected(null), REJECTION_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [rejected]);
+  const onRejected = ({ widget, reason, detail }: RejectedPress) => {
     setPending((current) => {
       if (!(widget.id in current)) return current;
       const copy = { ...current };
@@ -200,13 +202,11 @@ export function ViewerPage() {
       return copy;
     });
     setRejected({ widgetId: widget.id, text: rejectionMessage(reason, detail) });
-    clearTimeout(rejectedTimer.current);
-    rejectedTimer.current = setTimeout(() => setRejected(null), REJECTION_SHOWN_MS);
-  }, []);
+  };
 
   const { connection } = useHub();
-  const dispatcher = useMemo(() => (connection ? createHubDispatcher(connection, onRejected) : noInput), [connection, onRejected]);
-  const layoutHasActions = useMemo(() => (layout ? hasActions(layout) : false), [layout]);
+  const dispatcher = connection ? createHubDispatcher(connection, onRejected) : noInput;
+  const layoutHasActions = layout ? hasActions(layout) : false;
 
   // Drop pending presses that are over, so they don't linger in state.
   useEffect(() => {
@@ -231,12 +231,17 @@ export function ViewerPage() {
   const mismatch = layout?.target && aspectMismatch(rotated ? rotatedSize(viewport) : viewport, layout.target);
 
   return (
-    <Screen turn={rotated ? viewport : null} data-rotated={rotated || undefined}>
+    <Screen turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={themeVars(layout?.theme)}>
       <Toolbar>
         <Link to="/view" aria-label="All layouts">
           ←
         </Link>
         <strong>{layout?.name ?? id}</strong>
+        {wakeLock.held && (
+          <Awake role="img" aria-label="The screen stays on" title="The screen stays on">
+            ☀
+          </Awake>
+        )}
         <Link to={`/edit/${encodeURIComponent(id)}`}>Edit</Link>
         {layout && layout.pages.length > 1 && (
           <nav aria-label="Pages">

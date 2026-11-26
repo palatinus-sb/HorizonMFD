@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, type MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
 import { Link, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import type { Cell, WidgetType } from "../layout/types";
@@ -137,42 +137,36 @@ export function EditorPage() {
 
   const telemetry = useHubTelemetry();
   const now = useNow(1000);
-  const ctx = useMemo<ValueContext>(() => ({ sections: telemetry.sections, now }), [telemetry.sections, now]);
+  const ctx: ValueContext = { sections: telemetry.sections, now };
 
   // Live values in the canvas and field picker: say when they aren't coming.
   const liveProblem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
 
   const { save, remote, load } = sync;
-  const saveNow = useCallback(() => void save(), [save]);
-  const overwrite = useCallback(() => void save(true), [save]);
-  const reload = useCallback(() => void load(), [load]);
+  const saveNow = () => void save();
+  const overwrite = () => void save(true);
+  const reload = () => void load();
 
-  const onAdd = useCallback(
-    (type: WidgetType, at?: { x: number; y: number }) => {
-      const state = useEditor.getState();
-      const target = currentPage(state);
-      if (!state.layout || !target) return;
-      const result = addWidget(state.layout, target.id, type, at);
-      if (!result) return;
-      apply(() => result.layout);
-      select(result.id);
-    },
-    [apply, select],
-  );
-  const onPaletteAdd = useCallback((type: WidgetType) => onAdd(type), [onAdd]);
-  const onPlace = useCallback((widgetId: string, cell: Cell) => apply((l) => placeWidget(l, widgetId, cell)), [apply]);
-  const onPlaceGroup = useCallback((groupId: string, cell: Cell) => apply((l) => placeGroup(l, groupId, cell)), [apply]);
-  const onAddGroup = useCallback(
-    (cell: Cell) => {
-      const state = useEditor.getState();
-      const target = currentPage(state);
-      const result = state.layout && target ? addGroup(state.layout, target.id, cell) : null;
-      if (!result) return;
-      apply(() => result.layout);
-      selectGroup(result.id);
-    },
-    [apply, selectGroup],
-  );
+  const onAdd = (type: WidgetType, at?: { x: number; y: number }) => {
+    const state = useEditor.getState();
+    const target = currentPage(state);
+    if (!state.layout || !target) return;
+    const result = addWidget(state.layout, target.id, type, at);
+    if (!result) return;
+    apply(() => result.layout);
+    select(result.id);
+  };
+  const onPaletteAdd = (type: WidgetType) => onAdd(type);
+  const onPlace = (widgetId: string, cell: Cell) => apply((l) => placeWidget(l, widgetId, cell));
+  const onPlaceGroup = (groupId: string, cell: Cell) => apply((l) => placeGroup(l, groupId, cell));
+  const onAddGroup = (cell: Cell) => {
+    const state = useEditor.getState();
+    const target = currentPage(state);
+    const result = state.layout && target ? addGroup(state.layout, target.id, cell) : null;
+    if (!result) return;
+    apply(() => result.layout);
+    selectGroup(result.id);
+  };
 
   // Keyboard shortcuts. Ctrl+S works everywhere; the others not while typing in a field.
   useEffect(() => {
@@ -234,12 +228,9 @@ export function EditorPage() {
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
   // The app's own links don't unload the page, so they ask here.
-  const confirmLeave = useCallback(
-    (e: MouseEvent) => {
-      if (dirty && !window.confirm("Leave without saving? Your changes to this layout will be lost.")) e.preventDefault();
-    },
-    [dirty],
-  );
+  const confirmLeave = (e: MouseEvent) => {
+    if (dirty && !window.confirm("Leave without saving? Your changes to this layout will be lost.")) e.preventDefault();
+  };
 
   return (
     <Screen>

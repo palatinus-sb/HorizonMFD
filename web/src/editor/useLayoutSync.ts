@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { errorMessage, putLayout } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { putLayout, settle } from "../api";
 import { useHub, useHubEvent } from "../hub/HubProvider";
 import { normalizeLayout } from "../layout/normalize";
 import { isDirty, useEditor } from "./store";
@@ -48,28 +48,28 @@ export function useLayoutSync(id: string) {
   const savingRef = useRef(false);
   const currentId = useRef(id);
 
-  const apply = useCallback((fetched: Extract<Fetched, { kind: "layout" }>) => {
+  const apply = (fetched: Extract<Fetched, { kind: "layout" }>) => {
     const { layout, warnings: found } = normalizeLayout(fetched.raw);
     useEditor.getState().load(layout, fetched.etag);
     setWarnings(found);
     setRemote(null);
     setSaveError(null);
     setStatus("ready");
-  }, []);
+  };
 
-  const load = useCallback(async () => {
+  const load = async () => {
     const requested = id;
-    try {
-      const fetched = await fetchLayout(requested, null);
-      if (currentId.current !== requested) return;
-      if (fetched.kind === "layout") apply(fetched);
-      else setStatus((s) => (s === "ready" ? s : "missing"));
-    } catch (e) {
-      if (currentId.current !== requested) return;
-      setError(errorMessage(e));
+    const fetched = await settle(() => fetchLayout(requested, null));
+    if (currentId.current !== requested) return;
+    if (!fetched.ok) {
+      setError(fetched.error);
       setStatus((s) => (s === "ready" ? s : "error"));
+    } else if (fetched.value.kind === "layout") {
+      apply(fetched.value);
+    } else {
+      setStatus((s) => (s === "ready" ? s : "missing"));
     }
-  }, [id, apply]);
+  };
 
   useEffect(() => {
     currentId.current = id;
@@ -79,20 +79,19 @@ export function useLayoutSync(id: string) {
   }, [id, load]);
 
   /** Whether the PC has another version than the one this edit started from. */
-  const check = useCallback(async () => {
+  const check = async () => {
     const state = useEditor.getState();
     if (savingRef.current || state.layout?.id !== id) return;
-    try {
-      const fetched = await fetchLayout(id, state.baseEtag);
-      if (currentId.current !== id || savingRef.current) return;
-      if (fetched.kind === "same") return;
-      if (fetched.kind === "missing") setRemote({ kind: "deleted" });
-      else if (isDirty(useEditor.getState())) setRemote({ kind: "changed" });
-      else apply(fetched);
-    } catch {
-      // Unreachable for now: the next change or reconnect checks again.
-    }
-  }, [id, apply]);
+    const result = await settle(() => fetchLayout(id, state.baseEtag));
+    // Unreachable for now: the next change or reconnect checks again.
+    if (!result.ok) return;
+    const fetched = result.value;
+    if (currentId.current !== id || savingRef.current) return;
+    if (fetched.kind === "same") return;
+    if (fetched.kind === "missing") setRemote({ kind: "deleted" });
+    else if (isDirty(useEditor.getState())) setRemote({ kind: "changed" });
+    else apply(fetched);
+  };
 
   useHubEvent<LayoutChanged>("layoutChanged", (change) => {
     if (change.id === id && change.etag !== useEditor.getState().baseEtag) void check();
@@ -106,36 +105,31 @@ export function useLayoutSync(id: string) {
   }, [hubState, status, check]);
 
   /** Saves; `overwrite` replaces whatever is on the PC (after the user chose to). */
-  const save = useCallback(
-    async (overwrite = false) => {
-      const { layout, baseEtag } = useEditor.getState();
-      if (!layout || savingRef.current || !layout.name.trim()) return;
-      savingRef.current = true;
-      setSaving(true);
-      setSaveError(null);
-      let saved = false;
-      try {
-        const result = await putLayout(layout, overwrite ? null : (baseEtag ?? "new"));
-        if (result.ok) {
-          useEditor.getState().markSaved(layout, result.etag);
-          setRemote(null);
-          saved = true;
-        } else if (result.conflict) {
-          setRemote({ kind: result.etag ? "conflict" : "deleted" });
-        } else {
-          setSaveError(result.status === 403 ? "Layouts can only be saved on the PC that runs SC Data Tunnel." : `Not saved: ${result.error}`);
-        }
-      } finally {
-        savingRef.current = false;
-        setSaving(false);
-      }
-      // A change from elsewhere that came in during the save was skipped by check().
-      if (saved) void check();
-    },
-    [check],
-  );
+  const save = async (overwrite = false) => {
+    const { layout, baseEtag } = useEditor.getState();
+    if (!layout || savingRef.current || !layout.name.trim()) return;
+    savingRef.current = true;
+    setSaving(true);
+    setSaveError(null);
+    let saved = false;
+    // putLayout doesn't throw: failures come back in the result.
+    const result = await putLayout(layout, overwrite ? null : (baseEtag ?? "new"));
+    if (result.ok) {
+      useEditor.getState().markSaved(layout, result.etag);
+      setRemote(null);
+      saved = true;
+    } else if (result.conflict) {
+      setRemote({ kind: result.etag ? "conflict" : "deleted" });
+    } else {
+      setSaveError(result.status === 403 ? "Layouts can only be saved on the PC that runs SC Data Tunnel." : `Not saved: ${result.error}`);
+    }
+    savingRef.current = false;
+    setSaving(false);
+    // A change from elsewhere that came in during the save was skipped by check().
+    if (saved) void check();
+  };
 
-  const dismissRemote = useCallback(() => setRemote(null), []);
+  const dismissRemote = () => setRemote(null);
 
   return { status, error, warnings, remote, saving, saveError, load, save, dismissRemote };
 }

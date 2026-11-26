@@ -1,4 +1,3 @@
-import { memo, useCallback } from "react";
 import type { SectionState } from "../types";
 import { formatAge } from "../useTelemetry";
 import { Card } from "./Card";
@@ -15,9 +14,9 @@ interface Props {
   onToggleFullscreen: (name: string) => void;
 }
 
-export const SectionCard = memo(function SectionCard({ name, section, now, fullscreen, onToggleFullscreen }: Props) {
+export function SectionCard({ name, section, now, fullscreen, onToggleFullscreen }: Props) {
   const stale = section.updatedAt !== null && now - Date.parse(section.updatedAt) > STALE_AFTER_MS;
-  const toggleFullscreen = useCallback(() => onToggleFullscreen(name), [onToggleFullscreen, name]);
+  const toggleFullscreen = () => onToggleFullscreen(name);
 
   return (
     <Card
@@ -36,4 +35,4 @@ export const SectionCard = memo(function SectionCard({ name, section, now, fulls
       )}
     </Card>
   );
-});
+}

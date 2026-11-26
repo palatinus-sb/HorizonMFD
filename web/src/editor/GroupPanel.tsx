@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from "react";
+import {  } from "react";
 import { isGroupDisabled, widgetsInGroup } from "../layout/groups";
 import type { Condition, Group, GroupFrame, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -39,29 +39,25 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
   const id = group.id;
-  const patch = useCallback((p: GroupPatch, field: string) => apply((l) => updateGroup(l, id, p), `${id}:${field}`), [apply, id]);
+  const patch = (p: GroupPatch, field: string) => apply((l) => updateGroup(l, id, p), `${id}:${field}`);
 
-  const onTitle = useCallback((title: string | undefined) => patch({ title }, "title"), [patch]);
-  const onPlacement = useCallback((titlePlacement: Placement) => patch({ titlePlacement: titlePlacement === "top-left" ? undefined : titlePlacement }, "titlePlacement"), [patch]);
-  const onFrame = useCallback((frame: GroupFrame) => patch({ frame }, "frame"), [patch]);
-  const setStyle = useCallback(
-    (p: Partial<NonNullable<Group["style"]>>, field: string) => {
-      const next = withPatch(group.style ?? {}, p);
-      patch({ style: Object.keys(next).length > 0 ? next : undefined }, `style.${field}`);
-    },
-    [group.style, patch],
-  );
-  const onBackground = useCallback((background: string | undefined) => setStyle({ background }, "background"), [setStyle]);
-  const onBorder = useCallback((border: string | undefined) => setStyle({ border }, "border"), [setStyle]);
-  const onClassName = useCallback((className: string | undefined) => patch({ className: className?.trim() || undefined }, "className"), [patch]);
-  const onDisabledWhen = useCallback((disabledWhen: Condition | undefined) => patch({ disabledWhen }, "disabledWhen"), [patch]);
-  const ungroup = useCallback(() => {
+  const onTitle = (title: string | undefined) => patch({ title }, "title");
+  const onPlacement = (titlePlacement: Placement) => patch({ titlePlacement: titlePlacement === "top-left" ? undefined : titlePlacement }, "titlePlacement");
+  const onFrame = (frame: GroupFrame) => patch({ frame }, "frame");
+  const setStyle = (p: Partial<NonNullable<Group["style"]>>, field: string) => {
+    const next = withPatch(group.style ?? {}, p);
+    patch({ style: Object.keys(next).length > 0 ? next : undefined }, `style.${field}`);
+  };
+  const onBackground = (background: string | undefined) => setStyle({ background }, "background");
+  const onBorder = (border: string | undefined) => setStyle({ border }, "border");
+  const onDisabledWhen = (disabledWhen: Condition | undefined) => patch({ disabledWhen }, "disabledWhen");
+  const ungroup = () => {
     apply((l) => deleteGroup(l, id));
     select(null);
-  }, [apply, select, id]);
+  };
   const selectMembers = useEditor((s) => s.selectWidgets);
-  const members = useMemo(() => widgetsInGroup(group, page.widgets), [group, page.widgets]);
-  const pickMembers = useCallback(() => selectMembers(members.map((w) => w.id)), [selectMembers, members]);
+  const members = widgetsInGroup(group, page.widgets);
+  const pickMembers = () => selectMembers(members.map((w) => w.id));
   const dimmed = isGroupDisabled(group, ctx);
   const { w, h } = group.position;
 
@@ -89,7 +85,6 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
         <Row label="Frame">{(fid) => <SelectField id={fid} value={group.frame} options={FRAMES} onChange={onFrame} />}</Row>
         <Row label="Fill">{(fid) => <ColorField id={fid} value={group.style?.background} onChange={onBackground} theme={layout.theme} />}</Row>
         <Row label="Frame color">{(fid) => <ColorField id={fid} value={group.style?.border} onChange={onBorder} theme={layout.theme} />}</Row>
-        <Row label="CSS class">{(fid) => <TextField id={fid} value={group.className} onChange={onClassName} placeholder="for custom CSS (later)" maxLength={64} />}</Row>
         <Hint>The frame styles get their designed looks with the widget looks; for now they all draw as a line.</Hint>
       </PanelSection>
       <PanelSection>
@@ -113,13 +108,13 @@ export function MultiPanel({ layout, page, ids }: MultiProps) {
   const select = useEditor((s) => s.select);
   const selectGroup = useEditor((s) => s.selectGroup);
   const box = groupBoxFor(page, layout.grid, ids);
-  const group = useCallback(() => {
+  const group = () => {
     const result = groupWidgets(useEditor.getState().layout!, page.id, ids);
     if (!result) return;
     apply(() => result.layout);
     selectGroup(result.id);
-  }, [apply, selectGroup, page.id, ids]);
-  const clear = useCallback(() => select(null), [select]);
+  };
+  const clear = () => select(null);
 
   return (
     <PanelSection>

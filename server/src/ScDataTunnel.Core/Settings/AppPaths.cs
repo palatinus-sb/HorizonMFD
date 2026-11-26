@@ -10,6 +10,13 @@ public static class AppPaths
 
     public static string LogDir => Path.Combine(AppDataDir, "logs");
 
+    /// <summary>
+    /// Manual backups (settings page): in Documents, not the app data folder, so they outlive an
+    /// uninstall that removes that folder.
+    /// </summary>
+    public static string BackupDir =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), AppName, "backups");
+
     /// <summary>Resolves a possibly relative directory against the app's base directory, then the working directory.</summary>
     /// <remarks>The result has no trailing separator (except for a drive root).</remarks>
     public static string ResolveDir(string dir)

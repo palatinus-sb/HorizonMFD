@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,6 +16,32 @@ public sealed record WebRoot(string Path);
 internal static class StaticFiles
 {
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
+
+    // The installable-app files at the site root (vite-plugin-pwa, vite.config.ts).
+    public const string ManifestPath = "/manifest.webmanifest";
+    public const string AppleTouchIconPath = "/apple-touch-icon.png";
+    public const string IconsPrefix = "/icons";
+    public const string ServiceWorkerPath = "/sw.js";
+
+    /// <summary>
+    /// The manifest and icons: open to unpaired devices too, since browsers fetch the manifest without
+    /// cookies, and Add to Home Screen happens before pairing in the new app.
+    /// </summary>
+    public static bool IsInstallFile(PathString path) =>
+        path.Equals(ManifestPath, StringComparison.OrdinalIgnoreCase)
+        || path.Equals(AppleTouchIconPath, StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(IconsPrefix, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The manifest, icons and service worker at the site root.</summary>
+    public static void MapInstallFiles(IEndpointRouteBuilder app)
+    {
+        foreach (var file in new[] { ManifestPath, AppleTouchIconPath, ServiceWorkerPath })
+        {
+            app.MapGet(file, (HttpContext ctx) => Serve(ctx, file, fallbackToIndex: false));
+        }
+        app.MapGet("/workbox-{hash}.js", (HttpContext ctx, string hash) => Serve(ctx, $"/workbox-{hash}.js", fallbackToIndex: false));
+        app.MapGet(IconsPrefix + "/{**path}", (HttpContext ctx, string? path) => Serve(ctx, $"{IconsPrefix}/{path}", fallbackToIndex: false));
+    }
 
     /// <summary>index.html, for the app's client routes.</summary>
     public static Task ServeIndex(HttpContext ctx) => Serve(ctx, "");

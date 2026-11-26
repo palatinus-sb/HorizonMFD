@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { SetupFixResult, SetupReport } from "./types";
-import { GUARD_HEADER } from "../api";
+import { GUARD_HEADER, settle } from "../api";
 
 /** Polls the setup checks, and applies fixes. */
 export function useSetupChecks(intervalMs = 2000) {
@@ -10,16 +10,13 @@ export function useSetupChecks(intervalMs = 2000) {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      try {
-        const res = await fetch("/setup/checks", { cache: "no-store" });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const body = (await res.json()) as SetupReport;
-        if (!cancelled) {
-          setReport(body);
-          setError(null);
-        }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+      const result = await settle(fetchChecks);
+      if (cancelled) return;
+      if (result.ok) {
+        setReport(result.value);
+        setError(null);
+      } else {
+        setError(result.error);
       }
     };
     void load();
@@ -30,16 +27,24 @@ export function useSetupChecks(intervalMs = 2000) {
     };
   }, [intervalMs]);
 
-  const applyFix = useCallback(async (id: string): Promise<SetupFixResult> => {
-    try {
-      const res = await fetch(`/setup/fixes/${encodeURIComponent(id)}`, { method: "POST", headers: GUARD_HEADER });
-      const body = (await res.json()) as Partial<SetupFixResult> & { error?: string };
-      if (body.report) setReport(body.report);
-      return { ok: res.ok && !!body.ok, message: body.message ?? body.error ?? `HTTP ${res.status}` };
-    } catch (e) {
-      return { ok: false, message: e instanceof Error ? e.message : String(e) };
-    }
-  }, []);
+  const applyFix = async (id: string): Promise<SetupFixResult> => {
+    const result = await settle(() => postFix(id));
+    if (!result.ok) return { ok: false, message: result.error };
+    if (result.value.report) setReport(result.value.report);
+    return result.value;
+  };
 
   return { report, error, applyFix };
+}
+
+async function fetchChecks(): Promise<SetupReport> {
+  const res = await fetch("/setup/checks", { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as SetupReport;
+}
+
+async function postFix(id: string): Promise<SetupFixResult> {
+  const res = await fetch(`/setup/fixes/${encodeURIComponent(id)}`, { method: "POST", headers: GUARD_HEADER });
+  const body = (await res.json()) as Partial<SetupFixResult> & { error?: string };
+  return { ok: res.ok && !!body.ok, message: body.message ?? body.error ?? `HTTP ${res.status}`, report: body.report };
 }

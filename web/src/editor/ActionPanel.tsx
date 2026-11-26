@@ -1,5 +1,4 @@
 import styled from "@emotion/styled";
-import { useCallback, useMemo } from "react";
 import type { InputAction, KeyCombo } from "../layout/types";
 import { ACTION_KINDS, actionOfKind, actionProblems, EMPTY_COMBO, LIMITS, type ActionKind } from "./actions";
 import type { PanelProps } from "./ContentPanel";
@@ -37,17 +36,14 @@ type Sequence = Extract<InputAction, { kind: "sequence" }>;
 export function ActionPanel({ widget, onPatch }: Pick<PanelProps, "widget" | "onPatch">) {
   const action = widget.action;
   const { keys, known, error } = useKeyNames();
-  const choices = useMemo<Option<Choice>[]>(
-    () => [
-      { value: "none", label: "Nothing (display only)" },
-      ...ACTION_KINDS.map(({ kind, label }) => ({ value: kind, label: kind === "scAction" ? `${label} (with keybinds, later)` : label, disabled: kind === "scAction" && action?.kind !== "scAction" })),
-    ],
-    [action?.kind],
-  );
+  const choices: Option<Choice>[] = [
+    { value: "none", label: "Nothing (display only)" },
+    ...ACTION_KINDS.map(({ kind, label }) => ({ value: kind, label: kind === "scAction" ? `${label} (with keybinds, later)` : label, disabled: kind === "scAction" && action?.kind !== "scAction" })),
+  ];
 
-  const set = useCallback((next: InputAction | undefined, field: string) => onPatch({ action: next }, `action.${field}`), [onPatch]);
-  const onKind = useCallback((kind: Choice) => set(kind === "none" ? undefined : actionOfKind(kind, action), "kind"), [action, set]);
-  const problems = useMemo(() => (action ? actionProblems(action, known) : []), [action, known]);
+  const set = (next: InputAction | undefined, field: string) => onPatch({ action: next }, `action.${field}`);
+  const onKind = (kind: Choice) => set(kind === "none" ? undefined : actionOfKind(kind, action), "kind");
+  const problems = action ? actionProblems(action, known) : [];
 
   return (
     <PanelSection>
@@ -78,11 +74,8 @@ interface FieldsProps<T> {
 }
 
 function TapFields({ action, keys, onChange }: FieldsProps<Tap>) {
-  const onKeys = useCallback((combo: KeyCombo) => onChange({ ...action, keys: combo }, "keys"), [action, onChange]);
-  const onDuration = useCallback(
-    (durationMs: number | undefined) => onChange(durationMs === undefined ? { kind: "tap", keys: action.keys } : { ...action, durationMs }, "duration"),
-    [action, onChange],
-  );
+  const onKeys = (combo: KeyCombo) => onChange({ ...action, keys: combo }, "keys");
+  const onDuration = (durationMs: number | undefined) => onChange(durationMs === undefined ? { kind: "tap", keys: action.keys } : { ...action, durationMs }, "duration");
   return (
     <>
       <KeyComboField value={action.keys} onChange={onKeys} keys={keys} />
@@ -94,7 +87,7 @@ function TapFields({ action, keys, onChange }: FieldsProps<Tap>) {
 }
 
 function HoldFields({ keysValue, keys, onChange }: { keysValue: KeyCombo; keys: string[] | null; onChange: (action: InputAction, field: string) => void }) {
-  const onKeys = useCallback((combo: KeyCombo) => onChange({ kind: "hold", keys: combo }, "keys"), [onChange]);
+  const onKeys = (combo: KeyCombo) => onChange({ kind: "hold", keys: combo }, "keys");
   return (
     <>
       <KeyComboField value={keysValue} onChange={onKeys} keys={keys} />
@@ -104,9 +97,9 @@ function HoldFields({ keysValue, keys, onChange }: { keysValue: KeyCombo; keys: 
 }
 
 function LongPressFields({ action, keys, onChange }: FieldsProps<LongPress>) {
-  const onTap = useCallback((tap: KeyCombo) => onChange({ ...action, tap }, "tap"), [action, onChange]);
-  const onLong = useCallback((long: KeyCombo) => onChange({ ...action, long }, "long"), [action, onChange]);
-  const onThreshold = useCallback((thresholdMs: number | undefined) => onChange({ ...action, thresholdMs: thresholdMs ?? 500 }, "threshold"), [action, onChange]);
+  const onTap = (tap: KeyCombo) => onChange({ ...action, tap }, "tap");
+  const onLong = (long: KeyCombo) => onChange({ ...action, long }, "long");
+  const onThreshold = (thresholdMs: number | undefined) => onChange({ ...action, thresholdMs: thresholdMs ?? 500 }, "threshold");
   return (
     <>
       <Hint>A short press taps the first key; holding it past the time holds the second until released.</Hint>
@@ -120,8 +113,8 @@ function LongPressFields({ action, keys, onChange }: FieldsProps<LongPress>) {
 }
 
 function SequenceFields({ action, keys, onChange }: FieldsProps<Sequence>) {
-  const setSteps = useCallback((steps: Sequence["steps"], field: string) => onChange({ kind: "sequence", steps }, field), [onChange]);
-  const add = useCallback(() => setSteps([...action.steps, { keys: EMPTY_COMBO, delayMs: 100 }], "steps.add"), [action.steps, setSteps]);
+  const setSteps = (steps: Sequence["steps"], field: string) => onChange({ kind: "sequence", steps }, field);
+  const add = () => setSteps([...action.steps, { keys: EMPTY_COMBO, delayMs: 100 }], "steps.add");
   return (
     <>
       <Hint>Each key is tapped after its wait. Lifting the finger doesn't stop the sequence.</Hint>
@@ -146,23 +139,17 @@ interface StepProps {
 
 function StepFields({ index, steps, keys, onChange }: StepProps) {
   const step = steps[index];
-  const replace = useCallback(
-    (patch: Partial<Sequence["steps"][number]>, field: string) => onChange(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)), `steps.${index}.${field}`),
-    [steps, index, onChange],
-  );
-  const onKeys = useCallback((combo: KeyCombo) => replace({ keys: combo }, "keys"), [replace]);
-  const onDelay = useCallback((delayMs: number | undefined) => replace({ delayMs: delayMs ?? 0 }, "delay"), [replace]);
-  const move = useCallback(
-    (to: number) => {
-      const next = [...steps];
-      [next[index], next[to]] = [next[to], next[index]];
-      onChange(next, "steps.move");
-    },
-    [steps, index, onChange],
-  );
-  const up = useCallback(() => move(index - 1), [move, index]);
-  const down = useCallback(() => move(index + 1), [move, index]);
-  const remove = useCallback(() => onChange(steps.filter((_, i) => i !== index), "steps.remove"), [steps, index, onChange]);
+  const replace = (patch: Partial<Sequence["steps"][number]>, field: string) => onChange(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)), `steps.${index}.${field}`);
+  const onKeys = (combo: KeyCombo) => replace({ keys: combo }, "keys");
+  const onDelay = (delayMs: number | undefined) => replace({ delayMs: delayMs ?? 0 }, "delay");
+  const move = (to: number) => {
+    const next = [...steps];
+    [next[index], next[to]] = [next[to], next[index]];
+    onChange(next, "steps.move");
+  };
+  const up = () => move(index - 1);
+  const down = () => move(index + 1);
+  const remove = () => onChange(steps.filter((_, i) => i !== index), "steps.remove");
   return (
     <Step>
       <header>

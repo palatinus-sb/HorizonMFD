@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { deleteImage, errorMessage, listImages, uploadImage, type ImageInfo } from "../api";
 import { iconImage, imageUrl, layoutUsesImage } from "../layout/icons";
 import type { IconRef } from "../layout/types";
@@ -94,54 +94,48 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const layout = useEditor((s) => s.layout);
 
-  const reload = useCallback(async () => {
+  const reload = async () => {
     try {
       setImages(await listImages());
     } catch (e) {
       setError(`Could not load the images: ${errorMessage(e)}`);
     }
-  }, []);
+  };
   useEffect(() => {
     void reload();
   }, [reload]);
 
-  const openFiles = useCallback(() => fileInput.current?.click(), []);
-  const onFiles = useCallback(
-    async (e: ChangeEvent<HTMLInputElement>) => {
-      const files = [...(e.target.files ?? [])];
-      e.target.value = "";
-      if (files.length === 0) return;
-      setBusy(true);
-      setError(null);
-      let last: string | undefined;
-      for (const file of files) {
-        const result = await uploadImage(file);
-        if (result.ok) last = result.image.name;
-        else setError(`${file.name}: ${result.error}`);
-      }
-      setBusy(false);
-      await reload();
-      if (last) onChange({ image: last });
-    },
-    [reload, onChange],
-  );
+  const openFiles = () => fileInput.current?.click();
+  const onFiles = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = "";
+    if (files.length === 0) return;
+    setBusy(true);
+    setError(null);
+    let last: string | undefined;
+    for (const file of files) {
+      const result = await uploadImage(file);
+      if (result.ok) last = result.image.name;
+      else setError(`${file.name}: ${result.error}`);
+    }
+    setBusy(false);
+    await reload();
+    if (last) onChange({ image: last });
+  };
 
-  const onNone = useCallback(() => onChange(undefined), [onChange]);
-  const onPick = useCallback((e: MouseEvent<HTMLButtonElement>) => onChange({ image: e.currentTarget.dataset.name! }), [onChange]);
-  const onRemove = useCallback(
-    async (e: MouseEvent<HTMLButtonElement>) => {
-      const name = e.currentTarget.dataset.name!;
-      const used = layout && layoutUsesImage(layout, name);
-      const question = used
-        ? `Remove ${name} from the PC? This layout uses it, and so may others: those icons will be blank.`
-        : `Remove ${name} from the PC? Other layouts that use it will show a blank icon.`;
-      if (!window.confirm(question)) return;
-      setError(await deleteImage(name));
-      if (name === selected) onChange(undefined);
-      await reload();
-    },
-    [layout, selected, onChange, reload],
-  );
+  const onNone = () => onChange(undefined);
+  const onPick = (e: MouseEvent<HTMLButtonElement>) => onChange({ image: e.currentTarget.dataset.name! });
+  const onRemove = async (e: MouseEvent<HTMLButtonElement>) => {
+    const name = e.currentTarget.dataset.name!;
+    const used = layout && layoutUsesImage(layout, name);
+    const question = used
+      ? `Remove ${name} from the PC? This layout uses it, and so may others: those icons will be blank.`
+      : `Remove ${name} from the PC? Other layouts that use it will show a blank icon.`;
+    if (!window.confirm(question)) return;
+    setError(await deleteImage(name));
+    if (name === selected) onChange(undefined);
+    await reload();
+  };
 
   return (
     <>

@@ -1,3 +1,4 @@
+import { normalizeTheme } from "./theme";
 import { LAYOUT_VERSION, type Layout, type Page } from "./types";
 
 export interface NormalizedLayout {
@@ -44,9 +45,10 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
     return { id: page?.id || `page-${index + 1}`, name, widgets, groups: groups.map((g) => ({ ...g, frame: g.frame ?? "line" })) };
   });
   if (pages.length === 0) pages.push({ id: "page-1", name: "Page 1", groups: [], widgets: [] });
+  const theme = normalizeTheme(input.theme, warnings);
 
   return {
-    layout: { ...input, id: String(input.id ?? ""), version: input.version ?? LAYOUT_VERSION, name: String(input.name ?? "Layout"), grid, pages } as Layout,
+    layout: { ...input, id: String(input.id ?? ""), version: input.version ?? LAYOUT_VERSION, name: String(input.name ?? "Layout"), grid, pages, theme } as Layout,
     warnings,
   };
 }

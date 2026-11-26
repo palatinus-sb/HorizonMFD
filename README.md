@@ -90,7 +90,7 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 - The side panel edits the selected widget: *Content* (text with `{value}` placeholders, a
   smaller subtitle line, alignment, the icon, the telemetry field from a searchable field picker
   with live values, format, range and zones, display options), *Look* (colors, text size) and *Action* (the key to press, with *Record key*). With
-  nothing selected it edits the layout's name and grid.
+  nothing selected it edits the layout's name, grid and theme.
 - *States* sets when a widget is *disabled*, *processing* or *active* (checked in that order), each
   with a condition over any telemetry fields (rules joined by *all* or *any*, each one negatable,
   with a live ✓/✗) and its own text, subtitle, icon, colors and animation, plus the *idle* look and the
@@ -105,6 +105,11 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 - Bars and gauge needles glide between values, and the numbers of bars, gauges and readouts change
   at most about 5 times a second so they stay readable. *Smooth changes* turns this off per widget
   (`"smooth": false` in `display`).
+- Themes: a preset (Default, Amber, Ice, Crimson) and the colors the viewer draws with (background,
+  widgets, borders, group frames, text, links, and the active, processing and not-sent states), plus
+  named colors of the layout's own. The first swatches in any color field are the theme's: picking
+  one stores a reference (shown as `theme: accent`, saved as `var(--theme-accent)`), so the widget
+  follows the theme when that color changes.
 - Pages: add, rename (double-click a tab), move and delete.
 - Undo and redo (Ctrl+Z, Ctrl+Y), Delete, Ctrl+D (duplicate), arrow keys (move; with Shift, resize).
 - **Save** (Ctrl+S) writes the layout to the PC. If it was changed elsewhere in the meantime
@@ -114,6 +119,15 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 The settings page, `/settings` (tray → *Settings…*, this PC only), edits `settings.json`: the
 channel, game folder and telemetry address, LAN access and port, bringing the game to the front,
 sending key presses when the game isn't focused, and update checks. Most changes apply after a restart, which *Restart now* does from the page.
+It also has:
+- *Protos*: which protos decode the telemetry and for which build, *Re-extract now* (scans the game's
+  exe again, for when the telemetry looks wrong after a patch) and *Export .proto files* (a zip of
+  the `.proto` files rebuilt from the protos in use, plus `descriptors.binpb` for
+  `protoc --descriptor_set_in`).
+- *Backups*: *Back up now* writes a zip of the layouts, their images and `settings.json` to
+  `Documents\sc-data-tunnel\backups\`, named with the date and time. Paired devices aren't included.
+  The list has *Restore*, which asks first, then replaces the current layouts and settings. Backups are
+  only made when asked for, and uninstalling never deletes them.
 
 
 #### Key presses
@@ -143,6 +157,13 @@ viewer keeps that orientation: in full screen it locks the screen where the brow
 On a screen of another shape, the viewer keeps the layout's proportions (letterboxed) and says
 which screen the layout was made for.
 
+On a phone or tablet, *Add to Home Screen* (Safari's share menu, or Chrome's menu) installs the viewer
+as an app that opens full screen on `/view`. The home screen app keeps its own cookies, so pair it
+once more from there. The viewer keeps the screen on while it is open: with the Wake Lock API where
+the browser allows it (only on the PC itself, since the LAN address isn't HTTPS), and otherwise by
+playing a tiny silent video in a loop, which starts with the first tap. A ☀ in the toolbar shows
+it is working.
+
 The viewer talks to the PC over one WebSocket (SignalR, `/hub`). Telemetry arrives there the same
 way as on the SSE stream, along with layout changes and key presses. The hub only accepts this PC and paired
 devices, from the app's own pages.
@@ -159,7 +180,10 @@ Installed copies check GitHub Releases 30 s after start and then every 6 hours, 
 versions in the background. When one is ready, the tray menu shows *Restart to update to …*. A
 downloaded update is also applied the next time the app starts. Set `checkForUpdates` to `false`
 to turn the automatic checks off. Uninstall from *Settings → Apps*. This also removes the
-*Start with Windows* entry. Settings and logs in `%APPDATA%\sc-data-tunnel\` are kept.
+*Start with Windows* entry, and asks whether to remove the firewall rule, the game setup changes
+(the environment variable and the `user.cfg` lines) and the app data in
+`%APPDATA%\sc-data-tunnel\` (layouts, settings, paired devices, logs, proto cache). Nothing is ticked
+at first, and the question closes after 22 s, keeping everything. Backups in Documents are kept.
 
 **Releasing:** push a version tag (`git tag v0.2.0 && git push origin v0.2.0`). The
 [release workflow](.github/workflows/release.yml) builds the debug page, runs the tests, publishes,
@@ -170,7 +194,8 @@ packs with Velopack (including a delta from the previous release) and uploads th
 Protos are taken from the game rather than from `proto/`. Reflection is tried once per start (the
 game doesn't offer it as of 4.10). Otherwise the descriptors are extracted from `StarCitizen.exe`
 once per game build and cached in `%APPDATA%\sc-data-tunnel\protos\<channel>\<buildId>\`. The protos
-in `proto/sc/game/telemetry/v1/` are compiled in at build time and are only a fallback. Endpoint
+in `proto/sc/game/telemetry/v1/` are compiled in at build time and are only a fallback. The settings
+page can extract them again and export them as `.proto` files. Endpoint
 sections are derived from the fields of `TelemetryStreamResponse`.
 
 ### Build and run
@@ -270,6 +295,14 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `GET /settings/values` | This PC only, same-origin: `file` (the edited settings as in `settings.json`), `running` (what the app runs on), `next` (what a restart would use), `envOverrides`, `restartPending`, `liveSettings`, `canRestart`, `path` |
 | `PUT /settings/values` | This PC only, with `X-Sc-Data-Tunnel: 1`: JSON `{ grpcAddress, channel, gameDir, httpHost, httpPort, bringGameToFront, checkForUpdates, sendWhenNotFocused }`. Returns `{ restartRequired, warnings }`, or `400 { error, errors }` naming each bad setting. Other settings in the file are kept |
 | `POST /settings/restart` | This PC only, with `X-Sc-Data-Tunnel: 1`: restarts the tray app (`202`), or `409` when it can't (headless) |
+| `GET /settings/protos` | This PC only: `source`, `build`, `extracting`, `lastError`, `lastExtractedAt`, `install` (`channel`, `exePath`), `cached` builds, `cacheDir` |
+| `POST /settings/protos/reextract` | This PC only, with `X-Sc-Data-Tunnel: 1`: scans the game's exe again (`202`; `409` while one runs). Poll `GET /settings/protos` for the result |
+| `GET /settings/protos/export` | This PC only: a zip of the `.proto` files rebuilt from the protos in use, and `descriptors.binpb` |
+| `GET /settings/backups` | This PC only: `folder`, `canOpenFolder`, `backups` (`name`, `size`, `createdAt`, newest first) |
+| `POST /settings/backups` | This PC only, with `X-Sc-Data-Tunnel: 1`: writes a backup, `201 { backup }` |
+| `POST /settings/backups/<name>/restore` | This PC only, with `X-Sc-Data-Tunnel: 1`: replaces the layouts, images and settings with the backup's. `{ restartRequired, layouts, images }`, or `400 { error }` with nothing changed |
+| `POST /settings/backups/open-folder` | This PC only, with `X-Sc-Data-Tunnel: 1`: opens the backups folder in Explorer (`409` when headless) |
+| `GET /manifest.webmanifest`, `/icons/…`, `/sw.js` | The installable app's manifest and icons (open to unpaired devices) and service worker |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
 The client reconnects automatically (backoff 1s → 15s).

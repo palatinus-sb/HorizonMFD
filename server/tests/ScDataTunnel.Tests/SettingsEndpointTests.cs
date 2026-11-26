@@ -1,9 +1,12 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ScDataTunnel.Core;
+using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Settings;
 
 namespace ScDataTunnel.Tests;
@@ -21,6 +24,12 @@ internal sealed class FakeAppControl : IAppControl
         Restarts++;
         Restarted.TrySetResult();
     }
+
+    public bool CanOpenFolder { get; set; } = true;
+
+    public List<string> OpenedFolders { get; } = [];
+
+    public void OpenFolder(string path) => OpenedFolders.Add(path);
 }
 
 public sealed class SettingsStoreTests
@@ -154,6 +163,47 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
         ["checkForUpdates"] = true,
         ["sendWhenNotFocused"] = false,
     };
+
+    [Fact]
+    public async Task Reports_the_protos_in_use()
+    {
+        var response = await Send(HttpMethod.Get, "/settings/protos", guard: false);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var info = JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal("bundled", info["source"]!.GetValue<string>());
+        Assert.False(info["extracting"]!.GetValue<bool>());
+        Assert.Empty(info["cached"]!.AsArray());
+        Assert.Null(info["install"]);
+    }
+
+    [Fact]
+    public async Task Exports_the_protos_as_a_zip()
+    {
+        var response = await Send(HttpMethod.Get, "/settings/protos/export", guard: false);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/zip", response.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("sc-telemetry-protos-bundled.zip", response.Content.Headers.ContentDisposition!.FileName!.Trim('"'));
+
+        using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync(Ct));
+        Assert.Contains(zip.Entries, e => e.FullName == "descriptors.binpb");
+        var api = zip.GetEntry("sc/game/telemetry/v1/api.proto");
+        Assert.NotNull(api);
+        using var reader = new StreamReader(api.Open());
+        var text = await reader.ReadToEndAsync(Ct);
+        Assert.StartsWith("""syntax = "proto3";""", text);
+        Assert.Contains("""import "sc/game/telemetry/v1/types.proto";""", text);
+    }
+
+    [Fact]
+    public async Task Reextract_is_a_local_write()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "/settings/protos/reextract", guard: false)).StatusCode);
+        var response = await Send(HttpMethod.Post, "/settings/protos/reextract");
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.True(_t.App.Services.GetRequiredService<ProtoResolver>().Status.Extracting);
+        // One at a time.
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "/settings/protos/reextract")).StatusCode);
+    }
 
     [Fact]
     public async Task Reads_and_saves_on_this_pc()

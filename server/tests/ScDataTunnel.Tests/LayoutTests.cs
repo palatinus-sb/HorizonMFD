@@ -8,11 +8,13 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core;
+using ScDataTunnel.Core.Backup;
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Input;
 using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Layouts;
 using ScDataTunnel.Core.Pairing;
+using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Settings;
 using ScDataTunnel.Core.Store;
 
@@ -78,6 +80,8 @@ internal sealed class TestApp : IAsyncDisposable
         builder.Services.AddSingleton(new LayoutStore(dataDir));
         builder.Services.AddSingleton(new ImageStore(dataDir));
         builder.Services.AddSingleton(new SettingsStore(dataDir, settings, getEnv: _ => null));
+        builder.Services.AddSingleton(new ProtoCache(Path.Combine(dataDir, "protos")));
+        builder.Services.AddSingleton(sp => new BackupService(Path.Combine(dataDir, "backups"), sp.GetRequiredService<LayoutStore>(), sp.GetRequiredService<ImageStore>(), sp.GetRequiredService<SettingsStore>()));
         builder.Services.AddSingleton<IAppControl>(new FakeAppControl());
         var locator = new FakeLocator();
         builder.Services.AddSingleton<IInputSink>(new RecordingSink());

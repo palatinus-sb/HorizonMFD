@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { Fragment, useCallback, type DragEvent, type MouseEvent } from "react";
+import { Fragment, type DragEvent, type MouseEvent } from "react";
 import type { WidgetType } from "../layout/types";
 
 /** Drag data from the palette: the type is in the format name, since drag-over can only read formats. */
@@ -87,12 +87,12 @@ interface Props {
 
 /** The widget types: click one to put it in the first free spot, or drag it onto a cell. */
 export function Palette({ onAdd, disabled }: Props) {
-  const click = useCallback((e: MouseEvent<HTMLButtonElement>) => onAdd(e.currentTarget.dataset.type as WidgetType), [onAdd]);
-  const dragStart = useCallback((e: DragEvent<HTMLButtonElement>) => {
+  const click = (e: MouseEvent<HTMLButtonElement>) => onAdd(e.currentTarget.dataset.type as WidgetType);
+  const dragStart = (e: DragEvent<HTMLButtonElement>) => {
     const type = e.currentTarget.dataset.type!;
     e.dataTransfer.setData(DRAG_PREFIX + type, type);
     e.dataTransfer.effectAllowed = "copy";
-  }, []);
+  };
 
   return (
     <Nav aria-label="Add a widget">

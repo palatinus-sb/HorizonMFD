@@ -1,5 +1,4 @@
 import styled from "@emotion/styled";
-import { useCallback, useMemo } from "react";
 import { evaluate } from "../layout/conditions";
 import type { Condition, ValueRef } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -101,16 +100,13 @@ export function ConditionEditor({ value, onChange, ctx, emptyText = "Choose a fi
   const items = value ? itemsOf(value) : [];
   const grouped = value !== undefined && isGroup(value);
 
-  const onKind = useCallback((kind: GroupKind) => value && onChange(setGroupKind(value, kind)), [value, onChange]);
-  const onItem = useCallback(
-    (index: number, next: Condition | undefined) => {
-      if (!value) return;
-      onChange(next === undefined ? removeItem(value, index) : replaceItem(value, index, next));
-    },
-    [value, onChange],
-  );
-  const onAdd = useCallback((item: Condition) => onChange(addItem(value, item)), [value, onChange]);
-  const onAddGroup = useCallback((item: Condition) => onChange(addItem(value, { any: [item] })), [value, onChange]);
+  const onKind = (kind: GroupKind) => value && onChange(setGroupKind(value, kind));
+  const onItem = (index: number, next: Condition | undefined) => {
+    if (!value) return;
+    onChange(next === undefined ? removeItem(value, index) : replaceItem(value, index, next));
+  };
+  const onAdd = (item: Condition) => onChange(addItem(value, item));
+  const onAddGroup = (item: Condition) => onChange(addItem(value, { any: [item] }));
 
   return (
     <Items>
@@ -132,14 +128,11 @@ export function ConditionEditor({ value, onChange, ctx, emptyText = "Choose a fi
 /** The field picker, turned into a new rule once a field is chosen. */
 function AddRule({ onAdd, ctx, text }: { onAdd: (rule: Rule) => void; ctx: ValueContext; text: string }) {
   const { data: schema } = useSchema();
-  const pick = useCallback(
-    (ref: ValueRef | undefined, node?: FieldNode) => {
-      if (!ref) return;
-      const info = schema ? fieldAt(schema, ref.section, ref.path) : undefined;
-      onAdd(newRule(ref, node?.kind ?? info?.kind, node?.enumValues ?? info?.enumValues));
-    },
-    [onAdd, schema],
-  );
+  const pick = (ref: ValueRef | undefined, node?: FieldNode) => {
+    if (!ref) return;
+    const info = schema ? fieldAt(schema, ref.section, ref.path) : undefined;
+    onAdd(newRule(ref, node?.kind ?? info?.kind, node?.enumValues ?? info?.enumValues));
+  };
   return <ValueRefField value={undefined} onChange={pick} sections={ctx.sections} emptyText={text} />;
 }
 
@@ -153,8 +146,8 @@ interface ItemProps {
 function ConditionItem({ index, item, onChange, ctx }: ItemProps) {
   const negated = isNegated(item);
   const body = inner(item);
-  const rewrap = useCallback((next: Condition | undefined) => onChange(index, next && (negated ? { not: next } : next)), [index, negated, onChange]);
-  const onNot = useCallback((not: boolean) => onChange(index, setNegated(item, not)), [index, item, onChange]);
+  const rewrap = (next: Condition | undefined) => onChange(index, next && (negated ? { not: next } : next));
+  const onNot = (not: boolean) => onChange(index, setNegated(item, not));
   const matches = evaluate(item, ctx);
 
   return (
@@ -181,38 +174,31 @@ function RuleRow({ rule, onChange, ctx }: { rule: Rule; onChange: (next: Conditi
   const kind = info?.kind;
   const enumValues = info?.enumValues;
 
-  const onField = useCallback(
-    (ref: ValueRef | undefined, node?: FieldNode) => {
-      if (!ref) {
-        onChange(undefined);
-        return;
-      }
-      const nextKind = node?.kind;
-      // Keep the operator (and value) when it still fits the new field.
-      if (opsFor(nextKind).includes(rule.op)) onChange({ ...rule, ref: { ...rule.ref, section: ref.section, path: ref.path } });
-      else onChange(newRule(ref, nextKind, node?.enumValues));
-    },
-    [rule, onChange],
-  );
+  const onField = (ref: ValueRef | undefined, node?: FieldNode) => {
+    if (!ref) {
+      onChange(undefined);
+      return;
+    }
+    const nextKind = node?.kind;
+    // Keep the operator (and value) when it still fits the new field.
+    if (opsFor(nextKind).includes(rule.op)) onChange({ ...rule, ref: { ...rule.ref, section: ref.section, path: ref.path } });
+    else onChange(newRule(ref, nextKind, node?.enumValues));
+  };
 
-  const ops = useMemo<Option<RuleOp>[]>(() => {
-    const list = opsFor(kind);
-    if (!list.includes(rule.op)) list.push(rule.op);
-    return list.map((op) => ({ value: op, label: OP_LABELS[op] }));
-  }, [kind, rule.op]);
-  const onOp = useCallback((op: RuleOp) => onChange(withOp(rule, op, kind, enumValues)), [rule, kind, enumValues, onChange]);
+  const opList = opsFor(kind);
+  if (!opList.includes(rule.op)) opList.push(rule.op);
+  const ops: Option<RuleOp>[] = opList.map((op) => ({ value: op, label: OP_LABELS[op] }));
+  const onOp = (op: RuleOp) => onChange(withOp(rule, op, kind, enumValues));
 
   const value = "value" in rule ? rule.value : undefined;
-  const setValue = useCallback((v: string | number | boolean) => onChange({ ref: rule.ref, op: rule.op, value: v } as Rule), [rule, onChange]);
-  const onText = useCallback((text: string | undefined) => setValue(coerceValue(text ?? "", kind)), [setValue, kind]);
-  const onNumber = useCallback((n: number | undefined) => setValue(n ?? 0), [setValue]);
-  const onBool = useCallback((b: "true" | "false") => setValue(b === "true"), [setValue]);
-  const onEnum = useCallback((v: string) => setValue(v), [setValue]);
-  const enumOptions = useMemo<Option<string>[]>(() => {
-    const values = enumValues ?? [];
-    const list = value !== undefined && !values.includes(String(value)) ? [String(value), ...values] : values;
-    return list.map((v) => ({ value: v, label: v }));
-  }, [enumValues, value]);
+  const setValue = (v: string | number | boolean) => onChange({ ref: rule.ref, op: rule.op, value: v } as Rule);
+  const onText = (text: string | undefined) => setValue(coerceValue(text ?? "", kind));
+  const onNumber = (n: number | undefined) => setValue(n ?? 0);
+  const onBool = (b: "true" | "false") => setValue(b === "true");
+  const onEnum = (v: string) => setValue(v);
+  const values = enumValues ?? [];
+  const enumList = value !== undefined && !values.includes(String(value)) ? [String(value), ...values] : values;
+  const enumOptions: Option<string>[] = enumList.map((v) => ({ value: v, label: v }));
 
   let valueField = null;
   if (takesValue(rule.op)) {

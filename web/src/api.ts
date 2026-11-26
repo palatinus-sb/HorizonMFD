@@ -8,6 +8,21 @@ export function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+export type Settled<T> = { ok: true; value: T } | { ok: false; error: string };
+
+/**
+ * Runs `task` and returns its result or its error message, never throwing. Components and hooks
+ * use this instead of try/catch, which the React Compiler mostly can't compile (it then skips the
+ * whole component, leaving its callbacks unmemoized).
+ */
+export async function settle<T>(task: () => Promise<T>): Promise<Settled<T>> {
+  try {
+    return { ok: true, value: await task() };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
 export type PutLayoutResult =
   | { ok: true; etag: string | null }
   /** Saved elsewhere since `base` (or, for a new one, the id is taken). `etag`: the stored version, null if none. */

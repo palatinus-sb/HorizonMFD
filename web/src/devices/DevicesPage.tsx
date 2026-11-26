@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
 import { QRCodeSVG } from "qrcode.react";
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
 import { Banner, Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
 import { ActionButton, CheckRow } from "../setup/CheckRow";
@@ -151,7 +151,7 @@ function PairingPanel({ info, now, onStart, starting }: PairingPanelProps) {
   const code: PairingCode | null = info.pairing && Date.parse(info.pairing.expiresAt) > now ? info.pairing : null;
   const secondsLeft = code ? Math.max(0, Math.round((Date.parse(code.expiresAt) - now) / 1000)) : 0;
   const pairUrl = code && url ? `${url}/pair?code=${code.code}` : null;
-  const chooseUrl = useCallback((e: ChangeEvent<HTMLSelectElement>) => setUrlIndex(Number(e.target.value)), []);
+  const chooseUrl = (e: ChangeEvent<HTMLSelectElement>) => setUrlIndex(Number(e.target.value));
 
   if (!info.lan) {
     return (
@@ -225,9 +225,9 @@ interface DeviceItemProps {
 /** The device's screen, with *New layout…* for it. */
 function ScreenLine({ device }: { device: PairedDevice }) {
   const [open, setOpen] = useState(false);
-  const toggle = useCallback(() => setOpen((o) => !o), []);
+  const toggle = () => setOpen((o) => !o);
   const screen = device.screen;
-  const size = useMemo(() => (screen ? { width: screen.width, height: screen.height } : null), [screen]);
+  const size = screen ? { width: screen.width, height: screen.height } : null;
   if (!screen || !size) {
     return <ScreenText>Screen not reported yet: open the viewer (/view) on the device.</ScreenText>;
   }
@@ -245,7 +245,7 @@ function ScreenLine({ device }: { device: PairedDevice }) {
 }
 
 function DeviceItem({ device, now, onRevoke }: DeviceItemProps) {
-  const revoke = useCallback(() => onRevoke(device), [device, onRevoke]);
+  const revoke = () => onRevoke(device);
   return (
     <DeviceRow>
       <div>
@@ -265,8 +265,8 @@ function DeviceItem({ device, now, onRevoke }: DeviceItemProps) {
 /** *New layout…* for this PC's screen, for a viewer open in a full-screen browser here. */
 function ThisPcPanel() {
   const [open, setOpen] = useState(false);
-  const toggle = useCallback(() => setOpen((o) => !o), []);
-  const screen = useMemo(() => ({ width: window.screen.width, height: window.screen.height }), []);
+  const toggle = () => setOpen((o) => !o);
+  const screen = { width: window.screen.width, height: window.screen.height };
   return (
     <Panel>
       <h2>This PC</h2>
@@ -294,7 +294,7 @@ export function DevicesPage() {
   /** Device ids known when pairing started, to notice the one that pairs. */
   const [watching, setWatching] = useState<Set<string> | null>(null);
 
-  const firewall = useMemo(() => report?.checks.find((c) => c.id === FIREWALL_CHECK), [report]);
+  const firewall = report?.checks.find((c) => c.id === FIREWALL_CHECK);
 
   useEffect(() => {
     if (!watching || !info) return;
@@ -305,40 +305,36 @@ export function DevicesPage() {
     }
   }, [info, watching]);
 
-  const start = useCallback(async () => {
+  const start = async () => {
     setBusy(true);
     setResult(null);
-    try {
-      setWatching(new Set(info?.devices.map((d) => d.id) ?? []));
-      const started = await startPairing();
-      if (typeof started === "string") setResult({ ok: false, message: started });
-    } finally {
-      setBusy(false);
-    }
-  }, [info, startPairing]);
+    setWatching(new Set(info?.devices.map((d) => d.id) ?? []));
+    // startPairing doesn't throw: a failure comes back as the message.
+    const started = await startPairing();
+    if (typeof started === "string") setResult({ ok: false, message: started });
+    setBusy(false);
+  };
 
-  const askFix = useCallback((fix: SetupFix) => setPending({ kind: "fix", fix }), []);
-  const askRevoke = useCallback((device: PairedDevice) => setPending({ kind: "revoke", device }), []);
-  const cancel = useCallback(() => setPending(null), []);
-  const dismissResult = useCallback(() => setResult(null), []);
+  const askFix = (fix: SetupFix) => setPending({ kind: "fix", fix });
+  const askRevoke = (device: PairedDevice) => setPending({ kind: "revoke", device });
+  const cancel = () => setPending(null);
+  const dismissResult = () => setResult(null);
 
-  const confirm = useCallback(async () => {
+  const confirm = async () => {
     if (!pending) return;
     const action = pending;
     setPending(null);
     setBusy(true);
     setResult(null);
-    try {
-      if (action.kind === "fix") {
-        setResult(await applyFix(action.fix.id));
-      } else {
-        const failed = await revoke(action.device.id);
-        setResult(failed ? { ok: false, message: failed } : { ok: true, message: `Revoked ${action.device.name}.` });
-      }
-    } finally {
-      setBusy(false);
+    // applyFix and revoke don't throw: failures come back as their results.
+    if (action.kind === "fix") {
+      setResult(await applyFix(action.fix.id));
+    } else {
+      const failed = await revoke(action.device.id);
+      setResult(failed ? { ok: false, message: failed } : { ok: true, message: `Revoked ${action.device.name}.` });
     }
-  }, [pending, applyFix, revoke]);
+    setBusy(false);
+  };
 
   return (
     <>

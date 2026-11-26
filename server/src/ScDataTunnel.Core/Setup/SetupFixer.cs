@@ -101,16 +101,9 @@ public sealed class SetupFixer(
     /// <summary>Undo: removes the variable and only the user.cfg lines this app added. The firewall rule stays, it is for the LAN, not the game.</summary>
     private (bool, string) Disable()
     {
-        environment.SetUserEnvVar(SetupChecker.EnvVar, null);
+        var changed = UninstallCleanup.RemoveGameSetup(environment, game.Current.Installs.Select(i => i.Dir));
         logger?.LogInformation("[setup] removed the user environment variable {Name}", SetupChecker.EnvVar);
-        foreach (var install in game.Current.Installs)
-        {
-            var before = UserCfgFile.Read(install.Dir);
-            var after = UserCfgFile.Remove(before);
-            if (after == before) continue;
-            UserCfgFile.Write(install.Dir, after);
-            logger?.LogInformation("[setup] removed the added telemetry lines from user.cfg in {Dir}", install.Dir);
-        }
+        foreach (var dir in changed) logger?.LogInformation("[setup] removed the added telemetry lines from user.cfg in {Dir}", dir);
         game.Refresh(rescanInstalls: true);
         return (true, "Telemetry disabled: removed the environment variable and the user.cfg lines sc-data-tunnel added. Restart the RSI Launcher to apply it.");
     }

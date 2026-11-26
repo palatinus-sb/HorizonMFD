@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback } from "react";
+import {  } from "react";
 import type { CheckStatus, SetupCheck, SetupFix } from "./types";
 
 const TONES: Record<CheckStatus, { color: string; icon: string; label: string }> = {
@@ -108,9 +108,9 @@ interface Props {
 export function CheckRow({ check, index, highlight, busy, onFix }: Props) {
   const tone = TONES[check.status];
   const { fix } = check;
-  const handleFix = useCallback(() => {
+  const handleFix = () => {
     if (fix) onFix(fix);
-  }, [fix, onFix]);
+  };
   return (
     <Row highlight={highlight} muted={check.status === "skipped"}>
       <Badge tone={tone.color} title={tone.label} aria-label={tone.label}>

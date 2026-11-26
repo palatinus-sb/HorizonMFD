@@ -1,5 +1,8 @@
-import react from "@vitejs/plugin-react";
+import babel from "@rolldown/plugin-babel";
+import react, { reactCompilerPreset } from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { DEFAULT_THEME } from "./web/src/layout/theme";
 
 const apiTarget = `http://127.0.0.1:${process.env.HTTP_PORT || 29100}`;
 
@@ -7,7 +10,39 @@ export default defineConfig({
   root: "web",
   // Pages are client routes (/debug/, /setup, /devices, /pair, /view, /edit, /settings); built files are served from /assets/.
   base: "/",
-  plugins: [react()],
+  // The React Compiler memoizes components and hooks, so the code has no useCallback/useMemo/memo.
+  plugins: [
+    react(),
+    babel({ presets: [reactCompilerPreset()] }),
+    // The manifest makes the viewer installable (Add to Home Screen). The service worker only runs in
+    // a secure context (localhost, not the LAN address: docs/PLAN.md, Decisions) and only caches the
+    // built files under /assets/, never pages or API answers.
+    VitePWA({
+      injectRegister: false,
+      registerType: "autoUpdate",
+      manifest: {
+        id: "/view",
+        name: "SC Data Tunnel",
+        short_name: "SC Tunnel",
+        description: "Star Citizen telemetry and buttons on a phone or tablet.",
+        start_url: "/view",
+        scope: "/",
+        display: "fullscreen",
+        background_color: DEFAULT_THEME.background,
+        theme_color: DEFAULT_THEME.background,
+        icons: [
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+        ],
+      },
+      workbox: {
+        globPatterns: ["assets/**/*.{js,css}"],
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
+      },
+    }),
+  ],
   build: {
     outDir: "../dist/web",
     emptyOutDir: true,

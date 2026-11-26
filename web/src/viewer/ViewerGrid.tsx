@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { memo, useCallback, useMemo, useRef, type PointerEvent } from "react";
+import { useRef, type PointerEvent } from "react";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { fitBox, rotateDelta } from "../layout/fit";
 import { groupOf, isGroupDisabled } from "../layout/groups";
@@ -29,7 +29,7 @@ interface WidgetViewProps {
   onPress: (widget: Widget) => void;
 }
 
-const WidgetView = memo(function WidgetView({ widget, resolved, rejected, dispatcher, onPress }: WidgetViewProps) {
+function WidgetView({ widget, resolved, rejected, dispatcher, onPress }: WidgetViewProps) {
   const interactive = INTERACTIVE_TYPES.includes(widget.type);
   const { pressed, handlers } = usePress(widget, resolved.inert || !interactive, dispatcher, onPress);
   const Renderer = rendererFor(widget.type);
@@ -43,7 +43,6 @@ const WidgetView = memo(function WidgetView({ widget, resolved, rejected, dispat
       data-rejected={rejected || undefined}
       data-animation={resolved.animation}
       data-interactive={interactive}
-      className={resolved.style.className}
       style={cellStyle(widget, resolved)}
       role={interactive ? "button" : undefined}
       aria-disabled={interactive ? resolved.inert : undefined}
@@ -52,7 +51,7 @@ const WidgetView = memo(function WidgetView({ widget, resolved, rejected, dispat
       <Renderer widget={widget} resolved={resolved} pressed={pressed} />
     </WidgetCell>
   );
-});
+}
 
 interface Props {
   layout: Layout;
@@ -77,41 +76,34 @@ const SWIPE_MIN_PX = 60;
  */
 export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, dispatcher, onPress, onSwipe, rotated = false }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
-  const box = useMemo(() => fitBox(size, layout.target), [size, layout.target]);
+  const box = fitBox(size, layout.target);
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
   const { columns, rows, gap } = layout.grid;
 
-  const gridStyle = useMemo(() => gridTemplate({ columns, rows, gap }), [columns, rows, gap]);
+  const gridStyle = gridTemplate({ columns, rows, gap });
 
-  const groupStates = useMemo(() => new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)])), [page.groups, ctx]);
+  const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
 
-  const resolved = useMemo(
-    () =>
-      page.widgets.map((w) => {
-        const group = groupOf(w, page.groups);
-        return { widget: w, resolved: resolveWidget(w, ctx, pending[w.id], group ? groupStates.get(group.id) : false) };
-      }),
-    [page.widgets, page.groups, ctx, pending, groupStates],
-  );
+  const resolved = page.widgets.map((w) => {
+    const group = groupOf(w, page.groups);
+    return { widget: w, resolved: resolveWidget(w, ctx, pending[w.id], group ? groupStates.get(group.id) : false) };
+  });
 
-  const onPointerDown = useCallback((e: PointerEvent) => {
+  const onPointerDown = (e: PointerEvent) => {
     if ((e.target as Element).closest('[data-interactive="true"]')) return;
     swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
-  }, []);
-  const onPointerUp = useCallback(
-    (e: PointerEvent) => {
-    const start = swipe.current;
+  };
+  const onPointerUp = (e: PointerEvent) => {
+  const start = swipe.current;
+  swipe.current = null;
+  if (!start || start.id !== e.pointerId) return;
+  const moved = { dx: e.clientX - start.x, dy: e.clientY - start.y };
+  const { dx, dy } = rotated ? rotateDelta(moved.dx, moved.dy) : moved;
+  if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > 2 * Math.abs(dy)) onSwipe(dx < 0 ? 1 : -1);
+  };
+  const onPointerCancel = () => {
     swipe.current = null;
-    if (!start || start.id !== e.pointerId) return;
-    const moved = { dx: e.clientX - start.x, dy: e.clientY - start.y };
-    const { dx, dy } = rotated ? rotateDelta(moved.dx, moved.dy) : moved;
-    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > 2 * Math.abs(dy)) onSwipe(dx < 0 ? 1 : -1);
-    },
-    [onSwipe, rotated],
-  );
-  const onPointerCancel = useCallback(() => {
-    swipe.current = null;
-  }, []);
+  };
 
   return (
     <Stage ref={ref} rotated={rotated} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
@@ -131,7 +123,6 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
                 data-group-id={g.id}
                 data-frame={g.frame}
                 data-disabled={groupStates.get(g.id) ?? false}
-                className={g.className}
                 style={{ ...area(g.position), background: g.style?.background, borderColor: g.style?.border }}
               >
                 {g.title && <span>{g.title}</span>}

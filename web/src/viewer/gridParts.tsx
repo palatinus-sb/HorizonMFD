@@ -30,13 +30,13 @@ export const Layer = styled.div`
 `;
 
 export const CellOutline = styled.div`
-  border: 1px dashed #2a313b;
+  border: 1px dashed var(--theme-border);
   border-radius: 6px;
 `;
 
 export const GroupFrame = styled.div`
   position: relative;
-  border: 1px solid #3a434f;
+  border: 1px solid var(--theme-frame);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.02);
   /* The frame sits in the gap around its cells. */
@@ -50,8 +50,8 @@ export const GroupFrame = styled.div`
     top: -9px;
     left: 10px;
     padding: 0 6px;
-    background: #0b0e12;
-    color: #9aa5b1;
+    background: var(--theme-background);
+    color: var(--theme-muted);
     font-size: 11px;
     letter-spacing: 0.08em;
   }
@@ -62,10 +62,10 @@ export const WidgetCell = styled.div`
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  border: 1px solid #2a313b;
+  border: 1px solid var(--theme-border);
   border-radius: 6px;
-  background: #12161c;
-  color: #e6edf3;
+  background: var(--theme-panel);
+  color: var(--theme-text);
   transition: filter 80ms, opacity 150ms;
 
   &[data-interactive="true"] {
@@ -77,10 +77,10 @@ export const WidgetCell = styled.div`
     background: transparent;
   }
   &[data-state="active"] {
-    border-color: #3dd68c;
+    border-color: var(--theme-active);
   }
   &[data-state="processing"] {
-    border-color: #f5a524;
+    border-color: var(--theme-processing);
   }
   &[data-state="disabled"] {
     opacity: 0.35;
@@ -90,7 +90,7 @@ export const WidgetCell = styled.div`
   }
   /* A press that didn't reach the game (InputDispatcher, PressRejection). */
   &[data-rejected="true"] {
-    border-color: #f85149;
+    border-color: var(--theme-rejected);
     animation: ${blink} 0.25s steps(1) 2;
   }
   &[data-animation="pulse"] {

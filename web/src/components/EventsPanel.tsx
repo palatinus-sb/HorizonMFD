@@ -1,5 +1,4 @@
 import styled from "@emotion/styled";
-import { memo, useCallback, useMemo } from "react";
 import type { BufferedEvent } from "../types";
 import { Card } from "./Card";
 import { JsonBlock, Muted } from "./JsonBlock";
@@ -40,9 +39,9 @@ interface Props {
   onToggleFullscreen: (name: string) => void;
 }
 
-export const EventsPanel = memo(function EventsPanel({ name, events, fullscreen, onToggleFullscreen }: Props) {
-  const newestFirst = useMemo(() => [...events].reverse(), [events]);
-  const toggleFullscreen = useCallback(() => onToggleFullscreen(name), [onToggleFullscreen, name]);
+export function EventsPanel({ name, events, fullscreen, onToggleFullscreen }: Props) {
+  const newestFirst = [...events].reverse();
+  const toggleFullscreen = () => onToggleFullscreen(name);
 
   return (
     <Card
@@ -67,4 +66,4 @@ export const EventsPanel = memo(function EventsPanel({ name, events, fullscreen,
       )}
     </Card>
   );
-});
+}

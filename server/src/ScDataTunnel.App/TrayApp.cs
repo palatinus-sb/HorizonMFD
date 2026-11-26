@@ -270,7 +270,7 @@ internal sealed class TrayApp : IDisposable
         _ => host,
     };
 
-    private static void OpenShell(string target)
+    internal static void OpenShell(string target)
     {
         try
         {

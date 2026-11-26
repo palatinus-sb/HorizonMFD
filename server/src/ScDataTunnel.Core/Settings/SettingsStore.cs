@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace ScDataTunnel.Core.Settings;
@@ -118,6 +119,55 @@ public sealed partial class SettingsStore
             // A listener failing doesn't undo the save.
         }
         return new SettingsSaveResult(null, RestartPending, warnings);
+    }
+
+    /// <summary>Checks a backup's <c>settings.json</c> before anything is restored.</summary>
+    /// <exception cref="InvalidOperationException">It doesn't parse, or has invalid values.</exception>
+    public static void CheckBackup(string json)
+    {
+        const string where = "the backup's settings.json";
+        AppSettings? parsed;
+        try
+        {
+            parsed = JsonSerializer.Deserialize<AppSettings>(json, SettingsLoader.JsonOptions);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidOperationException($"Invalid {where}: {ex.Message}", ex);
+        }
+        SettingsLoader.Validate(parsed ?? throw new InvalidOperationException($"Invalid {where}: empty"), where);
+    }
+
+    /// <summary>
+    /// Replaces <c>settings.json</c> with a backup's (checked with <see cref="CheckBackup"/> first) and
+    /// reloads it. Returns the settings that wait for a restart.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The file can't be written or read back.</exception>
+    public IReadOnlyList<string> Restore(string json)
+    {
+        CheckBackup(json);
+        lock (_gate)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+                AtomicFile.WriteAllText(FilePath, json);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException($"Could not write {FilePath}: {ex.Message}", ex);
+            }
+            Volatile.Write(ref _current, SettingsLoader.Validate(SettingsLoader.ApplyEnvironment(ReadFileLocked(), _getEnv), FilePath));
+        }
+        try
+        {
+            Saved?.Invoke();
+        }
+        catch (Exception)
+        {
+            // A listener failing doesn't undo the restore.
+        }
+        return RestartPending;
     }
 
     /// <summary>Setting name → what is wrong with it. Empty when all is well.</summary>

@@ -8,8 +8,8 @@ using ScDataTunnel.Core.Settings;
 namespace ScDataTunnel.Core.Http;
 
 /// <summary>
-/// The settings page (docs/PLAN.md 2.1): <c>/settings</c>, <c>GET/PUT /settings/values</c> and
-/// <c>POST /settings/restart</c>. Everything is for this PC only and same-origin: the values name
+/// The settings page (docs/PLAN.md 2.1): <c>/settings</c>, <c>GET/PUT /settings/values</c>,
+/// <c>POST /settings/restart</c>, the protos (<see cref="ProtoSettingsEndpoints"/>) and backups (<see cref="BackupEndpoints"/>). Everything is for this PC only and same-origin: the values name
 /// folders on the PC, and changing them can open the app to the LAN.
 /// </summary>
 public static class SettingsEndpoints
@@ -26,7 +26,7 @@ public static class SettingsEndpoints
     /// <summary>The writes that only this PC may make (<see cref="LocalWriteGuard"/>).</summary>
     public static bool IsLocalWrite(HttpRequest request) =>
         (HttpMethods.IsPut(request.Method) && request.Path.Equals(ValuesPath, StringComparison.OrdinalIgnoreCase))
-        || (HttpMethods.IsPost(request.Method) && request.Path.Equals(RestartPath, StringComparison.OrdinalIgnoreCase));
+        || (HttpMethods.IsPost(request.Method) && IsSameOriginOnly(request.Path));
 
     public static IEndpointRouteBuilder MapSettingsEndpoints(this IEndpointRouteBuilder app)
     {
@@ -122,6 +122,8 @@ public static class SettingsEndpoints
             return Json.Write(ctx, 202, new { restarting = true });
         });
 
+        ProtoSettingsEndpoints.Map(app);
+        BackupEndpoints.Map(app);
         return app;
     }
 }

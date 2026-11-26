@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../api";
 import { Banner, Bar, Intro, Main, Notice, Panel } from "../components/Page";
@@ -74,17 +74,14 @@ export function PairPage() {
   const [error, setError] = useState<string | null>(null);
   const autoSubmitted = useRef(false);
 
-  const submit = useCallback(
-    async (codeToSend: string, nameToSend: string) => {
-      setBusy(true);
-      setError(null);
-      const failed = await claim(codeToSend, nameToSend);
-      setBusy(false);
-      if (failed) setError(failed);
-      else void navigate(AFTER_PAIRING, { replace: true });
-    },
-    [navigate],
-  );
+  const submit = async (codeToSend: string, nameToSend: string) => {
+    setBusy(true);
+    setError(null);
+    const failed = await claim(codeToSend, nameToSend);
+    setBusy(false);
+    if (failed) setError(failed);
+    else void navigate(AFTER_PAIRING, { replace: true });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -109,15 +106,12 @@ export function PairPage() {
     };
   }, [params, submit]);
 
-  const onSubmit = useCallback(
-    (e: FormEvent) => {
-      e.preventDefault();
-      void submit(code, name);
-    },
-    [code, name, submit],
-  );
-  const onCode = useCallback((e: ChangeEvent<HTMLInputElement>) => setCode(e.target.value), []);
-  const onName = useCallback((e: ChangeEvent<HTMLInputElement>) => setName(e.target.value), []);
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submit(code, name);
+  };
+  const onCode = (e: ChangeEvent<HTMLInputElement>) => setCode(e.target.value);
+  const onName = (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value);
 
   return (
     <>
@@ -174,6 +168,10 @@ export function PairPage() {
             </ActionButton>
           </Form>
         </Panel>
+        <Intro>
+          Added the viewer to your home screen? The home screen app keeps its own sign-in, separate from the browser, so pair it once more
+          from there.
+        </Intro>
       </Main>
     </>
   );

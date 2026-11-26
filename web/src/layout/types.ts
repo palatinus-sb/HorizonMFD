@@ -131,7 +131,6 @@ export interface WidgetStyle {
   border?: string;
   glow?: string;
   fontSize?: "s" | "m" | "l" | "xl";
-  className?: string;
 }
 
 export type WidgetState = "idle" | "active" | "processing" | "disabled";
@@ -180,7 +179,6 @@ export interface Group {
   style?: { background?: string; border?: string; padding?: number };
   /** Dims the group and ignores presses inside it. */
   disabledWhen?: Condition;
-  className?: string;
 }
 
 export interface BarOptions {

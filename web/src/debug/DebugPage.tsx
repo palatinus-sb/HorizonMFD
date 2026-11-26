@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { EventsPanel } from "../components/EventsPanel";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBar } from "../components/StatusBar";
@@ -41,19 +41,16 @@ function useFullscreenSection() {
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
 
-  const exit = useCallback(() => {
+  const exit = () => {
     if (!window.location.hash) return;
     history.pushState(null, "", window.location.pathname + window.location.search);
     setFullscreen(null);
-  }, []);
+  };
 
-  const toggle = useCallback(
-    (name: string) => {
-      if (readHash() === name) exit();
-      else window.location.hash = encodeURIComponent(name); // fires hashchange
-    },
-    [exit],
-  );
+  const toggle = (name: string) => {
+    if (readHash() === name) exit();
+    else window.location.hash = encodeURIComponent(name); // fires hashchange
+  };
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -73,7 +70,7 @@ export function DebugPage() {
   const now = useNow(500);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreenSection();
 
-  const sectionNames = useMemo(() => Object.keys(sections), [sections]);
+  const sectionNames = Object.keys(sections);
 
   // Only honour the hash once we know the section exists; otherwise show the normal grid.
   const active = fullscreen !== null && (fullscreen === EVENTS || fullscreen in sections) ? fullscreen : null;

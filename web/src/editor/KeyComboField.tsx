@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type MouseEvent } from "react";
 import type { KeyCombo, Modifier } from "../layout/types";
 import { inputStyles, SmallButton } from "./controls";
 import { formatCombo, groupKeys, MAX_MODIFIERS, MODIFIER_ORDER, recordKey, sortModifiers, type Recording } from "./keyCapture";
@@ -63,7 +63,7 @@ interface Props {
  */
 export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
   const [recording, setRecording] = useState(false);
-  const groups = useMemo(() => (keys ? groupKeys(keys) : []), [keys]);
+  const groups = keys ? groupKeys(keys) : [];
 
   useEffect(() => {
     if (!recording) return;
@@ -91,16 +91,13 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
     };
   }, [recording, onChange]);
 
-  const toggleModifier = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => {
-      const modifier = e.currentTarget.dataset.modifier as Modifier;
-      const has = value.modifiers.includes(modifier);
-      onChange({ ...value, modifiers: sortModifiers(has ? value.modifiers.filter((m) => m !== modifier) : [...value.modifiers, modifier]) });
-    },
-    [value, onChange],
-  );
-  const pickKey = useCallback((e: ChangeEvent<HTMLSelectElement>) => onChange({ ...value, key: e.target.value }), [value, onChange]);
-  const toggleRecording = useCallback(() => setRecording((r) => !r), []);
+  const toggleModifier = (e: MouseEvent<HTMLButtonElement>) => {
+    const modifier = e.currentTarget.dataset.modifier as Modifier;
+    const has = value.modifiers.includes(modifier);
+    onChange({ ...value, modifiers: sortModifiers(has ? value.modifiers.filter((m) => m !== modifier) : [...value.modifiers, modifier]) });
+  };
+  const pickKey = (e: ChangeEvent<HTMLSelectElement>) => onChange({ ...value, key: e.target.value });
+  const toggleRecording = () => setRecording((r) => !r);
 
   const full = value.modifiers.length >= MAX_MODIFIERS;
   const unknown = value.key !== "" && keys !== null && !keys.includes(value.key);

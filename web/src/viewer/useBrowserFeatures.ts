@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import NoSleep from "nosleep.js";
+import { useEffect, useState } from "react";
 
 /** The Fullscreen API, where the browser has it (not on iPhone Safari). */
 export function useFullscreen() {
@@ -11,24 +12,28 @@ export function useFullscreen() {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const toggle = useCallback(() => {
+  const toggle = () => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
     else void document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => undefined);
-  }, []);
+  };
 
   return { supported, active, toggle };
 }
 
+export type WakeLockMode = "api" | "video";
+
 /**
  * Keeps the screen on while the viewer is visible. The Wake Lock API needs a secure context, so on
- * plain http:// LAN addresses it is usually unavailable (docs/PLAN.md, open questions).
+ * plain http:// LAN addresses (docs/PLAN.md, Decisions) a tiny silent video plays on a loop instead
+ * (NoSleep.js), which phones treat as watching a video and don't dim for. Playing it may need a tap
+ * first, so every tap starts it again until it runs.
  */
 export function useWakeLock(enabled = true) {
-  const supported = typeof navigator !== "undefined" && "wakeLock" in navigator && window.isSecureContext;
+  const mode: WakeLockMode = typeof navigator !== "undefined" && "wakeLock" in navigator && window.isSecureContext ? "api" : "video";
   const [held, setHeld] = useState(false);
 
   useEffect(() => {
-    if (!enabled || !supported) return;
+    if (!enabled || mode !== "api") return;
     let sentinel: WakeLockSentinel | null = null;
     let cancelled = false;
     const acquire = async () => {
@@ -58,9 +63,47 @@ export function useWakeLock(enabled = true) {
       document.removeEventListener("visibilitychange", onVisibility);
       void sentinel?.release();
     };
-  }, [enabled, supported]);
+  }, [enabled, mode]);
 
-  return { supported, held };
+  useEffect(() => {
+    if (!enabled || mode !== "video") return;
+    const noSleep = new NoSleep();
+    let playing = false;
+    let cancelled = false;
+    const start = () => {
+      if (playing || document.visibilityState !== "visible") return;
+      noSleep.enable().then(
+        () => {
+          if (cancelled) return;
+          playing = true;
+          setHeld(true);
+        },
+        // Not allowed without a tap yet: the next tap tries again.
+        () => undefined,
+      );
+    };
+    // A hidden page pauses the video: start it again when the page comes back.
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        start();
+      } else {
+        playing = false;
+        setHeld(false);
+      }
+    };
+    document.addEventListener("pointerdown", start, true);
+    document.addEventListener("visibilitychange", onVisibility);
+    start();
+    return () => {
+      cancelled = true;
+      document.removeEventListener("pointerdown", start, true);
+      document.removeEventListener("visibilitychange", onVisibility);
+      noSleep.disable();
+      setHeld(false);
+    };
+  }, [enabled, mode]);
+
+  return { mode, held };
 }
 
 /** The window's usable size, in CSS px. */

@@ -112,7 +112,8 @@ public static class AccessControl
         return path.Equals(PairPage, StringComparison.OrdinalIgnoreCase)
             || path.Equals(PairPage + "/", StringComparison.OrdinalIgnoreCase)
             || path.Equals(PairStatusPath, StringComparison.OrdinalIgnoreCase)
-            || path.StartsWithSegments(AssetsPrefix, StringComparison.OrdinalIgnoreCase);
+            || path.StartsWithSegments(AssetsPrefix, StringComparison.OrdinalIgnoreCase)
+            || StaticFiles.IsInstallFile(path);
     }
 
     private static bool AcceptsHtml(HttpRequest request) =>

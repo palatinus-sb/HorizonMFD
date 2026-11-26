@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import type { Widget } from "../layout/types";
 
@@ -18,36 +18,27 @@ export function usePress(widget: Widget, inert: boolean, dispatcher: InputDispat
 
   useEffect(() => () => clearTimeout(flashTimer.current), []);
 
-  const end = useCallback(
-    (e: PointerEvent<HTMLElement>) => {
-      if (!down.current || down.current.pointerId !== e.pointerId) return;
-      const held = performance.now() - down.current.at;
-      down.current = null;
-      dispatcher.release(widget);
-      clearTimeout(flashTimer.current);
-      flashTimer.current = setTimeout(() => setPressed(false), Math.max(0, MIN_FLASH_MS - held));
-    },
-    [dispatcher, widget],
-  );
+  const end = (e: PointerEvent<HTMLElement>) => {
+    if (!down.current || down.current.pointerId !== e.pointerId) return;
+    const held = performance.now() - down.current.at;
+    down.current = null;
+    dispatcher.release(widget);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setPressed(false), Math.max(0, MIN_FLASH_MS - held));
+  };
 
-  const start = useCallback(
-    (e: PointerEvent<HTMLElement>) => {
-      if (inert || down.current || (e.pointerType === "mouse" && e.button !== 0)) return;
-      e.currentTarget.setPointerCapture(e.pointerId);
-      down.current = { pointerId: e.pointerId, at: performance.now() };
-      clearTimeout(flashTimer.current);
-      setPressed(true);
-      navigator.vibrate?.(VIBRATE_MS);
-      // Pending first: the dispatcher may reject the press straight away, which cancels it.
-      onPress(widget);
-      if (widget.action) dispatcher.press(widget, widget.action);
-    },
-    [inert, dispatcher, widget, onPress],
-  );
+  const start = (e: PointerEvent<HTMLElement>) => {
+    if (inert || down.current || (e.pointerType === "mouse" && e.button !== 0)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    down.current = { pointerId: e.pointerId, at: performance.now() };
+    clearTimeout(flashTimer.current);
+    setPressed(true);
+    navigator.vibrate?.(VIBRATE_MS);
+    // Pending first: the dispatcher may reject the press straight away, which cancels it.
+    onPress(widget);
+    if (widget.action) dispatcher.press(widget, widget.action);
+  };
 
-  const handlers = useMemo(
-    () => ({ onPointerDown: start, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end }),
-    [start, end],
-  );
+  const handlers = { onPointerDown: start, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end };
   return { pressed, handlers };
 }

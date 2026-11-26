@@ -1,10 +1,13 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type MouseEvent } from "react";
 import { HexAlphaColorPicker } from "react-colorful";
+import { colorInputText, fullTheme, parseColorInput, resolveColor, themeRef } from "../layout/theme";
 import { Inline, Input, SmallButton } from "./controls";
 
 // A color: any CSS color typed in, or picked (hex with alpha), with swatches from the layout's theme
-// and the colors used recently (kept in this browser), so a layout stays consistent.
+// and the colors used recently (kept in this browser), so a layout stays consistent. A theme swatch
+// stores a reference (`var(--theme-accent)`, shown as "theme: accent"), so the widget follows the
+// theme when it changes (layout/theme.ts).
 
 const RECENT_KEY = "sc-data-tunnel.recentColors";
 const RECENT_MAX = 10;
@@ -73,14 +76,16 @@ interface Props {
   id?: string;
   value: string | undefined;
   onChange: (value: string | undefined) => void;
-  /** The layout's theme colors, offered first. */
+  /** The layout's theme, for resolving references and (with `themeSwatches`) offered first. */
   theme?: Record<string, string>;
+  /** Offer the theme's colors as references. Off for the theme's own colors. */
+  themeSwatches?: boolean;
   placeholder?: string;
   /** Offer clearing it (back to the default). Off where a color is required. */
   clearable?: boolean;
 }
 
-export function ColorField({ id, value, onChange, theme, placeholder = "default", clearable = true }: Props) {
+export function ColorField({ id, value, onChange, theme, themeSwatches = true, placeholder = "default", clearable = true }: Props) {
   const [open, setOpen] = useState(false);
   const [recent, setRecent] = useState<string[]>(readRecent);
   const lastPicked = useRef<string | undefined>(undefined);
@@ -93,39 +98,34 @@ export function ColorField({ id, value, onChange, theme, placeholder = "default"
     setRecent(readRecent());
   }, [open]);
 
-  const toggle = useCallback(() => setOpen((o) => !o), []);
-  const type = useCallback((e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value.trim() === "" ? undefined : e.target.value), [onChange]);
-  const pick = useCallback(
-    (color: string) => {
-      lastPicked.current = color;
-      onChange(color);
-    },
-    [onChange],
-  );
-  const clear = useCallback(() => onChange(undefined), [onChange]);
-  const onSwatch = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => {
-      const color = e.currentTarget.dataset.color;
-      if (color) pick(color);
-    },
-    [pick],
-  );
+  const toggle = () => setOpen((o) => !o);
+  const type = (e: ChangeEvent<HTMLInputElement>) => onChange(parseColorInput(e.target.value));
+  const pick = (color: string) => {
+    lastPicked.current = color;
+    onChange(color);
+  };
+  const pickRef = (color: string) => {
+    lastPicked.current = undefined;
+    onChange(color);
+  };
+  const clear = () => onChange(undefined);
+  const onSwatch = (e: MouseEvent<HTMLButtonElement>) => {
+    const { color, ref } = e.currentTarget.dataset;
+    if (ref) pickRef(ref);
+    else if (color) pick(color);
+  };
 
-  const offered = useMemo(
-    () => [
-      ...Object.entries(theme ?? {})
-        .filter(([, color]) => typeof color === "string")
-        .map(([name, color]) => ({ name, color })),
-      ...recent.map((color) => ({ name: color, color })),
-    ],
-    [theme, recent],
-  );
+  const shown = resolveColor(value, theme);
+  const offered = [
+    ...(themeSwatches ? Object.entries(fullTheme(theme)).map(([name, color]) => ({ name, color: resolveColor(color, theme) ?? "transparent", ref: themeRef(name) })) : []),
+    ...recent.map((color) => ({ name: color, color, ref: undefined })),
+  ];
 
   return (
     <div>
       <Inline>
-        <Swatch type="button" style={{ "--color": value ?? "transparent" } as CSSProperties} onClick={toggle} aria-label="Pick a color" aria-expanded={open} />
-        <Input id={id} type="text" value={value ?? ""} onChange={type} placeholder={placeholder} spellCheck={false} />
+        <Swatch type="button" style={{ "--color": shown ?? "transparent" } as CSSProperties} onClick={toggle} aria-label="Pick a color" aria-expanded={open} />
+        <Input id={id} type="text" value={colorInputText(value)} onChange={type} placeholder={placeholder} spellCheck={false} />
         {clearable && value !== undefined && (
           <SmallButton type="button" onClick={clear} aria-label="Clear the color">
             ×
@@ -134,16 +134,17 @@ export function ColorField({ id, value, onChange, theme, placeholder = "default"
       </Inline>
       {open && (
         <Popover>
-          <HexAlphaColorPicker color={value && HEX.test(value) ? value : "#58a6ff"} onChange={pick} />
+          <HexAlphaColorPicker color={shown && HEX.test(shown) ? shown : "#58a6ff"} onChange={pick} />
           {offered.length > 0 && (
             <Swatches>
-              {offered.map(({ name, color }) => (
+              {offered.map(({ name, color, ref }) => (
                 <Swatch
-                  key={`${name}-${color}`}
+                  key={`${ref ?? ""}-${name}-${color}`}
                   type="button"
-                  title={name === color ? color : `${name}: ${color}`}
+                  title={ref ? `theme: ${name} (${color})` : color}
                   data-color={color}
-                  aria-pressed={value?.toLowerCase() === color.toLowerCase()}
+                  data-ref={ref}
+                  aria-pressed={ref ? value === ref : value?.toLowerCase() === color.toLowerCase()}
                   style={{ "--color": color } as CSSProperties}
                   onClick={onSwatch}
                 />

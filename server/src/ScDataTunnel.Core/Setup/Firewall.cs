@@ -65,11 +65,18 @@ public static class Firewall
     }
 
     /// <summary>
+    /// The <c>netsh</c> commands that remove the app's rules (uninstall): by name, and any for its exe,
+    /// including the block rule Windows adds when its own prompt is cancelled.
+    /// </summary>
+    public static string RemoveCommand(string exePath) =>
+        $"/c netsh advfirewall firewall delete rule name=\"{RuleName}\" >nul" +
+        $" & netsh advfirewall firewall delete rule name=all program=\"{exePath}\" >nul";
+
+    /// <summary>
     /// The <c>netsh</c> commands the fix runs elevated. The delete also removes the block rule Windows
     /// adds when its own prompt is cancelled: a block rule beats any allow rule.
     /// </summary>
     public static string FixCommand(string exePath, int port) =>
-        $"/c netsh advfirewall firewall delete rule name=\"{RuleName}\" >nul" +
-        $" & netsh advfirewall firewall delete rule name=all program=\"{exePath}\" >nul" +
+        RemoveCommand(exePath) +
         $" & netsh advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow program=\"{exePath}\" protocol=TCP localport={port.ToString(CultureInfo.InvariantCulture)} profile=private";
 }

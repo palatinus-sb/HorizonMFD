@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage, putLayout } from "../api";
 import { fitGrid, newLayoutFor, orientationOf, slugify, uniqueId, type Size } from "../layout/fit";
@@ -88,45 +88,37 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ id: string } | { error: string } | null>(null);
 
-  const size = useMemo(() => (rotatable ? oriented(screen, orientation) : screen), [rotatable, screen, orientation]);
-  const grid = useMemo(() => fitGrid(size), [size]);
+  const size = rotatable ? oriented(screen, orientation) : screen;
+  const grid = fitGrid(size);
 
-  const onName = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+  const onName = (e: ChangeEvent<HTMLInputElement>) => {
     setName(e.target.value);
     setNameEdited(true);
-  }, []);
-  const onOrientation = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const next = e.target.value as Orientation;
-      setOrientation(next);
-      if (!nameEdited) setName(`${deviceName} ${next}`);
-    },
-    [deviceName, nameEdited],
-  );
+  };
+  const onOrientation = (e: ChangeEvent<HTMLInputElement>) => {
+    const next = e.target.value as Orientation;
+    setOrientation(next);
+    if (!nameEdited) setName(`${deviceName} ${next}`);
+  };
 
-  const submit = useCallback(
-    async (e: FormEvent) => {
-      e.preventDefault();
-      const trimmed = name.trim();
-      if (!trimmed) return;
-      setBusy(true);
-      setResult(null);
-      try {
-        setResult(
-          await saveNewLayout(trimmed, {
-            width: size.width,
-            height: size.height,
-            orientation: orientationOf(size),
-            deviceId,
-            deviceName,
-          }),
-        );
-      } finally {
-        setBusy(false);
-      }
-    },
-    [name, size, deviceId, deviceName],
-  );
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setResult(null);
+    // saveNewLayout doesn't throw: a failure comes back as the error.
+    setResult(
+      await saveNewLayout(trimmed, {
+        width: size.width,
+        height: size.height,
+        orientation: orientationOf(size),
+        deviceId,
+        deviceName,
+      }),
+    );
+    setBusy(false);
+  };
 
   return (
     <Form onSubmit={submit}>

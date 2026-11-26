@@ -9,6 +9,9 @@ using ScDataTunnel.Core.Store;
 
 namespace ScDataTunnel.Core.Protos;
 
+/// <summary>Extraction from the exe: running now, and the last asked-for one's error or time.</summary>
+public sealed record ProtoExtractionStatus(bool Extracting, string? LastError, DateTimeOffset? LastExtractedAt);
+
 /// <summary>
 /// Picks the proto source (docs/PLAN.md 2.1.1): reflection (tried once per app run, on the first
 /// connection), then the cache for the active build, then extraction from the exe (in the
@@ -32,7 +35,7 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>How long an exe must go unmodified before it is scanned (unless the game runs from it).</summary>
     public static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(30);
 
-    private enum Trigger { Resolve, Reflect }
+    private enum Trigger { Resolve, Reflect, Extract }
 
     /// <summary>Size and write time of the exe: which bytes a descriptor set was taken from.</summary>
     private readonly record struct ExeStamp(long Size, DateTime ModifiedUtc)
@@ -76,6 +79,8 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>The patched session last warned about (no cached protos for it).</summary>
     private BuildRef? _warnedPatchedFor;
 
+    private ProtoExtractionStatus _status = new(false, null, null);
+
     public ProtoResolver(
         ActiveProtoSource active,
         BundledProtoSource bundled,
@@ -105,6 +110,19 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>True once the one reflection attempt of this run has been made.</summary>
     public bool ReflectionAttempted => Volatile.Read(ref _reflectionAttempted) == 1;
 
+    /// <summary>Whether an extraction runs now, and how the last one asked for went (settings page).</summary>
+    public ProtoExtractionStatus Status => Volatile.Read(ref _status);
+
+    /// <summary>
+    /// Queues <i>Re-extract now</i> (settings page): scans the active install's exe again, even when
+    /// the cache or a failed attempt says it needn't, and replaces the cached set.
+    /// </summary>
+    public void RequestReextract()
+    {
+        Volatile.Write(ref _status, Status with { Extracting = true, LastError = null });
+        _triggers.Writer.TryWrite(Trigger.Extract);
+    }
+
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         _active.Changed += OnActiveChanged;
@@ -131,6 +149,7 @@ public sealed class ProtoResolver : BackgroundService
             try
             {
                 if (trigger == Trigger.Reflect) await TryReflectionAsync(stoppingToken);
+                else if (trigger == Trigger.Extract) await ReextractAsync(stoppingToken);
                 else await ResolveAsync(stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -198,14 +217,56 @@ public sealed class ProtoResolver : BackgroundService
         }
 
         _logger?.LogInformation("[proto] no cached protos for {Channel} {Build}; extracting from {Exe}…", install.Channel, key.BuildKey, install.ExePath);
+        if (await ExtractAsync(install, key, build, ct) is not null)
+        {
+            _logger?.LogWarning("[proto] using the bundled protos until the exe changes");
+        }
+    }
+
+    /// <summary>
+    /// <i>Re-extract now</i>: scans the active install's exe whatever the cache says, and replaces the
+    /// cached set. On failure the current source stays. Public so tests can drive it.
+    /// </summary>
+    public async Task ReextractAsync(CancellationToken ct)
+    {
+        Volatile.Write(ref _status, Status with { Extracting = true, LastError = null });
+        string? error;
+        var install = _game.Current.Active;
+        if (install is null)
+        {
+            error = "No Star Citizen install found. Set the game folder above, or start the game once.";
+        }
+        else if (_game.Current.PatchedSinceLaunch)
+        {
+            error = "The game was patched while running, so the exe on disk isn't the one running. Restart the game first.";
+        }
+        else if (!File.Exists(install.ExePath))
+        {
+            error = $"The game exe is missing ({install.ExePath}).";
+        }
+        else
+        {
+            var key = new BuildRef(install.Channel, install.BuildKey(), ExeStamp.Of(install.ExePath));
+            var build = new ProtoBuild(install.Channel, key.BuildKey, install.Manifest?.Branch, install.Manifest?.Changelist);
+            _logger?.LogInformation("[proto] re-extracting from {Exe} (asked for)", install.ExePath);
+            error = await ExtractAsync(install, key, build, ct);
+        }
+        Volatile.Write(ref _status, new ProtoExtractionStatus(false, error, error is null ? _time.GetUtcNow() : Status.LastExtractedAt));
+    }
+
+    /// <summary>Scans the exe, caches the set and uses it. Returns null when done, else why not.</summary>
+    private async Task<string?> ExtractAsync(GameInstall install, BuildRef key, ProtoBuild build, CancellationToken ct)
+    {
         var started = DateTimeOffset.UtcNow;
+        var wasExtracting = Status.Extracting;
+        Volatile.Write(ref _status, Status with { Extracting = true });
         try
         {
             var set = await Task.Run(() => _extract(install.ExePath, ct), ct);
             if (!Create("extracted", set, out var extracted))
             {
                 _failedFor = key;
-                return;
+                return "The descriptors found in the exe weren't usable (see the log).";
             }
             _logger?.LogInformation("[proto] extracted {Files} descriptor files in {Ms} ms", set.File.Count, (int)(DateTimeOffset.UtcNow - started).TotalMilliseconds);
             Save(set, install, key.BuildKey, "extracted");
@@ -217,11 +278,18 @@ public sealed class ProtoResolver : BackgroundService
                 _active.Set(extracted!, build);
                 _resolvedFor = key;
             }
+            return null;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger?.LogWarning("[proto] extraction from {Exe} failed: {Reason}. Using the bundled protos until the exe changes.", install.ExePath, ex.Message);
+            _logger?.LogWarning("[proto] extraction from {Exe} failed: {Reason}", install.ExePath, ex.Message);
             _failedFor = key;
+            return $"Extraction failed: {ex.Message}";
+        }
+        finally
+        {
+            // A re-extract asked for reports its own end (ReextractAsync).
+            if (!wasExtracting) Volatile.Write(ref _status, Status with { Extracting = false });
         }
     }
 

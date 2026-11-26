@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 const Wrapper = styled.section<{ fullscreen?: boolean }>`
   display: flex;
@@ -79,7 +79,7 @@ interface Props {
 /** Panel used for each telemetry section: collapsible, optionally fullscreen. */
 export function Card({ title, meta, metaWarn, fullscreen = false, onToggleFullscreen, children }: Props) {
   const [collapsed, setCollapsed] = useState(false);
-  const toggle = useCallback(() => setCollapsed((c) => !c), []);
+  const toggle = () => setCollapsed((c) => !c);
   const open = fullscreen || !collapsed;
 
   return (

@@ -194,6 +194,7 @@ public static class Endpoints
         app.MapHub<ViewerHub>(ViewerHub.Path);
         app.MapGet(AssetsPrefix + "{**path}", (HttpContext ctx, string? path) =>
             StaticFiles.Serve(ctx, AssetsPrefix + path, fallbackToIndex: false));
+        StaticFiles.MapInstallFiles(app);
 
         app.MapFallback("{**path}", ctx => Json.Write(ctx, 404, new { error = "Not found" }));
         return app;

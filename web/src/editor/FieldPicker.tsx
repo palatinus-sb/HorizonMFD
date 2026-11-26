@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { memo, useCallback, useMemo, useState, type ChangeEvent } from "react";
+import { useState, type ChangeEvent } from "react";
 import { getPath } from "../layout/values";
 import type { SectionState } from "../types";
 import { Input } from "./controls";
@@ -125,15 +125,15 @@ interface RowProps {
 
 const keyOf = (node: FieldNode) => `${node.section}:${node.path}`;
 
-const Row = memo(function Row({ node, schema, sections, expanded, selected, accept, fullPath, onToggle, onPick }: RowProps) {
+function Row({ node, schema, sections, expanded, selected, accept, fullPath, onToggle, onPick }: RowProps) {
   const key = keyOf(node);
   const open = expanded.has(key);
   const pickable = accept(node.kind);
-  const click = useCallback(() => {
+  const click = () => {
     if (pickable) onPick(node);
     else if (node.branch) onToggle(key);
-  }, [pickable, node, key, onPick, onToggle]);
-  const children = useMemo(() => (open && node.branch ? childrenOf(schema, node) : []), [open, node, schema]);
+  };
+  const children = open && node.branch ? childrenOf(schema, node) : [];
   const live = pickable ? shortValue(getPath(sections[node.section]?.data, node.path)) : "";
 
   return (
@@ -160,7 +160,7 @@ const Row = memo(function Row({ node, schema, sections, expanded, selected, acce
       )}
     </li>
   );
-});
+}
 
 interface Props {
   schema: Schema;
@@ -189,21 +189,18 @@ function branchesTo(value: { section: string; path: string } | undefined): Set<s
 export function FieldPicker({ schema, sections, value, onPick, accept = isBindable }: Props) {
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => branchesTo(value));
-  const roots = useMemo(() => sectionNodes(schema), [schema]);
-  const results = useMemo(() => (query.trim() ? searchFields(schema, query).filter((n) => accept(n.kind)) : null), [schema, query, accept]);
+  const roots = sectionNodes(schema);
+  const results = query.trim() ? searchFields(schema, query).filter((n) => accept(n.kind)) : null;
   const selected = value ? `${value.section}:${value.path}` : null;
 
-  const onSearch = useCallback((e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value), []);
-  const onToggle = useCallback(
-    (key: string) =>
-      setExpanded((current) => {
-        const next = new Set(current);
-        if (next.has(key)) next.delete(key);
-        else next.add(key);
-        return next;
-      }),
-    [],
-  );
+  const onSearch = (e: ChangeEvent<HTMLInputElement>) => setQuery(e.target.value);
+  const onToggle = (key: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   return (
     <Box>

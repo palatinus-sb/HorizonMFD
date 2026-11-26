@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useMemo, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router";
 import { ActionButton, CheckRow } from "./CheckRow";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -44,27 +44,22 @@ export function SetupPage() {
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   // The firewall check is about phones and tablets, not telemetry: only a failure (blocked) counts here.
-  const allOk = useMemo(
-    () => !!report && report.checks.every((c) => c.status === "ok" || (c.id === "firewall" && c.status !== "failed")),
-    [report],
-  );
+  const allOk = !!report && report.checks.every((c) => c.status === "ok" || (c.id === "firewall" && c.status !== "failed"));
 
-  const confirm = useCallback(async () => {
+  const confirm = async () => {
     if (!pending) return;
     const fix = pending;
     setPending(null);
     setBusy(true);
     setResult(null);
-    try {
-      setResult(await applyFix(fix.id));
-    } finally {
-      setBusy(false);
-    }
-  }, [pending, applyFix]);
+    // applyFix doesn't throw: failures come back as the result.
+    setResult(await applyFix(fix.id));
+    setBusy(false);
+  };
 
-  const cancel = useCallback(() => setPending(null), []);
-  const dismissResult = useCallback(() => setResult(null), []);
-  const askDisable = useCallback(() => setPending(DISABLE_FIX), []);
+  const cancel = () => setPending(null);
+  const dismissResult = () => setResult(null);
+  const askDisable = () => setPending(DISABLE_FIX);
 
   return (
     <>

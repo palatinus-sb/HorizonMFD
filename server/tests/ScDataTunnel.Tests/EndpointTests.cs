@@ -23,6 +23,11 @@ public sealed class EndpointTests : IAsyncLifetime
         Directory.CreateDirectory(Path.Combine(_webDir, "assets"));
         await File.WriteAllTextAsync(Path.Combine(_webDir, "index.html"), "<!doctype html><title>debug</title>");
         await File.WriteAllTextAsync(Path.Combine(_webDir, "assets", "app-123.js"), "console.log(1)");
+        Directory.CreateDirectory(Path.Combine(_webDir, "icons"));
+        await File.WriteAllTextAsync(Path.Combine(_webDir, "icons", "icon-192.png"), "png");
+        await File.WriteAllTextAsync(Path.Combine(_webDir, "manifest.webmanifest"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(_webDir, "sw.js"), "// sw");
+        await File.WriteAllTextAsync(Path.Combine(_webDir, "workbox-abc123.js"), "// workbox");
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
@@ -306,6 +311,24 @@ public sealed class EndpointTests : IAsyncLifetime
         // Assets have no index.html fallback, and can't escape the web root.
         Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/assets/missing.js", ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/assets/..%2F..%2Fsecret.txt", ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Web_app_serves_the_install_files_at_the_root()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var manifest = await _http.GetAsync("/manifest.webmanifest", ct);
+        Assert.Equal("application/manifest+json", manifest.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("no-cache", manifest.Headers.CacheControl!.ToString());
+
+        var worker = await _http.GetAsync("/sw.js", ct);
+        Assert.Equal("// sw", await worker.Content.ReadAsStringAsync(ct));
+        Assert.Equal("no-cache", worker.Headers.CacheControl!.ToString());
+        Assert.Equal("// workbox", await _http.GetStringAsync("/workbox-abc123.js", ct));
+        Assert.Equal("png", await _http.GetStringAsync("/icons/icon-192.png", ct));
+
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/icons/missing.png", ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _http.GetAsync("/icons/..%2Findex.html", ct)).StatusCode);
     }
 
     [Fact]

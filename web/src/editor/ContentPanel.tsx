@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useMemo, type ChangeEvent, type MouseEvent } from "react";
+import { type ChangeEvent, type MouseEvent } from "react";
 import { renderTemplate } from "../layout/template";
 import type { BarOptions, DataBinding, GaugeOptions, IconRef, ReadoutOptions, TextAlign, ValueFormat, ValueRef, Widget, WidgetType, Zone } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -62,40 +62,32 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
   const { data: schema } = useSchema();
   const binding = widget.binding;
   const kind = binding && schema ? fieldAt(schema, binding.section, binding.path) : undefined;
-  const typeOptions = useMemo<Option<WidgetType>[]>(() => {
-    const fits = kind ? typesFor(kind.kind) : undefined;
-    return (Object.keys(TYPE_LABELS) as WidgetType[]).map((t) => ({
-      value: t,
-      label: fits && !fits.includes(t) ? `${TYPE_LABELS[t]} (needs a number)` : TYPE_LABELS[t],
-    }));
-  }, [kind]);
+  const fits = kind ? typesFor(kind.kind) : undefined;
+  const typeOptions: Option<WidgetType>[] = (Object.keys(TYPE_LABELS) as WidgetType[]).map((t) => ({
+    value: t,
+    label: fits && !fits.includes(t) ? `${TYPE_LABELS[t]} (needs a number)` : TYPE_LABELS[t],
+  }));
 
-  const onText = useCallback((text: string | undefined) => onPatch({ text }, "text"), [onPatch]);
-  const onSubtitle = useCallback((subtitle: string | undefined) => onPatch({ subtitle }, "subtitle"), [onPatch]);
-  const onAlign = useCallback((align: TextAlign) => onPatch({ align: align === "center" ? undefined : align }, "align"), [onPatch]);
-  const onIcon = useCallback((icon: IconRef | undefined) => onPatch({ icon }, "icon"), [onPatch]);
-  const onBinding = useCallback(
-    (ref: ValueRef | undefined, node?: FieldNode) => {
-      if (!ref) {
-        onPatch({ binding: undefined }, "binding");
-        return;
-      }
-      // Keep the format, range and zones when only the field changes.
-      onPatch({ binding: withDefaultRange(widget.type, { ...binding, ...ref }) }, "binding");
-      // A label shows no value: a first field turns it into what suits the value.
-      if (node && !binding && widget.type === "label") onChangeType(suggestType(node.kind));
-    },
-    [binding, onPatch, onChangeType, widget.type],
-  );
-  const patchBinding = useCallback(
-    (patch: Partial<DataBinding>, field: string) => binding && onPatch({ binding: withPatch(binding, patch) }, `binding.${field}`),
-    [binding, onPatch],
-  );
+  const onText = (text: string | undefined) => onPatch({ text }, "text");
+  const onSubtitle = (subtitle: string | undefined) => onPatch({ subtitle }, "subtitle");
+  const onAlign = (align: TextAlign) => onPatch({ align: align === "center" ? undefined : align }, "align");
+  const onIcon = (icon: IconRef | undefined) => onPatch({ icon }, "icon");
+  const onBinding = (ref: ValueRef | undefined, node?: FieldNode) => {
+    if (!ref) {
+      onPatch({ binding: undefined }, "binding");
+      return;
+    }
+    // Keep the format, range and zones when only the field changes.
+    onPatch({ binding: withDefaultRange(widget.type, { ...binding, ...ref }) }, "binding");
+    // A label shows no value: a first field turns it into what suits the value.
+    if (node && !binding && widget.type === "label") onChangeType(suggestType(node.kind));
+  };
+  const patchBinding = (patch: Partial<DataBinding>, field: string) => binding && onPatch({ binding: withPatch(binding, patch) }, `binding.${field}`);
 
   const preview = widget.text ? renderTemplate(widget.text, ctx, binding) : "";
   const subtitlePreview = widget.subtitle ? renderTemplate(widget.subtitle, ctx, binding) : "";
   const suggestion = kind && suggestType(kind.kind) !== widget.type && !typesFor(kind.kind).includes(widget.type) ? suggestType(kind.kind) : null;
-  const useSuggestion = useCallback(() => suggestion && onChangeType(suggestion), [suggestion, onChangeType]);
+  const useSuggestion = () => suggestion && onChangeType(suggestion);
 
   return (
     <>
@@ -150,24 +142,18 @@ interface FormatProps {
 
 function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
   const format = binding.format ?? {};
-  const set = useCallback(
-    (patch: Partial<ValueFormat>, field: string) => {
-      const next = withPatch(format, patch);
-      onPatch({ format: Object.keys(next).length > 0 ? next : undefined }, `format.${field}`);
-    },
-    [format, onPatch],
-  );
-  const onDecimals = useCallback((decimals: number | undefined) => set({ decimals }, "decimals"), [set]);
-  const onUnit = useCallback((unit: string | undefined) => set({ unit }, "unit"), [set]);
-  const onScale = useCallback((scale: number | undefined) => set({ scale }, "scale"), [set]);
-  const onEnumLabel = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const value = e.currentTarget.dataset.value!;
-      const labels = withPatch(format.enumLabels ?? {}, { [value]: e.target.value === "" ? undefined : e.target.value });
-      set({ enumLabels: Object.keys(labels).length > 0 ? labels : undefined }, `enum.${value}`);
-    },
-    [format.enumLabels, set],
-  );
+  const set = (patch: Partial<ValueFormat>, field: string) => {
+    const next = withPatch(format, patch);
+    onPatch({ format: Object.keys(next).length > 0 ? next : undefined }, `format.${field}`);
+  };
+  const onDecimals = (decimals: number | undefined) => set({ decimals }, "decimals");
+  const onUnit = (unit: string | undefined) => set({ unit }, "unit");
+  const onScale = (scale: number | undefined) => set({ scale }, "scale");
+  const onEnumLabel = (e: ChangeEvent<HTMLInputElement>) => {
+    const value = e.currentTarget.dataset.value!;
+    const labels = withPatch(format.enumLabels ?? {}, { [value]: e.target.value === "" ? undefined : e.target.value });
+    set({ enumLabels: Object.keys(labels).length > 0 ? labels : undefined }, `enum.${value}`);
+  };
 
   return (
     <>
@@ -198,17 +184,14 @@ interface RangeProps {
 function RangeFields({ binding, ctx, theme, onPatch }: RangeProps) {
   const range = binding.range ?? { min: 0, max: 100 };
   const maxFromField = typeof range.max === "object";
-  const onMin = useCallback((min: number | undefined) => onPatch({ range: { ...range, min: min ?? 0 } }, "range.min"), [range, onPatch]);
-  const onMax = useCallback((max: number | undefined) => onPatch({ range: { ...range, max: max ?? 100 } }, "range.max"), [range, onPatch]);
-  const onMaxRef = useCallback((max: ValueRef | undefined) => onPatch({ range: { ...range, max: max ?? 100 } }, "range.maxRef"), [range, onPatch]);
-  const onMaxMode = useCallback(
-    (fromField: boolean) => onPatch({ range: { ...range, max: fromField ? { section: binding.section, path: "" } : 100 } }, "range.mode"),
-    [range, binding.section, onPatch],
-  );
+  const onMin = (min: number | undefined) => onPatch({ range: { ...range, min: min ?? 0 } }, "range.min");
+  const onMax = (max: number | undefined) => onPatch({ range: { ...range, max: max ?? 100 } }, "range.max");
+  const onMaxRef = (max: ValueRef | undefined) => onPatch({ range: { ...range, max: max ?? 100 } }, "range.maxRef");
+  const onMaxMode = (fromField: boolean) => onPatch({ range: { ...range, max: fromField ? { section: binding.section, path: "" } : 100 } }, "range.mode");
 
   const zones = binding.zones ?? [];
-  const setZones = useCallback((next: Zone[], field: string) => onPatch({ zones: next.length > 0 ? next : undefined }, field), [onPatch]);
-  const addZone = useCallback(() => setZones([...zones, { from: range.min, to: range.min, color: "#f85149" }], "zones.add"), [zones, range.min, setZones]);
+  const setZones = (next: Zone[], field: string) => onPatch({ zones: next.length > 0 ? next : undefined }, field);
+  const addZone = () => setZones([...zones, { from: range.min, to: range.min, color: "#f85149" }], "zones.add");
 
   return (
     <>
@@ -233,17 +216,14 @@ function RangeFields({ binding, ctx, theme, onPatch }: RangeProps) {
 }
 
 function ZoneEditor({ index, zone, zones, theme, onChange }: { index: number; zone: Zone; zones: Zone[]; theme?: Record<string, string>; onChange: (zones: Zone[], field: string) => void }) {
-  const set = useCallback(
-    (patch: Partial<Zone>, field: string) => onChange(zones.map((z, i) => (i === index ? { ...z, ...patch } : z)), `zones.${index}.${field}`),
-    [zones, index, onChange],
-  );
-  const onFrom = useCallback((from: number | undefined) => set({ from: from ?? 0 }, "from"), [set]);
-  const onTo = useCallback((to: number | undefined) => set({ to: to ?? 0 }, "to"), [set]);
-  const onColor = useCallback((color: string | undefined) => set({ color: color ?? "#f85149" }, "color"), [set]);
-  const remove = useCallback((e: MouseEvent) => {
+  const set = (patch: Partial<Zone>, field: string) => onChange(zones.map((z, i) => (i === index ? { ...z, ...patch } : z)), `zones.${index}.${field}`);
+  const onFrom = (from: number | undefined) => set({ from: from ?? 0 }, "from");
+  const onTo = (to: number | undefined) => set({ to: to ?? 0 }, "to");
+  const onColor = (color: string | undefined) => set({ color: color ?? "#f85149" }, "color");
+  const remove = (e: MouseEvent) => {
     e.preventDefault();
     onChange(zones.filter((_, i) => i !== index), "zones.remove");
-  }, [zones, index, onChange]);
+  };
   return (
     <ZoneRow>
       <NumberField value={zone.from} onChange={onFrom} placeholder="from" />
@@ -259,17 +239,17 @@ function ZoneEditor({ index, zone, zones, theme, onChange }: { index: number; zo
 type DisplayPatch = (patch: WidgetPatch, field: string) => void;
 
 function useDisplay<T extends object>(options: Partial<T>, onPatch: DisplayPatch) {
-  return useCallback((patch: Partial<T>, field: string) => onPatch({ display: withPatch(options, patch) as unknown as Widget["display"] }, `display.${field}`), [options, onPatch]);
+  return (patch: Partial<T>, field: string) => onPatch({ display: withPatch(options, patch) as unknown as Widget["display"] }, `display.${field}`);
 }
 
 /** The "Smooth changes" checkbox: on by default, so only `false` is stored. */
 function useSmooth<T extends { smooth?: boolean }>(set: (patch: Partial<T>, field: string) => void) {
-  return useCallback((on: boolean) => set({ smooth: on ? undefined : false } as Partial<T>, "smooth"), [set]);
+  return (on: boolean) => set({ smooth: on ? undefined : false } as Partial<T>, "smooth");
 }
 
 /** A memoized change handler for one option: `false` checkboxes are left out of the layout. */
 function useSetter<T extends object, K extends keyof T & string>(set: (patch: Partial<T>, field: string) => void, key: K) {
-  return useCallback((value: T[K] | undefined) => set({ [key]: value === false ? undefined : value } as Partial<T>, key), [set, key]);
+  return (value: T[K] | undefined) => set({ [key]: value === false ? undefined : value } as Partial<T>, key);
 }
 
 const BAR_ORIENTATIONS: Option<BarOptions["orientation"]>[] = [
@@ -320,13 +300,10 @@ type Ticks = NonNullable<GaugeOptions["ticks"]>;
 function GaugeFields({ options, onPatch }: { options: Partial<GaugeOptions>; onPatch: DisplayPatch }) {
   const set = useDisplay<GaugeOptions>(options, onPatch);
   const ticks = options.ticks;
-  const setTicks = useCallback(
-    (patch: Partial<Ticks>, field: string) => {
-      const next = withPatch(ticks ?? { major: 0 }, patch);
-      set({ ticks: next.major ? next : undefined }, `ticks.${field}`);
-    },
-    [ticks, set],
-  );
+  const setTicks = (patch: Partial<Ticks>, field: string) => {
+    const next = withPatch(ticks ?? { major: 0 }, patch);
+    set({ ticks: next.major ? next : undefined }, `ticks.${field}`);
+  };
   const onLook = useSetter(set, "look");
   const onSweep = useSetter(set, "sweep");
   const onShowValue = useSetter(set, "showValue");
@@ -365,7 +342,7 @@ const READOUT_SCREENS: Option<ReadoutOptions["screen"]>[] = [
 function ReadoutFields({ options, onPatch }: { options: Partial<ReadoutOptions>; onPatch: DisplayPatch }) {
   const set = useDisplay<ReadoutOptions>(options, onPatch);
   const setLabel = useSetter(set, "label");
-  const onLabel = useCallback((label: string | undefined) => setLabel(label ?? ""), [setLabel]);
+  const onLabel = (label: string | undefined) => setLabel(label ?? "");
   const onPlacement = useSetter(set, "labelPlacement");
   const onScreen = useSetter(set, "screen");
   const onDigits = useSetter(set, "digits");

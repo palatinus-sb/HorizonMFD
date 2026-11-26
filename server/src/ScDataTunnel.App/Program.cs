@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using ScDataTunnel.Core;
 using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Settings;
+using ScDataTunnel.Core.Setup;
 using Serilog;
 using Serilog.Events;
 using Velopack;
@@ -22,8 +23,24 @@ internal static class Program
         // Must run first: handles Velopack's install/update/uninstall hooks (and exits for them),
         // and applies an update downloaded in an earlier run.
         var velopack = VelopackApp.Build();
-        if (OperatingSystem.IsWindows()) velopack = velopack.OnBeforeUninstallFastCallback(_ => RemoveAutostart());
+        if (OperatingSystem.IsWindows())
+        {
+            velopack = velopack.OnBeforeUninstallFastCallback(_ =>
+            {
+                RemoveAutostart();
+                AskWhatElseToRemove();
+            });
+        }
         velopack.Run();
+#if DEBUG
+        // Shows the uninstall question without uninstalling (nothing is removed), to check its layout.
+        if (OperatingSystem.IsWindows() && args.Contains("--preview-uninstall-dialog"))
+        {
+            var choice = UninstallDialog.Ask(new UninstallFindings(true, true, true, 3), AppPaths.BackupDir);
+            NativeMethods.ShowMessage($"Would remove: {choice?.ToString() ?? "nothing"}");
+            return 0;
+        }
+#endif
 
         var headless = args.Contains("--headless");
         var webArgs = args.Where(a => a != "--headless").ToArray();
@@ -155,6 +172,27 @@ internal static class Program
     }
 
     /// <summary>An uninstalled app must not stay in the Run key.</summary>
+    /// <summary>
+    /// Uninstalling: asks whether to remove the firewall rule, the game setup changes and the app
+    /// data too (UninstallDialog), then does. Never fails the uninstall.
+    /// </summary>
+    private static void AskWhatElseToRemove()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            var cleanup = UninstallCleanup.ForThisPc(Environment.ProcessPath ?? "");
+            if (UninstallDialog.Ask(cleanup.Detect(), AppPaths.BackupDir) is { } choice)
+            {
+                cleanup.Remove(choice.FirewallRule, choice.GameSetup, choice.AppData);
+            }
+        }
+        catch (Exception)
+        {
+            // Whatever wasn't removed stays; the uninstall goes on.
+        }
+    }
+
     private static void RemoveAutostart()
     {
         if (!OperatingSystem.IsWindows()) return;

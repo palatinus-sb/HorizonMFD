@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
-import { useCallback, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import { deleteLayout, errorMessage, putLayout } from "../api";
+import { deleteLayout, putLayout, settle } from "../api";
 import { Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
 import { newLayoutFor, orientationOf, slugify, uniqueId, type Size } from "../layout/fit";
 import { normalizeLayout } from "../layout/normalize";
@@ -124,47 +124,31 @@ function download(name: string, text: string) {
 
 function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: readonly string[]; onError: (error: string | null) => void }) {
   const [busy, setBusy] = useState(false);
-  const run = useCallback(
-    async (task: () => Promise<void>) => {
-      setBusy(true);
-      onError(null);
-      try {
-        await task();
-      } catch (e) {
-        onError(errorMessage(e));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [onError],
-  );
-  const duplicate = useCallback(
-    () =>
-      run(async () => {
-        const source = await fetchLayoutJson(layout.id);
-        await saveAsNew({ ...source, name: `${source.name} (copy)` }, taken);
-      }),
-    [run, layout.id, taken],
-  );
-  const exportJson = useCallback(
-    () =>
-      run(async () => {
-        const source = await fetchLayoutJson(layout.id);
-        download(`${layout.id}.json`, JSON.stringify(source, null, 2));
-      }),
-    [run, layout.id],
-  );
-  const remove = useCallback(
-    (e: MouseEvent) => {
-      e.preventDefault();
-      if (!window.confirm(`Delete the layout “${layout.name}”? This can't be undone (export it first to keep a copy).`)) return;
-      void run(async () => {
-        const error = await deleteLayout(layout.id);
-        if (error) throw new Error(error);
-      });
-    },
-    [run, layout.id, layout.name],
-  );
+  const run = async (task: () => Promise<void>) => {
+    setBusy(true);
+    onError(null);
+    const result = await settle(task);
+    if (!result.ok) onError(result.error);
+    setBusy(false);
+  };
+  const duplicate = () =>
+    run(async () => {
+      const source = await fetchLayoutJson(layout.id);
+      await saveAsNew({ ...source, name: `${source.name} (copy)` }, taken);
+    });
+  const exportJson = () =>
+    run(async () => {
+      const source = await fetchLayoutJson(layout.id);
+      download(`${layout.id}.json`, JSON.stringify(source, null, 2));
+    });
+  const remove = (e: MouseEvent) => {
+    e.preventDefault();
+    if (!window.confirm(`Delete the layout “${layout.name}”? This can't be undone (export it first to keep a copy).`)) return;
+    void run(async () => {
+      const error = await deleteLayout(layout.id);
+      if (error) throw new Error(error);
+    });
+  };
 
   return (
     <li>
@@ -199,51 +183,45 @@ export function EditorListPage() {
   const [error, setError] = useState<string | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const file = useRef<HTMLInputElement>(null);
-  const taken = useMemo(() => layouts?.map((l) => l.id) ?? [], [layouts]);
+  const taken = layouts?.map((l) => l.id) ?? [];
 
-  const onName = useCallback((e: ChangeEvent<HTMLInputElement>) => setName(e.target.value), []);
-  const create = useCallback(
-    async (e: FormEvent) => {
-      e.preventDefault();
-      const trimmed = name.trim();
-      if (!trimmed || !layouts) return;
-      setBusy(true);
-      setError(null);
-      try {
-        const size = PRESETS[preset].size;
-        const layout = newLayoutFor("", trimmed, { ...size, orientation: orientationOf(size) });
-        const id = await saveAsNew(layout, taken);
-        void navigate(`/edit/${encodeURIComponent(id)}`);
-      } catch (err) {
-        setError(errorMessage(err));
-      } finally {
-        setBusy(false);
-      }
-    },
-    [name, preset, layouts, taken, navigate],
-  );
+  const onName = (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value);
+  const create = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || !layouts) return;
+    setBusy(true);
+    setError(null);
+    const size = PRESETS[preset].size;
+    const layout = newLayoutFor("", trimmed, { ...size, orientation: orientationOf(size) });
+    const saved = await settle(() => saveAsNew(layout, taken));
+    setBusy(false);
+    if (saved.ok) void navigate(`/edit/${encodeURIComponent(saved.value)}`);
+    else setError(saved.error);
+  };
 
-  const pickFile = useCallback(() => file.current?.click(), []);
-  const onFile = useCallback(
-    async (e: ChangeEvent<HTMLInputElement>) => {
-      const chosen = e.target.files?.[0];
-      e.target.value = "";
-      if (!chosen || !layouts) return;
-      setError(null);
-      setImportWarnings([]);
-      try {
-        const parsed: unknown = JSON.parse(await chosen.text());
-        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("The file isn't a layout.");
-        const { layout, warnings } = normalizeLayout(parsed);
-        const id = await saveAsNew({ ...layout, name: layout.name.trim() || chosen.name.replace(/\.json$/i, "") }, layouts.map((l) => l.id));
-        setImportWarnings(warnings);
-        if (warnings.length === 0) void navigate(`/edit/${encodeURIComponent(id)}`);
-      } catch (err) {
-        setError(`Import failed: ${errorMessage(err)}`);
-      }
-    },
-    [layouts, taken, navigate],
-  );
+  const pickFile = () => file.current?.click();
+  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const chosen = e.target.files?.[0];
+    e.target.value = "";
+    if (!chosen || !layouts) return;
+    setError(null);
+    setImportWarnings([]);
+    const ids = layouts.map((l) => l.id);
+    const imported = await settle(async () => {
+      const parsed: unknown = JSON.parse(await chosen.text());
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("The file isn't a layout.");
+      const { layout, warnings } = normalizeLayout(parsed);
+      const id = await saveAsNew({ ...layout, name: layout.name.trim() || chosen.name.replace(/\.json$/i, "") }, ids);
+      return { id, warnings };
+    });
+    if (!imported.ok) {
+      setError(`Import failed: ${imported.error}`);
+      return;
+    }
+    setImportWarnings(imported.value.warnings);
+    if (imported.value.warnings.length === 0) void navigate(`/edit/${encodeURIComponent(imported.value.id)}`);
+  };
 
   return (
     <>

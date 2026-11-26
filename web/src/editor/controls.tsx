@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useId, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type ChangeEvent, type ReactNode } from "react";
 
 // Form controls for the editor's side panels.
 
@@ -141,7 +141,7 @@ interface TextFieldProps {
 }
 
 export function TextField({ id, value, onChange, placeholder, maxLength = 200, invalid }: TextFieldProps) {
-  const change = useCallback((e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value === "" ? undefined : e.target.value), [onChange]);
+  const change = (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value === "" ? undefined : e.target.value);
   return <Input id={id} type="text" value={value ?? ""} onChange={change} placeholder={placeholder} maxLength={maxLength} aria-invalid={invalid || undefined} />;
 }
 
@@ -163,19 +163,13 @@ export function NumberField({ id, value, onChange, min, max, step, integer, plac
   useEffect(() => {
     setText((current) => (Number(current) === value && current !== "" ? current : value === undefined ? "" : String(value)));
   }, [value]);
-  const valid = useCallback(
-    (n: number) => Number.isFinite(n) && (!integer || Number.isInteger(n)) && (min === undefined || n >= min) && (max === undefined || n <= max),
-    [min, max, integer],
-  );
-  const change = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const raw = e.target.value;
-      setText(raw);
-      if (raw.trim() === "") onChange(undefined);
-      else if (valid(Number(raw))) onChange(Number(raw));
-    },
-    [onChange, valid],
-  );
+  const valid = (n: number) => Number.isFinite(n) && (!integer || Number.isInteger(n)) && (min === undefined || n >= min) && (max === undefined || n <= max);
+  const change = (e: ChangeEvent<HTMLInputElement>) => {
+    const raw = e.target.value;
+    setText(raw);
+    if (raw.trim() === "") onChange(undefined);
+    else if (valid(Number(raw))) onChange(Number(raw));
+  };
   const invalid = text.trim() !== "" && !valid(Number(text));
   return (
     <Input id={id} type="number" inputMode="decimal" value={text} onChange={change} min={min} max={max} step={step ?? (integer ? 1 : "any")} placeholder={placeholder} aria-invalid={invalid || undefined} />
@@ -196,7 +190,7 @@ interface SelectFieldProps<T extends string> {
 }
 
 export function SelectField<T extends string>({ id, value, options, onChange }: SelectFieldProps<T>) {
-  const change = useCallback((e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value as T), [onChange]);
+  const change = (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value as T);
   return (
     <SelectBox id={id} value={value} onChange={change}>
       {options.map((o) => (
@@ -217,7 +211,7 @@ const CheckLabel = styled.label`
 `;
 
 export function CheckField({ checked, onChange, label, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {
-  const change = useCallback((e: ChangeEvent<HTMLInputElement>) => onChange(e.target.checked), [onChange]);
+  const change = (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.checked);
   return (
     <CheckLabel>
       <input type="checkbox" checked={checked} onChange={change} disabled={disabled} />

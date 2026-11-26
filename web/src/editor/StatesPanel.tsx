@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, type MouseEvent } from "react";
+import { type MouseEvent } from "react";
 import { resolveWidget } from "../layout/states";
 import { INTERACTIVE_TYPES, type Animation, type Condition, type IconRef, type StateLook, type Widget, type WidgetState, type WidgetStates, type WidgetStyle } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -75,24 +75,18 @@ export function StatesPanel({ widget, ctx, theme, groupDisabled, onPatch }: Prop
   const setPreview = useEditor((s) => s.setPreview);
   const live = resolveWidget(widget, ctx, undefined, groupDisabled).state;
 
-  const setStates = useCallback(
-    (patch: Partial<WidgetStates>, field: string) => {
-      const next = withPatch(states, patch);
-      onPatch({ states: isEmpty(next) ? undefined : next }, `states.${field}`);
-    },
-    [states, onPatch],
-  );
+  const setStates = (patch: Partial<WidgetStates>, field: string) => {
+    const next = withPatch(states, patch);
+    onPatch({ states: isEmpty(next) ? undefined : next }, `states.${field}`);
+  };
 
-  const onPreview = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => {
-      const state = (e.currentTarget.dataset.state || null) as WidgetState | null;
-      setPreview(state ? { id: widget.id, state } : null);
-    },
-    [setPreview, widget.id],
-  );
+  const onPreview = (e: MouseEvent<HTMLButtonElement>) => {
+    const state = (e.currentTarget.dataset.state || null) as WidgetState | null;
+    setPreview(state ? { id: widget.id, state } : null);
+  };
 
-  const onIdle = useCallback((look: StateLook | undefined) => setStates({ idle: look }, "idle"), [setStates]);
-  const onPending = useCallback((ms: number | undefined) => setStates({ pendingTimeoutMs: ms || undefined }, "pending"), [setStates]);
+  const onIdle = (look: StateLook | undefined) => setStates({ idle: look }, "idle");
+  const onPending = (ms: number | undefined) => setStates({ pendingTimeoutMs: ms || undefined }, "pending");
   const interactive = INTERACTIVE_TYPES.includes(widget.type);
 
   return (
@@ -147,18 +141,12 @@ interface RuleSectionProps {
 
 function RuleSection({ state, title, hint, states, ctx, theme, setStates }: RuleSectionProps) {
   const rule = states[state];
-  const onWhen = useCallback(
-    (when: Condition | undefined) => {
-      // A state needs a condition: removing the last rule removes the state.
-      setStates({ [state]: when ? { ...rule, when } : undefined }, `${state}.when`);
-    },
-    [rule, state, setStates],
-  );
-  const onLook = useCallback(
-    (look: StateLook | undefined) => rule && setStates({ [state]: { ...look, when: rule.when } }, `${state}.look`),
-    [rule, state, setStates],
-  );
-  const remove = useCallback(() => setStates({ [state]: undefined }, state), [state, setStates]);
+  const onWhen = (when: Condition | undefined) => {
+    // A state needs a condition: removing the last rule removes the state.
+    setStates({ [state]: when ? { ...rule, when } : undefined }, `${state}.when`);
+  };
+  const onLook = (look: StateLook | undefined) => rule && setStates({ [state]: { ...look, when: rule.when } }, `${state}.look`);
+  const remove = () => setStates({ [state]: undefined }, state);
 
   return (
     <PanelSection>
@@ -195,28 +183,22 @@ interface LookProps {
 function LookFields({ look, onChange, theme }: LookProps) {
   const current = lookOf(look);
   const style = current.style ?? {};
-  const set = useCallback(
-    (patch: Partial<StateLook>) => {
-      const next = withPatch(current, patch);
-      onChange(Object.keys(next).length > 0 ? next : undefined);
-    },
-    [current, onChange],
-  );
-  const setStyle = useCallback(
-    (patch: Partial<WidgetStyle>) => {
-      const next = withPatch(style, patch);
-      set({ style: Object.keys(next).length > 0 ? next : undefined });
-    },
-    [style, set],
-  );
-  const onText = useCallback((text: string | undefined) => set({ text }), [set]);
-  const onSubtitle = useCallback((subtitle: string | undefined) => set({ subtitle }), [set]);
-  const onIcon = useCallback((icon: IconRef | undefined) => set({ icon }), [set]);
-  const onAnimation = useCallback((animation: Animation | "") => set({ animation: animation || undefined }), [set]);
-  const onBackground = useCallback((background: string | undefined) => setStyle({ background }), [setStyle]);
-  const onForeground = useCallback((foreground: string | undefined) => setStyle({ foreground }), [setStyle]);
-  const onBorder = useCallback((border: string | undefined) => setStyle({ border }), [setStyle]);
-  const onGlow = useCallback((glow: string | undefined) => setStyle({ glow }), [setStyle]);
+  const set = (patch: Partial<StateLook>) => {
+    const next = withPatch(current, patch);
+    onChange(Object.keys(next).length > 0 ? next : undefined);
+  };
+  const setStyle = (patch: Partial<WidgetStyle>) => {
+    const next = withPatch(style, patch);
+    set({ style: Object.keys(next).length > 0 ? next : undefined });
+  };
+  const onText = (text: string | undefined) => set({ text });
+  const onSubtitle = (subtitle: string | undefined) => set({ subtitle });
+  const onIcon = (icon: IconRef | undefined) => set({ icon });
+  const onAnimation = (animation: Animation | "") => set({ animation: animation || undefined });
+  const onBackground = (background: string | undefined) => setStyle({ background });
+  const onForeground = (foreground: string | undefined) => setStyle({ foreground });
+  const onBorder = (border: string | undefined) => setStyle({ border });
+  const onGlow = (glow: string | undefined) => setStyle({ glow });
 
   return (
     <>

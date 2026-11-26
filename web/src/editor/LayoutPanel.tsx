@@ -1,8 +1,9 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { fitGrid } from "../layout/fit";
 import type { GridSize, Layout } from "../layout/types";
 import { Hint, Inline, NumberField, PanelSection, Problems, Row, SmallButton, TextField } from "./controls";
 import { outsideGrid, setGrid, setName } from "./ops";
+import { ThemeSection } from "./ThemeSection";
 
 interface Props {
   layout: Layout;
@@ -12,21 +13,18 @@ interface Props {
 /** The layout's own settings, shown while no widget is selected. */
 export function LayoutPanel({ layout, apply }: Props) {
   const [blocked, setBlocked] = useState<string[]>([]);
-  const onName = useCallback((name: string | undefined) => apply((l) => setName(l, name ?? ""), "layout.name"), [apply]);
+  const onName = (name: string | undefined) => apply((l) => setName(l, name ?? ""), "layout.name");
 
-  const resize = useCallback(
-    (grid: GridSize, field: string) => {
-      const outside = outsideGrid(layout, grid);
-      setBlocked(outside);
-      if (outside.length === 0) apply((l) => setGrid(l, grid), `layout.grid.${field}`);
-    },
-    [layout, apply],
-  );
-  const onColumns = useCallback((columns: number | undefined) => columns && resize({ ...layout.grid, columns }, "columns"), [layout.grid, resize]);
-  const onRows = useCallback((rows: number | undefined) => rows && resize({ ...layout.grid, rows }, "rows"), [layout.grid, resize]);
-  const onGap = useCallback((gap: number | undefined) => resize({ ...layout.grid, gap: gap ?? 8 }, "gap"), [layout.grid, resize]);
+  const resize = (grid: GridSize, field: string) => {
+    const outside = outsideGrid(layout, grid);
+    setBlocked(outside);
+    if (outside.length === 0) apply((l) => setGrid(l, grid), `layout.grid.${field}`);
+  };
+  const onColumns = (columns: number | undefined) => columns && resize({ ...layout.grid, columns }, "columns");
+  const onRows = (rows: number | undefined) => rows && resize({ ...layout.grid, rows }, "rows");
+  const onGap = (gap: number | undefined) => resize({ ...layout.grid, gap: gap ?? 8 }, "gap");
   const target = layout.target;
-  const fit = useCallback(() => target && resize({ ...fitGrid(target), gap: layout.grid.gap }, "fit"), [target, layout.grid.gap, resize]);
+  const fit = () => target && resize({ ...fitGrid(target), gap: layout.grid.gap }, "fit");
 
   return (
     <>
@@ -65,6 +63,7 @@ export function LayoutPanel({ layout, apply }: Props) {
           </>
         )}
       </PanelSection>
+      <ThemeSection layout={layout} apply={apply} />
       <PanelSection>
         <Hint>Click a widget to edit it, or add one from the left. Drag widgets to move them, and their edges to resize them.</Hint>
       </PanelSection>

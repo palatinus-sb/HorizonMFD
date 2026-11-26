@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useState, type SyntheticEvent } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { iconImage, imageUrl } from "../../layout/icons";
 import type { BarOptions, GaugeOptions, IconRef, ReadoutOptions, TextAlign } from "../../layout/types";
 import type { WidgetRendererProps } from "./registry";
@@ -37,7 +37,7 @@ const Main = styled.span`
 
 const Sub = styled.span`
   font-size: 12px;
-  color: #9aa5b1;
+  color: var(--theme-muted);
 `;
 
 const Value = styled.span`
@@ -62,7 +62,7 @@ const Lamp = styled.span<{ on: boolean; color?: string }>`
   height: 10px;
   border-radius: 50%;
   border: 1px solid #6e7781;
-  background: ${(p) => (p.on ? (p.color ?? "#3dd68c") : "transparent")};
+  background: ${(p) => (p.on ? (p.color ?? "var(--theme-active)") : "transparent")};
 `;
 
 const IconImage = styled.img`
@@ -80,7 +80,7 @@ const Track = styled.div<{ vertical: boolean }>`
   width: ${(p) => (p.vertical ? "8px" : "100%")};
   height: ${(p) => (p.vertical ? "60%" : "6px")};
   border-radius: 3px;
-  background: #2a313b;
+  background: var(--theme-border);
   overflow: hidden;
 `;
 
@@ -96,7 +96,7 @@ const Dial = styled.div`
   flex: none;
   width: 48px;
   height: 24px;
-  border: 1px solid #3a434f;
+  border: 1px solid var(--theme-frame);
   border-bottom: none;
   border-radius: 24px 24px 0 0;
   overflow: hidden;
@@ -121,7 +121,7 @@ function percent(fraction: number | undefined): string | undefined {
 function Icon({ icon }: { icon: IconRef | undefined }) {
   const image = iconImage(icon);
   const [failed, setFailed] = useState<string | null>(null);
-  const onError = useCallback((e: SyntheticEvent<HTMLImageElement>) => setFailed(e.currentTarget.dataset.image ?? null), []);
+  const onError = (e: SyntheticEvent<HTMLImageElement>) => setFailed(e.currentTarget.dataset.image ?? null);
   if (!image || failed === image) return null;
   return <IconImage src={imageUrl(image)} data-image={image} alt="" draggable={false} onError={onError} />;
 }

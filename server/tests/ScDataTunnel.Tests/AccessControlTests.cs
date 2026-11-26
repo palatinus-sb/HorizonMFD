@@ -143,6 +143,10 @@ public sealed class AccessControlTests : IAsyncLifetime
         _remote = LanClient;
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/pair")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await Send(HttpMethod.Get, "/assets/app.js")).StatusCode);
+        // The install files: not built here (404), but not refused (401) either.
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/manifest.webmanifest")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send(HttpMethod.Get, "/icons/icon-192.png")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Get, "/sw.js")).StatusCode);
         var status = await Body(await Send(HttpMethod.Get, "/pair/status", r => r.Headers.Add("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)")));
         Assert.Equal("anonymous", status.GetProperty("client").GetString());
         Assert.Equal("iPhone", status.GetProperty("suggestedName").GetString());

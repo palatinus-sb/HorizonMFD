@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Passes values on at most once per `intervalMs`: the first at once, later ones when the interval
@@ -39,7 +39,7 @@ export function createThrottle<T>(intervalMs: number, emit: (value: T) => void, 
 /** `value`, updated at most once per `intervalMs`; 0 passes every value straight through. */
 export function useThrottled<T>(value: T, intervalMs: number): T {
   const [shown, setShown] = useState(value);
-  const throttle = useMemo(() => (intervalMs > 0 ? createThrottle<T>(intervalMs, setShown) : null), [intervalMs]);
+  const throttle = intervalMs > 0 ? createThrottle<T>(intervalMs, setShown) : null;
   useEffect(() => () => throttle?.dispose(), [throttle]);
   useEffect(() => {
     throttle?.push(value);

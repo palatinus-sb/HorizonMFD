@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import type { ValueRef } from "../layout/types";
 import type { SectionState } from "../types";
 import { Hint, Inline, SmallButton } from "./controls";
@@ -37,15 +37,12 @@ interface Props {
 export function ValueRefField({ value, onChange, sections, accept = isBindable, emptyText = "No field" }: Props) {
   const { data: schema, error } = useSchema();
   const [picking, setPicking] = useState(false);
-  const toggle = useCallback(() => setPicking((p) => !p), []);
-  const clear = useCallback(() => onChange(undefined), [onChange]);
-  const pick = useCallback(
-    (node: FieldNode) => {
-      onChange({ section: node.section, path: node.path }, node);
-      setPicking(false);
-    },
-    [onChange],
-  );
+  const toggle = () => setPicking((p) => !p);
+  const clear = () => onChange(undefined);
+  const pick = (node: FieldNode) => {
+    onChange({ section: node.section, path: node.path }, node);
+    setPicking(false);
+  };
 
   const unknown = value && schema ? fieldAt(schema, value.section, value.path) === undefined : false;
 

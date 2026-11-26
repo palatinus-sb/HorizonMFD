@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { errorMessage } from "../api";
 import type { Schema } from "./schema";
 
@@ -50,6 +50,6 @@ export function useSchema(): Loaded<Schema> {
 /** The key names the PC can press (GET /input/keys), as a list and a set. */
 export function useKeyNames(): { keys: string[] | null; known: ReadonlySet<string> | null; error: string | null } {
   const { data, error } = useCached(loadKeys);
-  const known = useMemo(() => (data ? new Set(data.keys) : null), [data]);
+  const known = data ? new Set(data.keys) : null;
   return { keys: data?.keys ?? null, known, error };
 }

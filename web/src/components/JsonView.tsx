@@ -1,6 +1,6 @@
 import { css, keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
-import { createContext, Fragment, memo, use, useEffect, useState } from "react";
+import { createContext, Fragment, use, useEffect, useState } from "react";
 
 const INDENT = "  ";
 
@@ -130,7 +130,7 @@ function JsonNode({ value, depth }: NodeProps) {
 }
 
 /** JSON pretty-printer (same layout as JSON.stringify(v, null, 2)) with per-value change highlighting. */
-export const JsonView = memo(function JsonView({ value }: { value: Json | unknown }) {
+export function JsonView({ value }: { value: Json | unknown }) {
   // Flip to "live" after the first commit so the initial render does not flash everything.
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
@@ -139,4 +139,4 @@ export const JsonView = memo(function JsonView({ value }: { value: Json | unknow
       <JsonNode value={value} depth={0} />
     </LiveContext>
   );
-});
+}

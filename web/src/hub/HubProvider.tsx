@@ -6,7 +6,7 @@ import {
   type HubConnection,
   type RetryContext,
 } from "@microsoft/signalr";
-import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
 
 /** The viewer hub (server/src/ScDataTunnel.Core/Realtime/ViewerHub.cs). */
 export const HUB_URL = "/hub";
@@ -91,7 +91,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const value = useMemo(() => ({ connection, state }), [connection, state]);
+  const value = { connection, state };
   return <HubContext value={value}>{children}</HubContext>;
 }
 

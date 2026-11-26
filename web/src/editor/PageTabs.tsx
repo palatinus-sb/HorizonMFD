@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from "react";
 import type { Layout } from "../layout/types";
 import { inputStyles, SmallButton } from "./controls";
 import { addPage, deletePage, movePage, renamePage } from "./ops";
@@ -54,46 +54,40 @@ export function PageTabs({ layout, pageId }: Props) {
     if (renaming) input.current?.select();
   }, [renaming]);
 
-  const pick = useCallback((e: MouseEvent<HTMLButtonElement>) => setPage(e.currentTarget.dataset.page!), [setPage]);
-  const startRename = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => {
-      const id = e.currentTarget.dataset.page!;
-      setDraft(layout.pages.find((p) => p.id === id)?.name ?? "");
-      setRenaming(id);
-    },
-    [layout.pages],
-  );
-  const renameCurrent = useCallback(() => {
+  const pick = (e: MouseEvent<HTMLButtonElement>) => setPage(e.currentTarget.dataset.page!);
+  const startRename = (e: MouseEvent<HTMLButtonElement>) => {
+    const id = e.currentTarget.dataset.page!;
+    setDraft(layout.pages.find((p) => p.id === id)?.name ?? "");
+    setRenaming(id);
+  };
+  const renameCurrent = () => {
     if (!page) return;
     setDraft(page.name);
     setRenaming(page.id);
-  }, [page]);
-  const onDraft = useCallback((e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value), []);
-  const commit = useCallback(() => {
+  };
+  const onDraft = (e: ChangeEvent<HTMLInputElement>) => setDraft(e.target.value);
+  const commit = () => {
     if (renaming) apply((l) => renamePage(l, renaming, draft));
     setRenaming(null);
-  }, [apply, renaming, draft]);
-  const onKey = useCallback(
-    (e: KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") commit();
-      if (e.key === "Escape") setRenaming(null);
-    },
-    [commit],
-  );
+  };
+  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") commit();
+    if (e.key === "Escape") setRenaming(null);
+  };
 
-  const add = useCallback(() => {
+  const add = () => {
     const result = addPage(useEditor.getState().layout!);
     apply(() => result.layout);
     setPage(result.pageId);
-  }, [apply, setPage]);
-  const left = useCallback(() => page && apply((l) => movePage(l, page.id, -1)), [apply, page]);
-  const right = useCallback(() => page && apply((l) => movePage(l, page.id, 1)), [apply, page]);
-  const remove = useCallback(() => {
+  };
+  const left = () => page && apply((l) => movePage(l, page.id, -1));
+  const right = () => page && apply((l) => movePage(l, page.id, 1));
+  const remove = () => {
     if (!page) return;
     const count = page.widgets.length;
     if (count > 0 && !window.confirm(`Delete the page “${page.name}” and its ${count} widget${count === 1 ? "" : "s"}? (Undo brings it back.)`)) return;
     apply((l) => deletePage(l, page.id));
-  }, [apply, page]);
+  };
 
   return (
     <Tabs aria-label="Pages">

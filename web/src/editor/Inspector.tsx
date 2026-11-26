@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useCallback, useState, type MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import { groupOf, isGroupDisabled } from "../layout/groups";
 import { INTERACTIVE_TYPES, type Layout, type Page, type WidgetType } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -84,24 +84,24 @@ export function Inspector({ layout, page, ctx }: Props) {
   const select = useEditor((s) => s.select);
   const [tab, setTab] = useState<Tab>("content");
 
-  const onTab = useCallback((e: MouseEvent<HTMLButtonElement>) => setTab(e.currentTarget.dataset.tab as Tab), []);
+  const onTab = (e: MouseEvent<HTMLButtonElement>) => setTab(e.currentTarget.dataset.tab as Tab);
   const id = widget?.id;
-  const onPatch = useCallback((patch: WidgetPatch, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`), [apply, id]);
-  const onChangeType = useCallback((type: WidgetType) => id && apply((l) => changeType(l, id, type)), [apply, id]);
-  const duplicate = useCallback(() => {
+  const onPatch = (patch: WidgetPatch, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`);
+  const onChangeType = (type: WidgetType) => id && apply((l) => changeType(l, id, type));
+  const duplicate = () => {
     if (!id) return;
     const result = duplicateWidget(useEditor.getState().layout!, id);
     if (result) {
       apply(() => result.layout);
       select(result.id);
     }
-  }, [apply, select, id]);
-  const remove = useCallback(() => {
+  };
+  const remove = () => {
     if (!id) return;
     apply((l) => deleteWidget(l, id));
     select(null);
-  }, [apply, select, id]);
-  const deselect = useCallback(() => select(null), [select]);
+  };
+  const deselect = () => select(null);
   const owner = widget ? groupOf(widget, page.groups) : undefined;
   const groupDisabled = owner ? isGroupDisabled(owner, ctx) : false;
 

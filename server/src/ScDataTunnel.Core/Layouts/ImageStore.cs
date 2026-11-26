@@ -125,6 +125,32 @@ public sealed partial class ImageStore
         }
     }
 
+    /// <summary>
+    /// Writes an image under exactly <paramref name="name"/>, replacing one there (restoring a
+    /// backup, whose layouts refer to these names). Returns the error, or null when written.
+    /// </summary>
+    public string? Put(string name, byte[] bytes)
+    {
+        if (Check(name, bytes) is { } error) return error;
+        var path = Path.Combine(_dir, name);
+        lock (_lock)
+        {
+            System.IO.Directory.CreateDirectory(_dir);
+            var temp = path + ".tmp";
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        return null;
+    }
+
+    /// <summary>Checks an image for <see cref="Put"/> without writing it. Null when it would be written.</summary>
+    public static string? Check(string name, ReadOnlySpan<byte> bytes)
+    {
+        if (!IsValidName(name)) return $"Invalid image name {name}";
+        if (bytes.Length > MaxBytes) return $"Image {name} too large";
+        return DetectType(bytes) is { } extension && name.EndsWith("." + extension, StringComparison.Ordinal) ? null : $"{name} isn't the image its name says";
+    }
+
     public bool Delete(string name)
     {
         if (!IsValidName(name)) return false;

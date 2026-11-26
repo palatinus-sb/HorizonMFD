@@ -87,6 +87,24 @@ public sealed class ProtoCache(string root, int keepBuilds = 3)
         return null;
     }
 
+    /// <summary>Every cached build with readable meta, newest first (settings page).</summary>
+    public IReadOnlyList<ProtoCacheMeta> List()
+    {
+        if (!Directory.Exists(Root)) return [];
+        var result = new List<ProtoCacheMeta>();
+        foreach (var metaPath in Directory.EnumerateFiles(Root, MetaFile, SearchOption.AllDirectories))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<ProtoCacheMeta>(File.ReadAllText(metaPath), JsonOptions) is { } meta) result.Add(meta);
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+        return result.OrderByDescending(m => m.SavedAt).ToList();
+    }
+
     /// <summary>Saves a set. Returns true when it replaced different bytes for the same build.</summary>
     public bool Save(FileDescriptorSet set, ProtoCacheMeta meta)
     {

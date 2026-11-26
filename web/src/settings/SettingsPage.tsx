@@ -1,23 +1,13 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Banner, Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
 import { CheckField, Hint, NumberField, Row, SelectField, TextField, type Option } from "../editor/controls";
 import { useDocumentTitle } from "../useDocumentTitle";
+import { BackupsPanel } from "./BackupsPanel";
+import { Button, FieldError, Fields } from "./parts";
+import { ProtosPanel } from "./ProtosPanel";
 import { addressAfterRestart, useSettings, waitForApp, type SettingName, type SettingsValues } from "./useSettings";
-
-const Fields = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-width: 560px;
-`;
-
-const FieldError = styled.p`
-  margin: 0;
-  color: #ff9492;
-  font-size: 12px;
-`;
 
 const Actions = styled.div`
   position: sticky;
@@ -27,28 +17,6 @@ const Actions = styled.div`
   gap: 12px;
   padding: 12px 0;
   background: #0b0e12;
-`;
-
-const Button = styled.button`
-  padding: 6px 16px;
-  border: 1px solid #3a434f;
-  border-radius: 6px;
-  background: #21262d;
-  color: #e6edf3;
-  font: inherit;
-  cursor: pointer;
-
-  &[data-primary="true"] {
-    border-color: #2f6f3e;
-    background: #1d3a26;
-  }
-  &:hover:not(:disabled) {
-    border-color: #6e7681;
-  }
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 `;
 
 const LABELS: Record<SettingName, string> = {
@@ -79,7 +47,7 @@ type Restart = { kind: "idle" } | { kind: "waiting"; address: string } | { kind:
 /** The app's settings (docs/PLAN.md 2.1), saved to settings.json on this PC. */
 export function SettingsPage() {
   useDocumentTitle("SC Data Tunnel – Settings");
-  const { info, error, forbidden, save, restart } = useSettings();
+  const { info, error, forbidden, load, save, restart } = useSettings();
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -99,45 +67,50 @@ export function SettingsPage() {
     [],
   );
 
-  const set = useCallback(<K extends SettingName>(name: K, value: SettingsValues[K]) => setDraft((d) => (d ? { ...d, [name]: value } : d)), []);
-  const onChannel = useCallback((v: string) => set("channel", v), [set]);
-  const onGameDir = useCallback((v: string | undefined) => set("gameDir", v ?? null), [set]);
-  const onGrpcMode = useCallback((v: "auto" | "custom") => set("grpcAddress", v === "auto" ? "auto" : "127.0.0.1:2942"), [set]);
-  const onGrpc = useCallback((v: string | undefined) => set("grpcAddress", v ?? ""), [set]);
-  const onLan = useCallback((on: boolean) => set("httpHost", on ? LAN_HOST : LOCAL_HOST), [set]);
-  const onHost = useCallback((v: string | undefined) => set("httpHost", v ?? ""), [set]);
-  const onPort = useCallback((v: number | undefined) => set("httpPort", v ?? 0), [set]);
-  const onFront = useCallback((v: boolean) => set("bringGameToFront", v), [set]);
-  const onUpdates = useCallback((v: boolean) => set("checkForUpdates", v), [set]);
-  const onUnfocused = useCallback((v: boolean) => set("sendWhenNotFocused", v), [set]);
+  const set = <K extends SettingName>(name: K, value: SettingsValues[K]) => setDraft((d) => (d ? { ...d, [name]: value } : d));
+  const onChannel = (v: string) => set("channel", v);
+  const onGameDir = (v: string | undefined) => set("gameDir", v ?? null);
+  const onGrpcMode = (v: "auto" | "custom") => set("grpcAddress", v === "auto" ? "auto" : "127.0.0.1:2942");
+  const onGrpc = (v: string | undefined) => set("grpcAddress", v ?? "");
+  const onLan = (on: boolean) => set("httpHost", on ? LAN_HOST : LOCAL_HOST);
+  const onHost = (v: string | undefined) => set("httpHost", v ?? "");
+  const onPort = (v: number | undefined) => set("httpPort", v ?? 0);
+  const onFront = (v: boolean) => set("bringGameToFront", v);
+  const onUpdates = (v: boolean) => set("checkForUpdates", v);
+  const onUnfocused = (v: boolean) => set("sendWhenNotFocused", v);
 
   const dirty = info && draft ? !same(info.file, draft) : false;
-  const reset = useCallback(() => {
+  const reset = () => {
     if (info) setDraft(info.file);
     setFieldErrors({});
     setSaveError(null);
-  }, [info]);
+  };
 
-  const submit = useCallback(
-    async (e: FormEvent) => {
-      e.preventDefault();
-      if (!draft) return;
-      setSaving(true);
-      const result = await save(draft);
-      setSaving(false);
-      if (result.ok) {
-        setFieldErrors({});
-        setSaveError(null);
-        setWarnings(result.warnings);
-      } else {
-        setFieldErrors(result.errors ?? {});
-        setSaveError(result.error);
-      }
-    },
-    [draft, save],
-  );
+  // A restored backup replaced settings.json: the form starts over from it.
+  const onRestored = async () => {
+    const next = await load();
+    if (next) setDraft(next.file);
+    setFieldErrors({});
+    setSaveError(null);
+  };
 
-  const restartNow = useCallback(async () => {
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!draft) return;
+    setSaving(true);
+    const result = await save(draft);
+    setSaving(false);
+    if (result.ok) {
+      setFieldErrors({});
+      setSaveError(null);
+      setWarnings(result.warnings);
+    } else {
+      setFieldErrors(result.errors ?? {});
+      setSaveError(result.error);
+    }
+  };
+
+  const restartNow = async () => {
     if (!info) return;
     const address = addressAfterRestart(info.next, window.location);
     const origin = new URL(address).origin;
@@ -151,12 +124,10 @@ export function SettingsPage() {
     if (leaving.current) return;
     if (up) window.location.href = address;
     else setRestartState({ kind: "failed", message: `sc-data-tunnel didn't come back at ${origin} within a minute. Check the tray, or the log folder.` });
-  }, [info, restart]);
+  };
 
-  const channels = useMemo<Option<string>[]>(() => {
-    const list = draft && !KNOWN_CHANNELS.includes(draft.channel) ? [...KNOWN_CHANNELS, draft.channel] : KNOWN_CHANNELS;
-    return list.map((c) => ({ value: c, label: c === "auto" ? "Automatic (the running game's, else LIVE)" : c }));
-  }, [draft]);
+  const channelList = draft && !KNOWN_CHANNELS.includes(draft.channel) ? [...KNOWN_CHANNELS, draft.channel] : KNOWN_CHANNELS;
+  const channels: Option<string>[] = channelList.map((c) => ({ value: c, label: c === "auto" ? "Automatic (the running game's, else LIVE)" : c }));
 
   if (forbidden) {
     return (
@@ -292,6 +263,12 @@ export function SettingsPage() {
           </form>
         )}
         {!draft && !error && <Muted>Loading…</Muted>}
+        {info && (
+          <>
+            <ProtosPanel />
+            <BackupsPanel onRestored={onRestored} />
+          </>
+        )}
       </Main>
     </>
   );

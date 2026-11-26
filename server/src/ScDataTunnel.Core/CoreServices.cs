@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using ScDataTunnel.Core.Backup;
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
 using ScDataTunnel.Core.Http;
@@ -68,6 +69,7 @@ public static class CoreServices
         services.AddSingleton(sp => new DeviceStore(AppPaths.AppDataDir, sp.GetService<TimeProvider>(), sp.GetService<ILogger<DeviceStore>>()));
         services.AddSingleton(sp => new LayoutStore(AppPaths.AppDataDir, sp.GetService<ILogger<LayoutStore>>()));
         services.AddSingleton(sp => new ImageStore(AppPaths.AppDataDir, sp.GetService<ILogger<ImageStore>>()));
+        services.AddSingleton(sp => new BackupService(AppPaths.BackupDir, sp.GetRequiredService<LayoutStore>(), sp.GetRequiredService<ImageStore>(), sp.GetRequiredService<SettingsStore>()));
         services.AddSingleton<ViewerConnections>();
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions = Json.Options);
         services.AddSingleton<TelemetryBroadcaster>();

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EMPTY_VIEW, applySnapshot, applyStatus, applyUpdate, type TelemetryView } from "./telemetryMerge";
 import type { SnapshotMessage, Status, UpdateMessage } from "./types";
 
@@ -41,11 +41,11 @@ export function useTelemetry() {
     return () => source.close();
   }, []);
 
-  const togglePause = useCallback(() => {
+  const togglePause = () => {
     pausedRef.current = !pausedRef.current;
     setPaused(pausedRef.current);
     if (!pausedRef.current) setView(latest.current);
-  }, []);
+  };
 
   return { ...view, streamState, paused, togglePause };
 }
