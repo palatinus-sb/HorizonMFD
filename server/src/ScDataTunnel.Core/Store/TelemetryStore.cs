@@ -166,6 +166,19 @@ public sealed class TelemetryStore
         lock (_lock) _status = _status with { Game = game };
     }
 
+    /// <summary>Raised outside the lock when <see cref="SetInput"/> changed the status, so viewers can be told straight away.</summary>
+    public event Action? InputChanged;
+
+    public void SetInput(InputStatus input)
+    {
+        lock (_lock)
+        {
+            if (_status.Input == input) return;
+            _status = _status with { Input = input };
+        }
+        InputChanged?.Invoke();
+    }
+
     public SectionState? GetSection(string name)
     {
         lock (_lock) return _sections.GetValueOrDefault(name);

@@ -19,7 +19,8 @@ public sealed class WindowsGameLocator(string? configuredRoot, ILogger<WindowsGa
             using (process)
             {
                 var path = WindowsProcessInfo.TryGetImagePath(process.Id);
-                result.Add(new RunningGame(process.Id, path, GamePaths.ChannelFromExe(path), WindowsProcessInfo.TryGetStartTime(process)));
+                result.Add(new RunningGame(process.Id, path, GamePaths.ChannelFromExe(path), WindowsProcessInfo.TryGetStartTime(process),
+                    WindowsProcessInfo.TryIsElevated(process.Id)));
             }
         }
         return result;

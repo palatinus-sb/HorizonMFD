@@ -1,8 +1,8 @@
 import styled from "@emotion/styled";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import type { HubState } from "../hub/HubProvider";
-import { noInput } from "../hub/InputDispatcher";
+import { useHub, type HubState } from "../hub/HubProvider";
+import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { useScreenReport } from "../hub/useScreenReport";
 import { aspectMismatch, needsRotation, rotatedSize, type Size } from "../layout/fit";
@@ -12,12 +12,15 @@ import type { ValueContext } from "../layout/values";
 import type { Status } from "../types";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
+import { hasActions, inputProblem, rejectionMessage } from "./inputStatus";
 import { useCoarsePointer, useFullscreen, useOrientationLock, useViewportSize, useWakeLock } from "./useBrowserFeatures";
 import { useLayout } from "./useLayouts";
 import { ViewerGrid } from "./ViewerGrid";
 
 /** No frame for this long while connected counts as stale data. */
 const STALE_AFTER_MS = 5000;
+/** How long the "not sent" message for a rejected press stays. */
+const REJECTION_SHOWN_MS = 4000;
 
 /**
  * The whole viewer. Turned (`turn` = the viewport's size), it is laid out the other way round and
@@ -212,6 +215,27 @@ export function ViewerPage() {
     if (started) setPending((current) => ({ ...current, [widget.id]: started }));
   }, []);
 
+  // A press that didn't reach the game: no pending state (nothing will change in-game), a flash on
+  // the widget and a short message saying why.
+  const [rejected, setRejected] = useState<{ widgetId: string; text: string } | null>(null);
+  const rejectedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(rejectedTimer.current), []);
+  const onRejected = useCallback(({ widget, reason, detail }: RejectedPress) => {
+    setPending((current) => {
+      if (!(widget.id in current)) return current;
+      const copy = { ...current };
+      delete copy[widget.id];
+      return copy;
+    });
+    setRejected({ widgetId: widget.id, text: rejectionMessage(reason, detail) });
+    clearTimeout(rejectedTimer.current);
+    rejectedTimer.current = setTimeout(() => setRejected(null), REJECTION_SHOWN_MS);
+  }, []);
+
+  const { connection } = useHub();
+  const dispatcher = useMemo(() => (connection ? createHubDispatcher(connection, onRejected) : noInput), [connection, onRejected]);
+  const layoutHasActions = useMemo(() => (layout ? hasActions(layout) : false), [layout]);
+
   // Drop pending presses that are over, so they don't linger in state.
   useEffect(() => {
     if (!layout) return;
@@ -230,6 +254,7 @@ export function ViewerPage() {
   }, [ctx, layout, pending]);
 
   const problem = connectionProblem(telemetry.hubState, telemetry.status, now);
+  const keysProblem = problem ? null : inputProblem(telemetry.status, layoutHasActions);
   const mismatch = layout?.target && aspectMismatch(rotated ? rotatedSize(viewport) : viewport, layout.target);
 
   return (
@@ -263,6 +288,17 @@ export function ViewerPage() {
         <Strip tone={problem.tone} role="status">
           {problem.text}
         </Strip>
+      )}
+      {rejected ? (
+        <Strip tone="error" role="alert">
+          {rejected.text}
+        </Strip>
+      ) : (
+        keysProblem && (
+          <Strip tone="warn" role="status">
+            {keysProblem}
+          </Strip>
+        )
       )}
       {mismatch && layout?.target && (
         <Strip tone="info">
@@ -298,7 +334,7 @@ export function ViewerPage() {
       )}
       {layoutStatus === "error" && !layout && <Centered>Could not load the layout ({error}).</Centered>}
       {layout && page && layoutStatus === "ready" && (
-        <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} dispatcher={noInput} onPress={onPress} onSwipe={step} rotated={rotated} />
+        <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
       )}
     </Screen>
   );

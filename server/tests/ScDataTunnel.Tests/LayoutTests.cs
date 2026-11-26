@@ -8,6 +8,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using ScDataTunnel.Core;
+using ScDataTunnel.Core.Game;
+using ScDataTunnel.Core.Input;
 using ScDataTunnel.Core.Http;
 using ScDataTunnel.Core.Layouts;
 using ScDataTunnel.Core.Pairing;
@@ -24,8 +26,9 @@ internal sealed class TestApp : IAsyncDisposable
 {
     public static readonly IPAddress LanClient = IPAddress.Parse("192.168.1.50");
 
-    private TestApp(WebApplication app, string webDir, string dataDir)
+    private TestApp(WebApplication app, string webDir, string dataDir, FakeLocator game)
     {
+        Game = game;
         App = app;
         WebDir = webDir;
         DataDir = dataDir;
@@ -44,6 +47,20 @@ internal sealed class TestApp : IAsyncDisposable
     public LayoutStore Layouts => App.Services.GetRequiredService<LayoutStore>();
     public DeviceStore Devices => App.Services.GetRequiredService<DeviceStore>();
 
+    /// <summary>Key presses land here, never on the real keyboard.</summary>
+    public RecordingSink Keys => (RecordingSink)App.Services.GetRequiredService<IInputSink>();
+    public FakeFocus Focus => (FakeFocus)App.Services.GetRequiredService<IFocusProbe>();
+    public FakeLocator Game { get; }
+
+    /// <summary>Pretends Star Citizen runs as <paramref name="pid"/> and has focus.</summary>
+    public void RunFocusedGame(int pid = 4242)
+    {
+        Game.Running = [new RunningGame(pid, null, "LIVE")];
+        GameMonitor.Refresh(rescanInstalls: true);
+        Focus.Focus(pid);
+    }
+    public GameMonitor GameMonitor => App.Services.GetRequiredService<GameMonitor>();
+
     public static async Task<TestApp> StartAsync(CancellationToken ct)
     {
         var webDir = TempDir.Create();
@@ -55,6 +72,10 @@ internal sealed class TestApp : IAsyncDisposable
         builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = webDir }, startBackgroundServices: false);
         builder.Services.AddSingleton(new DeviceStore(dataDir));
         builder.Services.AddSingleton(new LayoutStore(dataDir));
+        var locator = new FakeLocator();
+        builder.Services.AddSingleton<IInputSink>(new RecordingSink());
+        builder.Services.AddSingleton<IFocusProbe>(new FakeFocus());
+        builder.Services.AddSingleton(new GameMonitor(locator, "auto"));
         var app = builder.Build();
         TestApp? self = null;
         app.Use((ctx, next) =>
@@ -63,7 +84,7 @@ internal sealed class TestApp : IAsyncDisposable
             return next(ctx);
         });
         app.MapScDataTunnel();
-        self = new TestApp(app, webDir, dataDir);
+        self = new TestApp(app, webDir, dataDir, locator);
         await app.StartAsync(ct);
         return self;
     }

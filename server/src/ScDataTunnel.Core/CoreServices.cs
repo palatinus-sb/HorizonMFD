@@ -32,10 +32,23 @@ public static class CoreServices
         services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
         services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
         services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
-        // Not used by any endpoint yet: key presses arrive over the viewer hub in phase 5 (docs/PLAN.md 2.7).
+        // Key presses from the viewer hub (docs/PLAN.md 2.7).
         services.AddSingleton<IInputSink>(sp => OperatingSystem.IsWindows()
             ? new WindowsSendInputSink(sp.GetService<ILogger<WindowsSendInputSink>>())
             : new NoInputSink());
+        services.AddSingleton<IFocusProbe>(sp => OperatingSystem.IsWindows()
+            ? new WindowsFocusProbe(sp.GetService<ILogger<WindowsFocusProbe>>())
+            : new NoFocusProbe());
+        services.AddSingleton(sp => new InputService(
+            sp.GetRequiredService<IInputSink>(),
+            sp.GetRequiredService<IFocusProbe>(),
+            sp.GetRequiredService<GameMonitor>(),
+            sp.GetRequiredService<TelemetryStore>(),
+            settings.BringGameToFront,
+            sp.GetService<TimeProvider>(),
+            sp.GetService<ILogger<InputService>>()));
+        // Watches focus for the status and lifts every key on shutdown.
+        services.AddHostedService(sp => sp.GetRequiredService<InputService>());
         services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
         services.AddSingleton<ISetupEnvironment>(sp => OperatingSystem.IsWindows()
             ? new WindowsSetupEnvironment(sp.GetService<ILogger<WindowsSetupEnvironment>>())

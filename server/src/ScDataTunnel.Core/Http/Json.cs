@@ -17,6 +17,8 @@ internal static class Json
         // Like JSON.stringify: don't escape ' < > & etc. Responses are JSON, never embedded in HTML.
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         Converters = { new IsoUtcDateConverter() },
+        // Layout JSON written by hand or by the browser needn't put "kind" first (InputAction).
+        AllowOutOfOrderMetadataProperties = true,
     };
 
     public static Task Write(HttpContext ctx, int statusCode, object body)

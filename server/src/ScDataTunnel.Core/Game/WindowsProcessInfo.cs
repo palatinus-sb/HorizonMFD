@@ -35,6 +35,37 @@ internal static partial class WindowsProcessInfo
         }
     }
 
+    /// <summary>
+    /// Whether the process runs elevated (as administrator), from its token. Needs only limited
+    /// query access plus TOKEN_QUERY. Null when it can't be read.
+    /// </summary>
+    public static unsafe bool? TryIsElevated(int pid)
+    {
+        if (!OperatingSystem.IsWindows()) return null;
+        var handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)pid);
+        if (handle == IntPtr.Zero) return null;
+        try
+        {
+            if (!OpenProcessToken(handle, TokenQuery, out var token)) return null;
+            try
+            {
+                int elevated;
+                return GetTokenInformation(token, TokenElevation, &elevated, sizeof(int), out _) ? elevated != 0 : null;
+            }
+            finally
+            {
+                CloseHandle(token);
+            }
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
+
+    private const uint TokenQuery = 0x0008;
+    private const int TokenElevation = 20;
+
     /// <summary>Needs only limited query access (GetProcessTimes), like the image path.</summary>
     public static DateTimeOffset? TryGetStartTime(Process process)
     {
@@ -58,4 +89,12 @@ internal static partial class WindowsProcessInfo
     [LibraryImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseHandle(IntPtr handle);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+
+    [LibraryImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static unsafe partial bool GetTokenInformation(IntPtr token, int infoClass, void* info, int length, out int returnLength);
 }

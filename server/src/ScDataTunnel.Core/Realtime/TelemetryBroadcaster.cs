@@ -23,10 +23,13 @@ public sealed class TelemetryBroadcaster(
     private readonly List<BufferedEvent> _pendingEvents = [];
     private readonly SemaphoreSlim _signal = new(0, 1);
     private int _signaled;
+    private int _dataDue;
+    private int _statusDue;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         store.Changed += OnChange;
+        store.InputChanged += OnInputChanged;
         try
         {
             var lastFlush = DateTimeOffset.MinValue;
@@ -49,9 +52,18 @@ public sealed class TelemetryBroadcaster(
                         _pendingSections.Clear();
                         _pendingEvents.Clear();
                     }
-                    // Nobody to send to: a client that connects later gets a fresh snapshot.
-                    if (connections.Count > 0) await Send("update", TelemetryPayloads.Update(store, names, events), ct);
-                    lastFlush = DateTimeOffset.UtcNow;
+                    var statusDue = Interlocked.Exchange(ref _statusDue, 0) == 1;
+                    if (Interlocked.Exchange(ref _dataDue, 0) == 1)
+                    {
+                        // Nobody to send to: a client that connects later gets a fresh snapshot.
+                        if (connections.Count > 0) await Send("update", TelemetryPayloads.Update(store, names, events), ct);
+                        lastFlush = DateTimeOffset.UtcNow;
+                    }
+                    else if (statusDue)
+                    {
+                        // Only the input status changed (e.g. the game lost focus): send the status now.
+                        nextHeartbeat = DateTimeOffset.UtcNow;
+                    }
                 }
                 if (DateTimeOffset.UtcNow >= nextHeartbeat)
                 {
@@ -67,6 +79,7 @@ public sealed class TelemetryBroadcaster(
         finally
         {
             store.Changed -= OnChange;
+            store.InputChanged -= OnInputChanged;
         }
     }
 
@@ -77,6 +90,13 @@ public sealed class TelemetryBroadcaster(
             _pendingSections.UnionWith(change.Sections);
             _pendingEvents.AddRange(change.Events);
         }
+        Interlocked.Exchange(ref _dataDue, 1);
+        if (Interlocked.Exchange(ref _signaled, 1) == 0) _signal.Release();
+    }
+
+    private void OnInputChanged()
+    {
+        Interlocked.Exchange(ref _statusDue, 1);
         if (Interlocked.Exchange(ref _signaled, 1) == 0) _signal.Release();
     }
 

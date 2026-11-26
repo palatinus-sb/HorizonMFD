@@ -1,0 +1,378 @@
+using ScDataTunnel.Core.Game;
+using ScDataTunnel.Core.Input;
+using ScDataTunnel.Core.Store;
+
+namespace ScDataTunnel.Tests;
+
+/// <summary>Records key events as <c>"31↓"</c> / <c>"31↑"</c>, thread-safe.</summary>
+internal sealed class RecordingSink(bool supported = true) : InputSinkBase
+{
+    private readonly List<string> _events = [];
+
+    public override bool IsSupported => supported;
+
+    public string[] Events
+    {
+        get { lock (_events) return [.. _events]; }
+    }
+
+    public void Clear()
+    {
+        lock (_events) _events.Clear();
+    }
+
+    protected override void Send(ScanCode key, bool up)
+    {
+        lock (_events) _events.Add($"{key}{(up ? "↑" : "↓")}");
+    }
+}
+
+internal sealed class FakeFocus : IFocusProbe
+{
+    public int? Foreground { get; set; }
+    public bool Supported { get; set; } = true;
+    public bool BringToFrontWorks { get; set; }
+    public int BringToFrontCalls;
+
+    public bool IsSupported => Supported;
+
+    public int? ForegroundPid() => Foreground;
+
+    public bool TryBringToFront(int pid)
+    {
+        BringToFrontCalls++;
+        if (BringToFrontWorks) Foreground = pid;
+        return BringToFrontWorks;
+    }
+
+    public void Start()
+    {
+    }
+
+    public event Action? ForegroundChanged;
+
+    public void Focus(int? pid)
+    {
+        Foreground = pid;
+        ForegroundChanged?.Invoke();
+    }
+
+    public void Dispose()
+    {
+    }
+}
+
+public sealed class InputServiceTests
+{
+    private const int GamePid = 4242;
+    private const string Owner = "conn-1";
+
+    private readonly RecordingSink _sink = new();
+    private readonly FakeFocus _focus = new() { Foreground = GamePid };
+    private readonly FakeLocator _locator = new() { Running = [new RunningGame(GamePid, null, "LIVE")] };
+    private readonly GameMonitor _game;
+
+    public InputServiceTests()
+    {
+        _game = new GameMonitor(_locator, "auto");
+        _game.Refresh(rescanInstalls: true);
+    }
+
+    private InputService Service(bool bringToFront = false, bool selfElevated = false, IInputSink? sink = null, TelemetryStore? store = null) =>
+        new(sink ?? _sink, _focus, _game, store, bringToFront, selfElevated: selfElevated);
+
+    private static KeyCombo Keys(string key, params string[] modifiers) => new(modifiers, key);
+
+    /// <summary>Waits for a condition the service reaches on its own (it runs presses in the background).</summary>
+    private static async Task Eventually(Func<bool> condition, int timeoutMs = 3000)
+    {
+        var until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) Assert.Fail("Timed out waiting for the condition.");
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Fact]
+    public async Task Tap_presses_modifiers_first_and_releases_in_reverse()
+    {
+        var service = Service();
+        var result = service.Press(Owner, "p1", new TapAction(Keys("c", "lalt", "lshift")));
+        Assert.True(result.Ok);
+
+        await Eventually(() => _sink.Events.Length == 6);
+        Assert.Equal(["38↓", "2A↓", "2E↓", "2E↑", "2A↑", "38↑"], _sink.Events);
+        await Eventually(() => service.ActivePresses == 0);
+    }
+
+    [Fact]
+    public async Task Tap_holds_the_key_at_least_the_minimum_time()
+    {
+        var service = Service();
+        var started = DateTime.UtcNow;
+        service.Press(Owner, "p1", new TapAction(Keys("n"), DurationMs: 0));
+        await Eventually(() => _sink.Events.Length == 2);
+        Assert.True(DateTime.UtcNow - started >= TimeSpan.FromMilliseconds(InputLimits.MinHoldMs - 5));
+    }
+
+    [Fact]
+    public async Task Hold_keeps_the_key_down_until_released()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
+        await Task.Delay(150, TestContext.Current.CancellationToken);
+        Assert.Equal(["11↓"], _sink.Events);
+
+        service.Release(Owner, "p1");
+        await Eventually(() => _sink.Events.Length == 2);
+        Assert.Equal(["11↓", "11↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task Long_press_released_early_taps_the_short_combo()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new LongPressAction(Keys("a"), Keys("b"), ThresholdMs: 400));
+        service.Release(Owner, "p1");
+        await Eventually(() => _sink.Events.Length == 2);
+        Assert.Equal(["1E↓", "1E↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task Long_press_held_past_the_threshold_holds_the_long_combo()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new LongPressAction(Keys("a"), Keys("b"), ThresholdMs: 100));
+        await Eventually(() => _sink.Events.Length == 1);
+        Assert.Equal(["30↓"], _sink.Events);
+
+        service.Release(Owner, "p1");
+        await Eventually(() => _sink.Events.Length == 2);
+        Assert.Equal(["30↓", "30↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task Sequence_taps_each_step_in_order()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new SequenceAction([new SequenceStep(Keys("1"), 0), new SequenceStep(Keys("2"), 20)]));
+        await Eventually(() => service.ActivePresses == 0 && _sink.Events.Length == 4);
+        Assert.Equal(["02↓", "02↑", "03↓", "03↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task Sequence_stops_when_the_game_loses_focus()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new SequenceAction([new SequenceStep(Keys("1"), 0), new SequenceStep(Keys("2"), 300)]));
+        await Eventually(() => _sink.Events.Length == 2);
+        _focus.Focus(1);
+        await Eventually(() => service.ActivePresses == 0, 2000);
+        Assert.Equal(["02↓", "02↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task Shared_modifiers_stay_down_until_the_last_press_lets_go()
+    {
+        var service = Service();
+        service.Press(Owner, "a", new HoldAction(Keys("1", "lalt")));
+        service.Press(Owner, "b", new HoldAction(Keys("2", "lalt")));
+        await Eventually(() => _sink.Events.Length == 3);
+        // The presses run side by side: lalt goes down once, first; the keys in either order.
+        Assert.Equal("38↓", _sink.Events[0]);
+        Assert.Equal(["02↓", "03↓"], _sink.Events[1..].Order());
+
+        service.Release(Owner, "a");
+        await Eventually(() => _sink.Events.Length == 4);
+        Assert.DoesNotContain("38↑", _sink.Events);
+
+        service.Release(Owner, "b");
+        await Eventually(() => _sink.Events.Length == 6);
+        Assert.Equal("38↑", _sink.Events[^1]);
+    }
+
+    [Fact]
+    public void Rejects_when_input_is_unsupported() =>
+        Assert.Equal(new PressResult(false, PressRejection.Unsupported),
+            Service(sink: new RecordingSink(supported: false)).Press(Owner, "p", new TapAction(Keys("n"))));
+
+    [Fact]
+    public void Rejects_when_the_game_is_not_running()
+    {
+        _locator.Running = [];
+        _game.Refresh(rescanInstalls: false);
+        Assert.Equal(PressRejection.GameNotRunning, Service().Press(Owner, "p", new TapAction(Keys("n"))).Reason);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public void Rejects_when_the_game_is_elevated_and_this_app_is_not()
+    {
+        _locator.Running = [new RunningGame(GamePid, null, "LIVE", Elevated: true)];
+        _game.Refresh(rescanInstalls: false);
+        Assert.Equal(PressRejection.GameElevated, Service().Press(Owner, "p", new TapAction(Keys("n"))).Reason);
+        Assert.True(Service(selfElevated: true).Press(Owner, "q", new TapAction(Keys("n"))).Ok);
+    }
+
+    [Fact]
+    public void Rejects_when_the_game_is_not_focused()
+    {
+        _focus.Foreground = 1;
+        Assert.Equal(PressRejection.NotFocused, Service().Press(Owner, "p", new TapAction(Keys("n"))).Reason);
+        Assert.Equal(0, _focus.BringToFrontCalls);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public void Brings_the_game_to_the_front_when_enabled()
+    {
+        _focus.Foreground = 1;
+        _focus.BringToFrontWorks = true;
+        Assert.True(Service(bringToFront: true).Press(Owner, "p", new TapAction(Keys("n"))).Ok);
+        Assert.Equal(1, _focus.BringToFrontCalls);
+    }
+
+    [Fact]
+    public async Task Key_up_goes_through_after_focus_moves_away()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
+        await Eventually(() => _sink.Events.Length == 1);
+        _focus.Focus(1);
+        service.Release(Owner, "p1");
+        await Eventually(() => _sink.Events.Length == 2);
+        Assert.Equal("11↑", _sink.Events[1]);
+    }
+
+    [Fact]
+    public async Task Release_owner_lifts_only_that_owners_keys()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new HoldAction(Keys("w", "lshift")));
+        service.Press("other", "p1", new HoldAction(Keys("s")));
+        await Eventually(() => _sink.Events.Length == 3);
+
+        service.ReleaseOwner(Owner);
+        await Eventually(() => _sink.Events.Length == 5);
+        Assert.Equal(["11↑", "2A↑"], _sink.Events[3..]);
+        Assert.Equal([new ScanCode(0x1F)], _sink.Held);
+        await Eventually(() => service.ActivePresses == 1);
+    }
+
+    [Fact]
+    public async Task Release_all_lifts_everything()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
+        service.Press("other", "p1", new HoldAction(Keys("s")));
+        await Eventually(() => _sink.Events.Length == 2);
+
+        await service.StopAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(_sink.Held);
+        await Eventually(() => service.ActivePresses == 0);
+    }
+
+    [Fact]
+    public async Task A_repeated_press_id_is_ignored()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
+        service.Press(Owner, "p1", new HoldAction(Keys("s")));
+        await Task.Delay(100, TestContext.Current.CancellationToken);
+        Assert.Equal(["11↓"], _sink.Events);
+        service.Release(Owner, "p1");
+    }
+
+    [Theory]
+    [InlineData("nope")]
+    [InlineData("")]
+    public void Rejects_unknown_keys(string key) =>
+        Assert.Throws<InvalidInputActionException>(() => Service().Press(Owner, "p", new TapAction(new KeyCombo([], key))));
+
+    [Fact]
+    public void Rejects_bad_actions()
+    {
+        var service = Service();
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", new TapAction(Keys("n", "lalt", "lctrl", "lshift", "rshift"))));
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", new TapAction(Keys("n", "space"))));
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", new TapAction(Keys("n"), DurationMs: 60_000)));
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", new LongPressAction(Keys("a"), Keys("b"), 10)));
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", new SequenceAction([])));
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", new ScAction("v_toggle_landing_system")));
+        Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p", null));
+    }
+
+    [Fact]
+    public async Task Publishes_focus_and_elevation_in_the_status()
+    {
+        var store = new TelemetryStore(["vehicle"], "127.0.0.1:2942", "bundled", 10);
+        var changes = 0;
+        store.InputChanged += () => changes++;
+        var service = Service(store: store);
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(new InputStatus { Supported = true, GameFocused = true }, store.Status.Input);
+
+        _focus.Focus(1);
+        Assert.False(store.Status.Input.GameFocused);
+        Assert.Equal(2, changes);
+
+        _focus.Focus(1);
+        Assert.Equal(2, changes); // unchanged: no event
+    }
+}
+
+public sealed class WindowsFocusProbeTests
+{
+    [Fact]
+    public void Starts_its_hook_thread_reads_the_foreground_and_stops()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only");
+        using var probe = new WindowsFocusProbe();
+        probe.Start();
+        probe.Start(); // a second start is a no-op
+        // No desktop (e.g. CI) means no foreground window; either way it mustn't throw.
+        var pid = probe.ForegroundPid();
+        Assert.True(pid is null or > 0);
+        Assert.False(probe.TryBringToFront(int.MaxValue));
+    }
+
+    [Fact]
+    public void Reads_whether_a_process_is_elevated()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Windows only");
+        Assert.Equal(Environment.IsPrivilegedProcess, WindowsProcessInfo.TryIsElevated(Environment.ProcessId));
+    }
+}
+
+public sealed class KeyNamesTests
+{
+    [Theory]
+    [InlineData("n", 0x31, false)]
+    [InlineData("N", 0x31, false)]
+    [InlineData("q", 0x10, false)]
+    [InlineData("m", 0x32, false)]
+    [InlineData("1", 0x02, false)]
+    [InlineData("0", 0x0B, false)]
+    [InlineData("f1", 0x3B, false)]
+    [InlineData("f12", 0x58, false)]
+    [InlineData("f13", 0x64, false)]
+    [InlineData("np_1", 0x4F, false)]
+    [InlineData("np_enter", 0x1C, true)]
+    [InlineData("ralt", 0x38, true)]
+    [InlineData("rctrl", 0x1D, true)]
+    [InlineData("up", 0x48, true)]
+    [InlineData("space", 0x39, false)]
+    public void Maps_star_citizen_names_to_scan_codes(string name, int code, bool extended)
+    {
+        Assert.True(KeyNames.TryGet(name, out var scan));
+        Assert.Equal(new ScanCode((ushort)code, extended), scan);
+    }
+
+    [Fact]
+    public void Unknown_names_are_not_found() => Assert.False(KeyNames.TryGet("kb1_n", out _));
+
+    [Fact]
+    public void Every_name_has_a_distinct_scan_code() =>
+        Assert.Equal(KeyNames.All.Count(), KeyNames.All.Select(n => KeyNames.TryGet(n, out var c) ? c : default).Distinct().Count());
+}

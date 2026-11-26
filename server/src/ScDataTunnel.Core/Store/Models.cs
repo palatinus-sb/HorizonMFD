@@ -39,6 +39,20 @@ public sealed record TelemetryStatus
     public required string ProtoSource { get; init; }
     public ProtoBuild? ProtoBuild { get; init; }
     public GameStatus Game { get; init; } = new();
+    public InputStatus Input { get; init; } = new();
+}
+
+/// <summary>The <c>input</c> block of <c>/status</c>: whether key presses can reach the game right now (docs/PLAN.md 2.7).</summary>
+public sealed record InputStatus
+{
+    /// <summary>This platform can send key presses.</summary>
+    public bool Supported { get; init; }
+
+    /// <summary>The game's window is in the foreground. Presses are dropped otherwise.</summary>
+    public bool GameFocused { get; init; }
+
+    /// <summary>The game runs as administrator and this app doesn't, so Windows blocks the presses (UIPI).</summary>
+    public bool GameElevated { get; init; }
 }
 
 /// <summary>What one store update changed.</summary>

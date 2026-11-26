@@ -53,6 +53,13 @@ public sealed record AppSettings
     /// </summary>
     public string WebDir { get; init; } = "dist/web";
 
+    /// <summary>
+    /// When a button is pressed while another window has focus, try to bring Star Citizen to the
+    /// front first instead of dropping the press. Off by default: Windows often refuses, and it
+    /// pulls the game over whatever the user was doing.
+    /// </summary>
+    public bool BringGameToFront { get; init; }
+
     /// <summary>Check GitHub Releases for updates (installed copies only; dev builds never update).</summary>
     public bool CheckForUpdates { get; init; } = true;
 }

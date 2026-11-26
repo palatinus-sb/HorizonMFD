@@ -105,6 +105,11 @@ const WidgetCell = styled.div`
   &[data-pressed="true"] {
     filter: brightness(1.6);
   }
+  /* A press that didn't reach the game (InputDispatcher, PressRejection). */
+  &[data-rejected="true"] {
+    border-color: #f85149;
+    animation: ${blink} 0.25s steps(1) 2;
+  }
   &[data-animation="pulse"] {
     animation: ${pulse} 1.2s ease-in-out infinite;
   }
@@ -132,11 +137,12 @@ function cellStyle(widget: Widget, resolved: ResolvedWidget): CSSProperties {
 interface WidgetViewProps {
   widget: Widget;
   resolved: ResolvedWidget;
+  rejected: boolean;
   dispatcher: InputDispatcher;
   onPress: (widget: Widget) => void;
 }
 
-const WidgetView = memo(function WidgetView({ widget, resolved, dispatcher, onPress }: WidgetViewProps) {
+const WidgetView = memo(function WidgetView({ widget, resolved, rejected, dispatcher, onPress }: WidgetViewProps) {
   const interactive = INTERACTIVE_TYPES.includes(widget.type);
   const { pressed, handlers } = usePress(widget, resolved.inert || !interactive, dispatcher, onPress);
   const Renderer = rendererFor(widget.type);
@@ -148,6 +154,7 @@ const WidgetView = memo(function WidgetView({ widget, resolved, dispatcher, onPr
       data-state={resolved.state}
       data-stale={resolved.stale}
       data-pressed={pressed}
+      data-rejected={rejected || undefined}
       data-animation={resolved.animation}
       data-interactive={interactive}
       className={resolved.style.className}
@@ -186,6 +193,8 @@ interface Props {
   page: Page;
   ctx: ValueContext;
   pending: Record<string, PendingPress>;
+  /** The widget whose last press didn't reach the game, flashed briefly. */
+  rejectedId?: string | null;
   dispatcher: InputDispatcher;
   onPress: (widget: Widget) => void;
   /** Swipes on the empty parts of the page (not on a button). */
@@ -200,7 +209,7 @@ const SWIPE_MIN_PX = 60;
  * One page of a layout on its grid, scaled into the space available (fit.ts): it fills it, or
  * keeps the aspect ratio of the screen the layout was made for. Groups are drawn under the widgets.
  */
-export function ViewerGrid({ layout, page, ctx, pending, dispatcher, onPress, onSwipe, rotated = false }: Props) {
+export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, dispatcher, onPress, onSwipe, rotated = false }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const box = useMemo(() => fitBox(size, layout.target), [size, layout.target]);
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -273,7 +282,7 @@ export function ViewerGrid({ layout, page, ctx, pending, dispatcher, onPress, on
           </Layer>
           <Layer style={gridStyle}>
             {resolved.map(({ widget, resolved: r }) => (
-              <WidgetView key={widget.id} widget={widget} resolved={r} dispatcher={dispatcher} onPress={onPress} />
+              <WidgetView key={widget.id} widget={widget} resolved={r} rejected={widget.id === rejectedId} dispatcher={dispatcher} onPress={onPress} />
             ))}
           </Layer>
         </Box>

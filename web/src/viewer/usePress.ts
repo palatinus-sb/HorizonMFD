@@ -38,8 +38,9 @@ export function usePress(widget: Widget, inert: boolean, dispatcher: InputDispat
       clearTimeout(flashTimer.current);
       setPressed(true);
       navigator.vibrate?.(VIBRATE_MS);
-      if (widget.action) dispatcher.press(widget, widget.action);
+      // Pending first: the dispatcher may reject the press straight away, which cancels it.
       onPress(widget);
+      if (widget.action) dispatcher.press(widget, widget.action);
     },
     [inert, dispatcher, widget, onPress],
   );

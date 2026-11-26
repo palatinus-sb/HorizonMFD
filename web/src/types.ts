@@ -18,6 +18,17 @@ export interface Status {
   framesReceived: number;
   connectedSince: string | null;
   lastError: string | null;
+  /** Only the fields the pages use; the server sends more (see `/status`). */
+  game?: { running: boolean };
+  /** Whether key presses can reach the game (docs/PLAN.md 2.7). */
+  input?: InputStatus;
+}
+
+export interface InputStatus {
+  supported: boolean;
+  gameFocused: boolean;
+  /** The game runs as administrator and the app doesn't, so Windows blocks the presses. */
+  gameElevated: boolean;
 }
 
 export interface SnapshotMessage {

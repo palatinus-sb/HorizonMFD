@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Input;
 using ScDataTunnel.Core.Pairing;
 using ScDataTunnel.Core.Store;
 
@@ -12,10 +13,10 @@ namespace ScDataTunnel.Core.Realtime;
 /// <item><c>snapshot</c> on connect, then <c>update</c> (≤ 10 Hz) and <c>status</c> (every second): the same JSON as the SSE stream (<see cref="TelemetryBroadcaster"/>).</item>
 /// <item><c>layoutChanged</c> <c>{ id, etag, deleted }</c> when a layout is saved, edited on disk or deleted (<see cref="LayoutNotifier"/>).</item>
 /// </list>
-/// Client to server: <see cref="ReportScreen"/>. Phase 5 adds key presses here.
+/// Client to server: <see cref="ReportScreen"/>, and key presses: <see cref="Press"/> / <see cref="Release"/>.
 /// Who may connect is checked before the hub runs (<see cref="HubGuard"/>, <see cref="AccessControl"/>).
 /// </summary>
-public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerConnections connections) : Hub
+public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerConnections connections, InputService inputs) : Hub
 {
     public const string Path = "/hub";
     public const string TelemetryGroup = "telemetry";
@@ -37,7 +38,33 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     public override Task OnDisconnectedAsync(Exception? exception)
     {
         connections.Remove(Context.ConnectionId);
+        // Lift every key this viewer still holds, so a closed tab or lost Wi-Fi leaves nothing stuck.
+        inputs.ReleaseOwner(Context.ConnectionId);
         return base.OnDisconnectedAsync(exception);
+    }
+
+    /// <summary>
+    /// A finger went down on a button (docs/PLAN.md 2.7). The server runs the action; the result
+    /// says whether it was sent, or why not (<see cref="PressRejection"/>).
+    /// </summary>
+    public PressResult Press(PressRequest request)
+    {
+        if (string.IsNullOrWhiteSpace(request?.PressId) || request.PressId.Length > 64) throw new HubException("A press needs a pressId of at most 64 characters.");
+        try
+        {
+            return inputs.Press(Context.ConnectionId, request.PressId, request.Action);
+        }
+        catch (InvalidInputActionException ex)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    /// <summary>The finger went up.</summary>
+    public void Release(string pressId)
+    {
+        if (string.IsNullOrEmpty(pressId)) return;
+        inputs.Release(Context.ConnectionId, pressId);
     }
 
     /// <summary>

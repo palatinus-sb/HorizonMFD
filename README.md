@@ -77,7 +77,21 @@ telemetry (swipe or use the tabs to change pages). Layouts are JSON files in
 editor exists, edit the files by hand: open viewers pick up a saved change straight away. The model
 is described in [docs/PLAN.md](docs/PLAN.md) (2.3, 2.5), and the TypeScript types are in
 [web/src/layout/types.ts](web/src/layout/types.ts). Every widget still uses a plain placeholder
-look, and buttons don't press keys yet (phase 5).
+look.
+
+Buttons press keys on the PC. An `action` names keys with Star Citizen's names (`n`, `f1`, `np_1`,
+`space`, modifiers `lalt`, `rctrl`, …), for example
+`{ "kind": "tap", "keys": { "modifiers": ["lalt"], "key": "c" } }`. The kinds are `tap`, `hold`,
+`longPress` and `sequence`; Star Citizen actions by name (`scAction`) come with the keybinds later.
+- Keys only go to Star Citizen when it is the **focused window** on the PC. Otherwise the press is
+  dropped and the viewer says why, so nothing gets typed into another app. A phone or tablet
+  doesn't take focus away from the game; a browser on the same PC does. With
+  `"bringGameToFront": true` in `settings.json` the app tries to bring the game to the front first,
+  which Windows doesn't always allow.
+- If Star Citizen runs as administrator, Windows blocks key presses from a normal app. The viewer
+  warns about it; run SC Data Tunnel as administrator too.
+- When a viewer disconnects (tab closed, Wi-Fi lost), every key it still held is released.
+- Key presses use `SendInput`, as Stream Deck and similar tools do; nothing is injected into the game.
 
 A device sends its screen size when it pairs (and again whenever it opens the viewer). It is one
 size per device, the whole screen, whatever the orientation or browser bars. On `/devices`,
@@ -88,7 +102,7 @@ On a screen of another shape, the viewer keeps the layout's proportions (letterb
 which screen the layout was made for.
 
 The viewer talks to the PC over one WebSocket (SignalR, `/hub`). Telemetry arrives there the same
-way as on the SSE stream, along with layout changes. The hub only accepts this PC and paired
+way as on the SSE stream, along with layout changes and key presses. The hub only accepts this PC and paired
 devices, from the app's own pages.
 
 ### Install and updates
@@ -141,6 +155,7 @@ first run:
 | `webDir`           | `dist/web` | Built web pages |
 | `protoCacheBuilds` | `3`        | Game builds kept per channel in the proto cache |
 | `checkForUpdates`  | `true`     | Check GitHub Releases for updates (installed copies only) |
+| `bringGameToFront` | `false`    | On a button press while another window has focus, try to bring Star Citizen to the front instead of dropping the press |
 
 For development, the environment variables `GRPC_ADDRESS`, `GAME_CHANNEL`, `GAME_DIR`, `HTTP_HOST`,
 `HTTP_PORT`, `EVENTS_BUFFER`, `WEB_DIR` and `CHECK_FOR_UPDATES` override the file. Logs are written
@@ -151,7 +166,8 @@ and a `game` block: `running`, `pid`, `channel`, `dir`, and the installed build 
 `version`, `buildId`, `changelist`). While the game runs, `sessionVersion` and `sessionChangelist`
 give the running session's build from `Game.log`. `patchedSinceLaunch` is `true` when the installed
 build is newer than the running one. The proto cache then keeps serving the running session's
-protos, if it has them, until the game restarts.
+protos, if it has them, until the game restarts. The `input` block says whether key presses can
+reach the game: `supported`, `gameFocused` and `gameElevated`.
 
 To run the extraction test against a real exe:
 `$env:SC_EXE='…\StarCitizen\LIVE\Bin64\StarCitizen.exe'; dotnet test server`.

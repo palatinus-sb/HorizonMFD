@@ -61,7 +61,8 @@ public sealed record GameInstall(string Channel, string Dir, string ExePath, Bui
 }
 
 /// <summary>A running <c>StarCitizen.exe</c>.</summary>
-public sealed record RunningGame(int Pid, string? ExePath, string? Channel, DateTimeOffset? StartedAt = null);
+/// <param name="Elevated">Runs as administrator; null when unknown. Input from a non-elevated app is then blocked (UIPI).</param>
+public sealed record RunningGame(int Pid, string? ExePath, string? Channel, DateTimeOffset? StartedAt = null, bool? Elevated = null);
 
 /// <summary>What the app knows about the game right now.</summary>
 /// <param name="Session">The running session's <c>Game.log</c> header, once read; null when not running.</param>

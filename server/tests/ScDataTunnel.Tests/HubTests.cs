@@ -108,6 +108,101 @@ public sealed class HubTests : IAsyncLifetime
         Assert.Equal(JsonValueKind.Null, deleted.GetProperty("etag").ValueKind);
     }
 
+    private static object Tap(string key) => new { kind = "tap", keys = new { modifiers = Array.Empty<string>(), key } };
+
+    private static object Hold(string key) => new { keys = new { modifiers = new[] { "lshift" }, key }, kind = "hold" };
+
+    private async Task Eventually(Func<bool> condition)
+    {
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > until) Assert.Fail("Timed out waiting for the condition.");
+            await Task.Delay(10, Ct);
+        }
+    }
+
+    [Fact]
+    public async Task Presses_are_sent_when_the_game_has_focus()
+    {
+        _t.RunFocusedGame();
+        var (connection, _) = await Connect();
+
+        var result = await connection.InvokeAsync<JsonElement>("Press", new { pressId = "p1", action = Tap("n") }, Ct);
+        Assert.True(result.GetProperty("ok").GetBoolean());
+        await Eventually(() => _t.Keys.Events.Length == 2);
+        Assert.Equal(["31↓", "31↑"], _t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task Presses_say_why_they_were_not_sent()
+    {
+        var (connection, _) = await Connect();
+        var result = await connection.InvokeAsync<JsonElement>("Press", new { pressId = "p1", action = Tap("n") }, Ct);
+        Assert.False(result.GetProperty("ok").GetBoolean());
+        Assert.Equal("gameNotRunning", result.GetProperty("reason").GetString());
+
+        _t.RunFocusedGame();
+        _t.Focus.Focus(1);
+        result = await connection.InvokeAsync<JsonElement>("Press", new { pressId = "p2", action = Tap("n") }, Ct);
+        Assert.Equal("notFocused", result.GetProperty("reason").GetString());
+        Assert.Empty(_t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task Invalid_actions_are_refused()
+    {
+        _t.RunFocusedGame();
+        var (connection, _) = await Connect();
+        var error = await Assert.ThrowsAsync<HubException>(() =>
+            connection.InvokeAsync<JsonElement>("Press", new { pressId = "p1", action = Tap("no-such-key") }, Ct));
+        Assert.Contains("Unknown key", error.Message);
+    }
+
+    [Fact]
+    public async Task Held_keys_are_released_when_the_viewer_disconnects()
+    {
+        _t.RunFocusedGame();
+        var (connection, _) = await Connect();
+        // "kind" second: layouts written by hand needn't put it first.
+        await connection.InvokeAsync<JsonElement>("Press", new { pressId = "p1", action = Hold("w") }, Ct);
+        await Eventually(() => _t.Keys.Held.Count == 2);
+
+        await connection.StopAsync(Ct);
+        await Eventually(() => _t.Keys.Held.Count == 0);
+        Assert.Equal(["2A↓", "11↓", "11↑", "2A↑"], _t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task Release_lifts_a_held_key()
+    {
+        _t.RunFocusedGame();
+        var (connection, _) = await Connect();
+        await connection.InvokeAsync<JsonElement>("Press", new { pressId = "p1", action = Hold("w") }, Ct);
+        await Eventually(() => _t.Keys.Held.Count == 2);
+        await connection.InvokeAsync("Release", "p1", Ct);
+        await Eventually(() => _t.Keys.Held.Count == 0);
+    }
+
+    [Fact]
+    public async Task Focus_changes_push_the_status_straight_away()
+    {
+        _t.RunFocusedGame();
+        var (_, inbox) = await Connect();
+        var snapshot = await inbox.Next("snapshot");
+        Assert.True(snapshot.GetProperty("status").GetProperty("input").GetProperty("gameFocused").GetBoolean());
+
+        var before = DateTime.UtcNow;
+        _t.Focus.Focus(1);
+        while (true)
+        {
+            var status = await inbox.Next("status");
+            if (!status.GetProperty("input").GetProperty("gameFocused").GetBoolean()) break;
+        }
+        // Well before the 1 s heartbeat would have carried it.
+        Assert.True(DateTime.UtcNow - before < TimeSpan.FromMilliseconds(800));
+    }
+
     private static ScreenReport Screen(int w, int h) => new(w, h, 3);
 
     [Fact]
