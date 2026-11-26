@@ -72,3 +72,13 @@ export function nudgeCell(start: Cell, dx: number, dy: number, resize: boolean, 
     y: clamp(start.y + dy, 0, Math.max(0, grid.rows - start.h)),
   };
 }
+
+/** The rectangle spanning two cells, either corner first: drawing a group. */
+export function rectBetween(a: GridPoint, b: GridPoint): Cell {
+  return {
+    x: Math.min(a.col, b.col),
+    y: Math.min(a.row, b.row),
+    w: Math.abs(a.col - b.col) + 1,
+    h: Math.abs(a.row - b.row) + 1,
+  };
+}

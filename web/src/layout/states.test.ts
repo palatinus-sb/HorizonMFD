@@ -90,6 +90,13 @@ describe("pending after press", () => {
     expect(startPending({ ...gear, states: { ...gear.states, pendingTimeoutMs: undefined } }, ctx("UP"))).toBeUndefined();
   });
 
+  it("shows a forced state with its look, whatever the conditions say", () => {
+    const forced = resolveWidget(gear, ctx("UP"), undefined, false, "active");
+    expect(forced.state).toBe("active");
+    expect(forced.style.foreground).toBe("#0f0");
+    expect(resolveWidget(gear, ctx("UP"), undefined, false, "disabled").inert).toBe(true);
+  });
+
   it("signs every state condition", () => {
     expect(stateSignature(gear, ctx("DOWN"))).toBe("001");
     expect(stateSignature({ ...gear, states: undefined }, ctx("DOWN"))).toBe("");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellAt, moveCell, nudgeCell, resizeCell } from "./geometry";
+import { cellAt, moveCell, nudgeCell, rectBetween, resizeCell } from "./geometry";
 
 // 4 × 2 cells of 100 px with 10 px gaps and 10 px padding: 4·100 + 3·10 + 2·10 = 450 wide, 230 high.
 const grid = { columns: 4, rows: 2, gap: 10 };
@@ -51,5 +51,12 @@ describe("nudgeCell", () => {
     expect(nudgeCell(start, -1, 1, false, grid)).toEqual({ x: 1, y: 1, w: 2, h: 1 });
     expect(nudgeCell(start, 1, 1, true, grid)).toEqual({ x: 2, y: 0, w: 2, h: 2 });
     expect(nudgeCell(start, -2, 0, true, grid)).toEqual({ x: 2, y: 0, w: 1, h: 1 });
+  });
+});
+
+describe("rectBetween", () => {
+  it("spans two cells in any order", () => {
+    expect(rectBetween({ col: 3, row: 2 }, { col: 1, row: 0 })).toEqual({ x: 1, y: 0, w: 3, h: 3 });
+    expect(rectBetween({ col: 1, row: 1 }, { col: 1, row: 1 })).toEqual({ x: 1, y: 1, w: 1, h: 1 });
   });
 });

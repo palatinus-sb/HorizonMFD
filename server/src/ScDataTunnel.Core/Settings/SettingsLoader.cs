@@ -14,7 +14,7 @@ public static class SettingsLoader
 {
     public const string FileName = "settings.json";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         WriteIndented = true,
@@ -97,7 +97,7 @@ public static class SettingsLoader
         return settings;
     }
 
-    private static AppSettings LoadOrCreateFile(string path, Action<string>? onMigrated)
+    internal static AppSettings LoadOrCreateFile(string path, Action<string>? onMigrated)
     {
         if (File.Exists(path))
         {
@@ -146,6 +146,30 @@ public static class SettingsLoader
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
         }
+    }
+
+    /// <summary>The settings (by their JSON name) that an environment variable overrides, and that variable.</summary>
+    public static readonly IReadOnlyDictionary<string, string> EnvironmentVariables = new Dictionary<string, string>
+    {
+        ["grpcAddress"] = "GRPC_ADDRESS",
+        ["channel"] = "GAME_CHANNEL",
+        ["gameDir"] = "GAME_DIR",
+        ["httpHost"] = "HTTP_HOST",
+        ["httpPort"] = "HTTP_PORT",
+        ["eventsBuffer"] = "EVENTS_BUFFER",
+        ["webDir"] = "WEB_DIR",
+        ["checkForUpdates"] = "CHECK_FOR_UPDATES",
+    };
+
+    /// <summary>The settings an environment variable currently overrides: setting name → variable.</summary>
+    public static IReadOnlyDictionary<string, string> Overridden(Func<string, string?> getEnv) =>
+        EnvironmentVariables.Where(kv => !string.IsNullOrEmpty(getEnv(kv.Value))).ToDictionary(kv => kv.Key, kv => kv.Value);
+
+    /// <summary>Writes the settings file (atomically). Throws on IO errors, unlike the loader's own writes.</summary>
+    internal static void Write(string path, AppSettings settings)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        AtomicFile.WriteAllText(path, JsonSerializer.Serialize(settings, JsonOptions));
     }
 
     internal static AppSettings ApplyEnvironment(AppSettings settings, Func<string, string?> getEnv)

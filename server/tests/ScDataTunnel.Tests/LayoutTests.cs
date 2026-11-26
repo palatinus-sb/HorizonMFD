@@ -46,6 +46,8 @@ internal sealed class TestApp : IAsyncDisposable
     public TelemetryStore Telemetry => App.Services.GetRequiredService<TelemetryStore>();
     public LayoutStore Layouts => App.Services.GetRequiredService<LayoutStore>();
     public DeviceStore Devices => App.Services.GetRequiredService<DeviceStore>();
+    public SettingsStore Settings => App.Services.GetRequiredService<SettingsStore>();
+    public FakeAppControl Control => (FakeAppControl)App.Services.GetRequiredService<IAppControl>();
 
     /// <summary>Key presses land here, never on the real keyboard.</summary>
     public RecordingSink Keys => (RecordingSink)App.Services.GetRequiredService<IInputSink>();
@@ -69,9 +71,12 @@ internal sealed class TestApp : IAsyncDisposable
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddScDataTunnelCore(new AppSettings { WebDir = webDir }, startBackgroundServices: false);
+        var settings = new AppSettings { WebDir = webDir };
+        builder.Services.AddScDataTunnelCore(settings, startBackgroundServices: false);
         builder.Services.AddSingleton(new DeviceStore(dataDir));
         builder.Services.AddSingleton(new LayoutStore(dataDir));
+        builder.Services.AddSingleton(new SettingsStore(dataDir, settings, getEnv: _ => null));
+        builder.Services.AddSingleton<IAppControl>(new FakeAppControl());
         var locator = new FakeLocator();
         builder.Services.AddSingleton<IInputSink>(new RecordingSink());
         builder.Services.AddSingleton<IFocusProbe>(new FakeFocus());

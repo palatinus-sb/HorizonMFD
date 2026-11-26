@@ -51,7 +51,12 @@ internal static class Program
         try
         {
             var settings = SettingsLoader.Load(AppPaths.AppDataDir, onMigrated: m => Log.Information("[settings] {Change}", m));
-            using var web = CoreServices.BuildWebApp(settings, webArgs, b => b.Services.AddSerilog());
+            using var web = CoreServices.BuildWebApp(settings, webArgs, b =>
+            {
+                b.Services.AddSerilog();
+                // The settings page restarts through the tray; headless runs can't restart themselves.
+                if (!headless && OperatingSystem.IsWindows()) b.Services.AddSingleton<IAppControl, TrayAppControl>();
+            });
 
             if (headless || !OperatingSystem.IsWindows())
             {

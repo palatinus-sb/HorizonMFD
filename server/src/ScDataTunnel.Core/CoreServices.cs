@@ -26,6 +26,9 @@ public static class CoreServices
         this IServiceCollection services, AppSettings settings, bool startBackgroundServices = true)
     {
         services.AddSingleton(settings);
+        // The settings page edits the file; the app keeps running on `settings` (docs/PLAN.md 2.1).
+        services.AddSingleton(_ => new SettingsStore(AppPaths.AppDataDir, settings));
+        services.AddSingleton<IAppControl, NoAppControl>();
         services.AddSingleton<BundledProtoSource>();
         services.AddSingleton(sp => new ActiveProtoSource(sp.GetRequiredService<BundledProtoSource>()));
         services.AddSingleton(new WebRoot(AppPaths.ResolveDir(settings.WebDir)));
@@ -44,7 +47,7 @@ public static class CoreServices
             sp.GetRequiredService<IFocusProbe>(),
             sp.GetRequiredService<GameMonitor>(),
             sp.GetRequiredService<TelemetryStore>(),
-            settings.BringGameToFront,
+            () => sp.GetRequiredService<SettingsStore>().Current.BringGameToFront,
             sp.GetService<TimeProvider>(),
             sp.GetService<ILogger<InputService>>()));
         // Watches focus for the status and lifts every key on shutdown.

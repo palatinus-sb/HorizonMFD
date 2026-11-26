@@ -39,7 +39,8 @@ public sealed class InputService : IHostedService, IDisposable
     private readonly IFocusProbe _focus;
     private readonly GameMonitor _game;
     private readonly TelemetryStore? _store;
-    private readonly bool _bringToFront;
+    /// <summary>Read on every press: the setting can change while the app runs (the settings page).</summary>
+    private readonly Func<bool> _bringToFront;
     private readonly TimeProvider _time;
     private readonly ILogger<InputService>? _logger;
     private readonly bool _selfElevated;
@@ -54,7 +55,7 @@ public sealed class InputService : IHostedService, IDisposable
         IFocusProbe focus,
         GameMonitor game,
         TelemetryStore? store = null,
-        bool bringToFront = false,
+        Func<bool>? bringToFront = null,
         TimeProvider? time = null,
         ILogger<InputService>? logger = null,
         bool? selfElevated = null)
@@ -63,7 +64,7 @@ public sealed class InputService : IHostedService, IDisposable
         _focus = focus;
         _game = game;
         _store = store;
-        _bringToFront = bringToFront;
+        _bringToFront = bringToFront ?? (() => false);
         _time = time ?? TimeProvider.System;
         _logger = logger;
         _selfElevated = selfElevated ?? Environment.IsPrivilegedProcess;
@@ -166,7 +167,7 @@ public sealed class InputService : IHostedService, IDisposable
         if (_game.Current.Running is not { } game) return PressRejection.GameNotRunning;
         if (game.Elevated == true && !_selfElevated) return PressRejection.GameElevated;
         if (!_focus.IsSupported || _focus.ForegroundPid() == game.Pid) return null;
-        if (_bringToFront && _focus.TryBringToFront(game.Pid)) return null;
+        if (_bringToFront() && _focus.TryBringToFront(game.Pid)) return null;
         return PressRejection.NotFocused;
     }
 

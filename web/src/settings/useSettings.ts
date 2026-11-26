@@ -1,0 +1,131 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { GUARD_HEADER, errorMessage } from "../api";
+
+// GET/PUT /settings/values and POST /settings/restart (server/src/ScDataTunnel.Core/Http/SettingsEndpoints.cs).
+
+/** The settings the page edits (SettingsEdit.cs). */
+export interface SettingsValues {
+  grpcAddress: string;
+  channel: string;
+  gameDir: string | null;
+  httpHost: string;
+  httpPort: number;
+  bringGameToFront: boolean;
+  checkForUpdates: boolean;
+}
+
+export type SettingName = keyof SettingsValues;
+
+export interface SettingsInfo {
+  /** As in settings.json. */
+  file: SettingsValues;
+  /** What the app runs on now. */
+  running: SettingsValues;
+  /** What a restart would run on (the file with environment variables applied). */
+  next: SettingsValues;
+  /** Setting → the environment variable that overrides it. */
+  envOverrides: Partial<Record<SettingName, string>>;
+  /** Saved settings that wait for a restart. */
+  restartPending: SettingName[];
+  liveSettings: SettingName[];
+  canRestart: boolean;
+  path: string;
+}
+
+export type SaveResult =
+  | { ok: true; restartRequired: SettingName[]; warnings: string[] }
+  | { ok: false; error: string; errors?: Partial<Record<SettingName, string>> };
+
+/** The settings as stored on the PC, and saving and restarting. Only this PC may use them. */
+export function useSettings() {
+  const [info, setInfo] = useState<SettingsInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [forbidden, setForbidden] = useState(false);
+  const alive = useRef(true);
+
+  const load = useCallback(async (): Promise<SettingsInfo | null> => {
+    try {
+      const res = await fetch("/settings/values", { cache: "no-store" });
+      if (res.status === 403) {
+        if (alive.current) setForbidden(true);
+        return null;
+      }
+      const body = (await res.json()) as SettingsInfo & { error?: string };
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      if (alive.current) {
+        setInfo(body);
+        setError(null);
+      }
+      return body;
+    } catch (e) {
+      if (alive.current) setError(errorMessage(e));
+      return null;
+    }
+  }, []);
+
+  useEffect(() => {
+    alive.current = true;
+    void load();
+    return () => {
+      alive.current = false;
+    };
+  }, [load]);
+
+  const save = useCallback(
+    async (values: SettingsValues): Promise<SaveResult> => {
+      try {
+        const res = await fetch("/settings/values", {
+          method: "PUT",
+          headers: { ...GUARD_HEADER, "Content-Type": "application/json" },
+          body: JSON.stringify(values),
+        });
+        const body = (await res.json().catch(() => ({}))) as Partial<SaveResult> & { error?: string; errors?: Partial<Record<SettingName, string>> };
+        if (!res.ok) return { ok: false, error: body.error ?? `HTTP ${res.status}`, errors: body.errors };
+        await load();
+        return { ok: true, restartRequired: (body as { restartRequired?: SettingName[] }).restartRequired ?? [], warnings: (body as { warnings?: string[] }).warnings ?? [] };
+      } catch (e) {
+        return { ok: false, error: errorMessage(e) };
+      }
+    },
+    [load],
+  );
+
+  /** Null when the restart has started, else why not. */
+  const restart = useCallback(async (): Promise<string | null> => {
+    try {
+      const res = await fetch("/settings/restart", { method: "POST", headers: GUARD_HEADER });
+      if (res.ok) return null;
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      return body.error ?? `HTTP ${res.status}`;
+    } catch (e) {
+      return errorMessage(e);
+    }
+  }, []);
+
+  return { info, error, forbidden, load, save, restart };
+}
+
+/** The address of this page once the app runs on `next`: the port may change. */
+export function addressAfterRestart(next: SettingsValues, location: Location): string {
+  return `${location.protocol}//${location.hostname}:${next.httpPort}/settings`;
+}
+
+/**
+ * Waits until the app answers /status at `origin` after a restart, up to `timeoutMs`. On the same
+ * address the old copy must be seen gone first, so its last answers aren't taken for the new one's.
+ */
+export async function waitForApp(origin: string, sameAddress: boolean, timeoutMs = 60_000, isCancelled: () => boolean = () => false): Promise<boolean> {
+  const until = Date.now() + timeoutMs;
+  let wentDown = !sameAddress;
+  while (Date.now() < until && !isCancelled()) {
+    await new Promise((r) => setTimeout(r, 500));
+    try {
+      const res = await fetch(`${origin}/status`, { cache: "no-store" });
+      if (res.ok && wentDown) return true;
+      if (!res.ok) wentDown = true;
+    } catch {
+      wentDown = true;
+    }
+  }
+  return false;
+}

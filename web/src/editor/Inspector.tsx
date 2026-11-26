@@ -1,14 +1,17 @@
 import styled from "@emotion/styled";
 import { useCallback, useState, type MouseEvent } from "react";
-import { INTERACTIVE_TYPES, type Layout, type Widget, type WidgetType } from "../layout/types";
+import { groupOf, isGroupDisabled } from "../layout/groups";
+import { INTERACTIVE_TYPES, type Layout, type Page, type WidgetType } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ActionPanel } from "./ActionPanel";
 import { ContentPanel, type WidgetPatch } from "./ContentPanel";
-import { Hint, PanelSection, SmallButton } from "./controls";
+import { SmallButton } from "./controls";
+import { GroupPanel, MultiPanel } from "./GroupPanel";
 import { LayoutPanel } from "./LayoutPanel";
 import { LookPanel } from "./LookPanel";
 import { changeType, deleteWidget, duplicateWidget, updateWidget } from "./ops";
-import { useEditor } from "./store";
+import { StatesPanel } from "./StatesPanel";
+import { selectedGroup, selectedIds, selectedWidget, useEditor } from "./store";
 
 const Aside = styled.aside`
   display: flex;
@@ -65,12 +68,18 @@ type Tab = "content" | "look" | "action" | "states";
 
 interface Props {
   layout: Layout;
-  widget: Widget | undefined;
+  page: Page;
   ctx: ValueContext;
 }
 
-/** The side panel: the selected widget's settings in tabs, or the layout's when none is selected. */
-export function Inspector({ layout, widget, ctx }: Props) {
+/**
+ * The side panel: the selected widget's settings in tabs, a selected group's, a multi-selection's,
+ * or the layout's when nothing is selected.
+ */
+export function Inspector({ layout, page, ctx }: Props) {
+  const widget = useEditor(selectedWidget);
+  const group = useEditor(selectedGroup);
+  const ids = useEditor(selectedIds);
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
   const [tab, setTab] = useState<Tab>("content");
@@ -93,6 +102,32 @@ export function Inspector({ layout, widget, ctx }: Props) {
     select(null);
   }, [apply, select, id]);
   const deselect = useCallback(() => select(null), [select]);
+  const owner = widget ? groupOf(widget, page.groups) : undefined;
+  const groupDisabled = owner ? isGroupDisabled(owner, ctx) : false;
+
+  if (group) {
+    return (
+      <Aside aria-label="Group settings">
+        <Header>
+          <strong>
+            {group.title || group.id} <small>group</small>
+          </strong>
+          <SmallButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
+            ×
+          </SmallButton>
+        </Header>
+        <GroupPanel layout={layout} page={page} group={group} ctx={ctx} />
+      </Aside>
+    );
+  }
+
+  if (ids.length > 1) {
+    return (
+      <Aside aria-label="Selection">
+        <MultiPanel layout={layout} page={page} ids={ids} />
+      </Aside>
+    );
+  }
 
   if (!widget) {
     return (
@@ -140,14 +175,7 @@ export function Inspector({ layout, widget, ctx }: Props) {
       {shown === "content" && <ContentPanel widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} onChangeType={onChangeType} />}
       {shown === "look" && <LookPanel widget={widget} theme={layout.theme} onPatch={onPatch} />}
       {shown === "action" && <ActionPanel widget={widget} onPatch={onPatch} />}
-      {shown === "states" && (
-        <PanelSection>
-          <Hint>
-            Conditions for the active, processing and disabled states come in the next update.
-            {widget.states ? " This widget's states (from the layout file) are kept as they are." : ""}
-          </Hint>
-        </PanelSection>
-      )}
+      {shown === "states" && <StatesPanel widget={widget} ctx={ctx} theme={layout.theme} groupDisabled={groupDisabled} onPatch={onPatch} />}
     </Aside>
   );
 }

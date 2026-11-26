@@ -5,7 +5,7 @@ const apiTarget = `http://127.0.0.1:${process.env.HTTP_PORT || 29100}`;
 
 export default defineConfig({
   root: "web",
-  // Pages are client routes (/debug/, /setup, /devices, /pair, /view, /edit); built files are served from /assets/.
+  // Pages are client routes (/debug/, /setup, /devices, /pair, /view, /edit, /settings); built files are served from /assets/.
   base: "/",
   plugins: [react()],
   build: {
@@ -27,6 +27,8 @@ export default defineConfig({
       "/pair/claim": apiTarget,
       "/pair/status": apiTarget,
       "/layouts": apiTarget,
+      // The page /settings is a client route; its API calls go to the server.
+      "^/settings/.+": apiTarget,
       // The viewer hub: SignalR negotiate over HTTP, then a WebSocket.
       "/hub": { target: apiTarget, ws: true },
     },

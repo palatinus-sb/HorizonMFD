@@ -26,7 +26,7 @@ public static class Endpoints
     /// The exceptions:
     /// <list type="bullet">
     /// <item>The writes that change the PC (setup fixes, pairing, revoking): same-origin only, from this PC (<see cref="LocalWriteGuard"/>).</item>
-    /// <item>The pairing pages and calls: same-origin only, no CORS (<see cref="PairingEndpoints"/>).</item>
+    /// <item>The pairing pages and calls, and the settings: same-origin only, no CORS (<see cref="PairingEndpoints"/>, <see cref="SettingsEndpoints"/>).</item>
     /// </list>
     /// Runs after <see cref="AccessControl"/>, which has already turned away unpaired LAN devices.
     /// </summary>
@@ -53,7 +53,8 @@ public static class Endpoints
             }
             if ((HttpMethods.IsPost(request.Method) && request.Path.StartsWithSegments(SetupFixesPrefix))
                 || PairingEndpoints.IsLocalWrite(request)
-                || LayoutEndpoints.IsLocalWrite(request))
+                || LayoutEndpoints.IsLocalWrite(request)
+                || SettingsEndpoints.IsLocalWrite(request))
             {
                 if (LocalWriteGuard.Reject(ctx) is { } reason)
                 {
@@ -63,7 +64,7 @@ public static class Endpoints
                 await next(ctx);
                 return;
             }
-            if (PairingEndpoints.IsSameOriginOnly(request.Path))
+            if (PairingEndpoints.IsSameOriginOnly(request.Path) || SettingsEndpoints.IsSameOriginOnly(request.Path))
             {
                 if (HttpMethods.IsGet(request.Method)
                     || (HttpMethods.IsPost(request.Method) && request.Path.Equals(AccessControl.PairClaimPath, StringComparison.OrdinalIgnoreCase)))
@@ -103,6 +104,7 @@ public static class Endpoints
                     DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
                     "/status", "/schema", InputKeysPath, "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
                     "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, LayoutEndpoints.ViewPage, LayoutEndpoints.EditPage, ViewerHub.Path,
+                    SettingsEndpoints.SettingsPage, SettingsEndpoints.ValuesPath,
                 }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
@@ -186,6 +188,7 @@ public static class Endpoints
         app.MapGet(SetupPage, StaticFiles.ServeIndex);
         app.MapPairingEndpoints();
         app.MapLayoutEndpoints();
+        app.MapSettingsEndpoints();
         app.MapHub<ViewerHub>(ViewerHub.Path);
         app.MapGet(AssetsPrefix + "{**path}", (HttpContext ctx, string? path) =>
             StaticFiles.Serve(ctx, AssetsPrefix + path, fallbackToIndex: false));

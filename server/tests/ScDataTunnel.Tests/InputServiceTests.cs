@@ -79,7 +79,7 @@ public sealed class InputServiceTests
     }
 
     private InputService Service(bool bringToFront = false, bool selfElevated = false, IInputSink? sink = null, TelemetryStore? store = null) =>
-        new(sink ?? _sink, _focus, _game, store, bringToFront, selfElevated: selfElevated);
+        new(sink ?? _sink, _focus, _game, store, () => bringToFront, selfElevated: selfElevated);
 
     private static KeyCombo Keys(string key, params string[] modifiers) => new(modifiers, key);
 

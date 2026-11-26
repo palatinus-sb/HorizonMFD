@@ -1,15 +1,16 @@
 import styled from "@emotion/styled";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { fitBox } from "../layout/fit";
-import { groupOf, isGroupDisabled } from "../layout/groups";
+import { contains, groupOf, isGroupDisabled } from "../layout/groups";
 import { resolveWidget, type ResolvedWidget } from "../layout/states";
 import type { Cell, Layout, Page, Widget, WidgetType } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { area, Box, CellOutline, cellStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "../viewer/gridParts";
 import { rendererFor } from "../viewer/widgets/registry";
-import { cellAt, moveCell, resizeCell, type GridPoint, type Handle } from "./geometry";
-import { DEFAULT_SIZES, isFree } from "./ops";
+import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
+import { DEFAULT_SIZES, groupFits, isFree, placeGroup } from "./ops";
 import { draggedType } from "./Palette";
+import type { Selection, StatePreview } from "./store";
 
 const Stage = styled.div`
   position: relative;
@@ -36,6 +37,23 @@ const EditCell = styled(WidgetCell)`
   }
 `;
 
+const EditGroup = styled(GroupFrame)`
+  &[data-selected="true"] {
+    outline: 2px solid #58a6ff;
+    outline-offset: 1px;
+  }
+  &[data-dragging="true"] {
+    opacity: 0.35;
+  }
+`;
+
+/** Over the widgets, so a selected group's handles can be grabbed; only the handles take pointers. */
+const GroupOutline = styled.div`
+  position: relative;
+  margin: -6px;
+  pointer-events: none;
+`;
+
 const HandleDot = styled.span`
   position: absolute;
   z-index: 2;
@@ -46,6 +64,7 @@ const HandleDot = styled.span`
   border-radius: 2px;
   background: #58a6ff;
   touch-action: none;
+  pointer-events: auto;
 `;
 
 const Ghost = styled.div`
@@ -58,6 +77,10 @@ const Ghost = styled.div`
   &[data-ok="false"] {
     border-color: #f85149;
     background: rgba(248, 81, 73, 0.14);
+  }
+  &[data-kind="group"] {
+    margin: -6px;
+    border-radius: 8px;
   }
 `;
 
@@ -74,15 +97,10 @@ const HANDLES: Array<{ key: string; left: number; top: number; handle: Handle; c
 ];
 const HANDLE_BY_KEY = new Map(HANDLES.map((h) => [h.key, h.handle]));
 
-interface Drag {
-  pointerId: number;
-  id: string;
-  start: Cell;
-  grab: GridPoint;
-  /** Resizing by this handle; moving when absent. */
-  handle?: Handle;
-  cell: Cell;
-}
+/** Moving or resizing a widget or a group, or drawing a new group over empty cells. */
+type Drag =
+  | { kind: "widget" | "group"; pointerId: number; id: string; start: Cell; grab: GridPoint; handle?: Handle; cell: Cell }
+  | { kind: "draw"; pointerId: number; from: GridPoint; cell: Cell };
 
 const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -90,10 +108,11 @@ interface CellProps {
   widget: Widget;
   resolved: ResolvedWidget;
   selected: boolean;
+  handles: boolean;
   dragging: boolean;
 }
 
-const EditorWidget = memo(function EditorWidget({ widget, resolved, selected, dragging }: CellProps) {
+const EditorWidget = memo(function EditorWidget({ widget, resolved, selected, handles, dragging }: CellProps) {
   const Renderer = rendererFor(widget.type);
   return (
     <EditCell
@@ -111,7 +130,7 @@ const EditorWidget = memo(function EditorWidget({ widget, resolved, selected, dr
       role="option"
     >
       <Renderer widget={widget} resolved={resolved} pressed={false} />
-      {selected &&
+      {handles &&
         HANDLES.map((h) => <HandleDot key={h.key} data-handle={h.key} style={{ left: `${h.left}%`, top: `${h.top}%`, cursor: h.cursor }} aria-hidden />)}
     </EditCell>
   );
@@ -121,20 +140,32 @@ interface Props {
   layout: Layout;
   page: Page;
   ctx: ValueContext;
-  selectedId: string | null;
+  selection: Selection | null;
+  /** A widget shown in a chosen state (the States tab's preview). */
+  preview: StatePreview | null;
+  /** Selects one widget, or nothing. */
   onSelect: (id: string | null) => void;
+  /** Ctrl/Shift+click: adds a widget to the selection or takes it out. */
+  onToggle: (id: string) => void;
+  onSelectGroup: (id: string) => void;
   /** Moves or resizes a widget; only called with a free cell. */
   onPlace: (id: string, cell: Cell) => void;
+  /** Moves (with its widgets) or resizes a group; only called when it fits. */
+  onPlaceGroup: (id: string, cell: Cell) => void;
+  /** A group drawn over empty cells; only called when it fits. */
+  onAddGroup: (cell: Cell) => void;
   /** A palette item dropped on the grid, its top-left corner at `at`. */
   onAdd: (type: WidgetType, at: { x: number; y: number }) => void;
 }
 
 /**
- * One page on its grid, drawn like the viewer draws it and showing live values: select widgets,
- * drag them to move, drag the handles of the selected one to resize. A dashed cell shows where it
- * will go, red where it can't (on another widget).
+ * One page on its grid, drawn like the viewer draws it and showing live values. Widgets: click to
+ * select (Ctrl/Shift+click for several), drag to move, drag the handles to resize. Groups: click an
+ * empty cell inside one to select it, drag to move it with its widgets, drag its handles to resize
+ * it. Dragging over empty cells outside groups draws a new group. A dashed outline shows where
+ * things will go, red where they can't.
  */
-export function EditorCanvas({ layout, page, ctx, selectedId, onSelect, onPlace, onAdd }: Props) {
+export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, onToggle, onSelectGroup, onPlace, onPlaceGroup, onAddGroup, onAdd }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const boxRef = useRef<HTMLDivElement>(null);
   const box = useMemo(() => fitBox(size, layout.target), [size, layout.target]);
@@ -143,14 +174,19 @@ export function EditorCanvas({ layout, page, ctx, selectedId, onSelect, onPlace,
   const [drag, setDrag] = useState<Drag | null>(null);
   const [drop, setDrop] = useState<{ type: WidgetType; cell: Cell } | null>(null);
 
+  const selectedWidgets = selection?.kind === "widgets" ? selection.ids : [];
+  const selectedGroupId = selection?.kind === "group" ? selection.id : null;
+  const selectedGroup = selectedGroupId ? page.groups.find((g) => g.id === selectedGroupId) : undefined;
+
   const groupStates = useMemo(() => new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)])), [page.groups, ctx]);
   const resolved = useMemo(
     () =>
       page.widgets.map((w) => {
         const group = groupOf(w, page.groups);
-        return { widget: w, resolved: resolveWidget(w, ctx, undefined, group ? groupStates.get(group.id) : false) };
+        const forced = preview?.id === w.id ? preview.state : undefined;
+        return { widget: w, resolved: resolveWidget(w, ctx, undefined, group ? groupStates.get(group.id) : false, forced) };
       }),
-    [page.widgets, page.groups, ctx, groupStates],
+    [page.widgets, page.groups, ctx, groupStates, preview],
   );
 
   const pointCell = useCallback(
@@ -166,33 +202,51 @@ export function EditorCanvas({ layout, page, ctx, selectedId, onSelect, onPlace,
     (e: PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0) return;
       const target = e.target as Element;
-      const cellEl = target.closest<HTMLElement>("[data-widget-id]");
-      const id = cellEl?.dataset.widgetId;
-      const widget = id ? page.widgets.find((w) => w.id === id) : undefined;
-      if (!widget) {
-        onSelect(null);
+      const point = pointCell(e.clientX, e.clientY);
+      const base = { pointerId: e.pointerId, grab: point };
+
+      const groupHandle = target.closest<HTMLElement>("[data-group-handle]")?.dataset.groupHandle;
+      if (groupHandle && selectedGroup) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag({ ...base, kind: "group", id: selectedGroup.id, start: selectedGroup.position, handle: HANDLE_BY_KEY.get(groupHandle), cell: selectedGroup.position });
         return;
       }
-      onSelect(widget.id);
-      const handleKey = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
+
+      const id = target.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+      const widget = id ? page.widgets.find((w) => w.id === id) : undefined;
+      if (widget) {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          onToggle(widget.id);
+          return;
+        }
+        onSelect(widget.id);
+        const handleKey = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setDrag({ ...base, kind: "widget", id: widget.id, start: widget.position, handle: handleKey ? HANDLE_BY_KEY.get(handleKey) : undefined, cell: widget.position });
+        return;
+      }
+
+      // An empty cell: inside a group selects (and moves) the group, elsewhere draws a new one.
+      const spot = { x: point.col, y: point.row, w: 1, h: 1 };
+      const group = page.groups.find((g) => contains(g.position, spot));
       e.currentTarget.setPointerCapture(e.pointerId);
-      setDrag({
-        pointerId: e.pointerId,
-        id: widget.id,
-        start: widget.position,
-        grab: pointCell(e.clientX, e.clientY),
-        handle: handleKey ? HANDLE_BY_KEY.get(handleKey) : undefined,
-        cell: widget.position,
-      });
+      if (group) {
+        onSelectGroup(group.id);
+        setDrag({ ...base, kind: "group", id: group.id, start: group.position, cell: group.position });
+      } else {
+        setDrag({ kind: "draw", pointerId: e.pointerId, from: point, cell: spot });
+      }
     },
-    [page.widgets, onSelect, pointCell],
+    [page.widgets, page.groups, selectedGroup, onSelect, onToggle, onSelectGroup, pointCell],
   );
 
   const onPointerMove = useCallback(
     (e: PointerEvent<HTMLDivElement>) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
       const now = pointCell(e.clientX, e.clientY);
-      const cell = drag.handle ? resizeCell(drag.start, drag.handle, now, layout.grid) : moveCell(drag.start, drag.grab, now, layout.grid);
+      let cell: Cell;
+      if (drag.kind === "draw") cell = rectBetween(drag.from, now);
+      else cell = drag.handle ? resizeCell(drag.start, drag.handle, now, layout.grid) : moveCell(drag.start, drag.grab, now, layout.grid);
       if (!sameCell(cell, drag.cell)) setDrag({ ...drag, cell });
     },
     [drag, pointCell, layout.grid],
@@ -202,9 +256,20 @@ export function EditorCanvas({ layout, page, ctx, selectedId, onSelect, onPlace,
     (e: PointerEvent<HTMLDivElement>) => {
       if (!drag || e.pointerId !== drag.pointerId) return;
       setDrag(null);
-      if (!sameCell(drag.cell, drag.start) && isFree(page, layout.grid, drag.cell, drag.id)) onPlace(drag.id, drag.cell);
+      if (drag.kind === "draw") {
+        // A click on an empty cell (no drag) only clears the selection.
+        if (drag.cell.w === 1 && drag.cell.h === 1) onSelect(null);
+        else if (groupFits(page, layout.grid, drag.cell)) onAddGroup(drag.cell);
+        return;
+      }
+      if (sameCell(drag.cell, drag.start)) return;
+      if (drag.kind === "widget") {
+        if (isFree(page, layout.grid, drag.cell, drag.id)) onPlace(drag.id, drag.cell);
+      } else if (placeGroup(layout, drag.id, drag.cell) !== layout) {
+        onPlaceGroup(drag.id, drag.cell);
+      }
     },
-    [drag, page, layout.grid, onPlace],
+    [drag, page, layout, onPlace, onPlaceGroup, onAddGroup, onSelect],
   );
   const cancel = useCallback(() => setDrag(null), []);
 
@@ -256,7 +321,16 @@ export function EditorCanvas({ layout, page, ctx, selectedId, onSelect, onPlace,
     [dropCell, onAdd],
   );
 
-  const ghost = drag && !sameCell(drag.cell, drag.start) ? { cell: drag.cell, ok: isFree(page, layout.grid, drag.cell, drag.id) } : drop ? { cell: drop.cell, ok: isFree(page, layout.grid, drop.cell) } : null;
+  let ghost: { cell: Cell; ok: boolean; kind: "widget" | "group" } | null = null;
+  if (drag?.kind === "draw") {
+    if (drag.cell.w > 1 || drag.cell.h > 1) ghost = { cell: drag.cell, ok: groupFits(page, layout.grid, drag.cell), kind: "group" };
+  } else if (drag && !sameCell(drag.cell, drag.start)) {
+    const ok = drag.kind === "widget" ? isFree(page, layout.grid, drag.cell, drag.id) : placeGroup(layout, drag.id, drag.cell) !== layout;
+    ghost = { cell: drag.cell, ok, kind: drag.kind };
+  } else if (drop) {
+    ghost = { cell: drop.cell, ok: isFree(page, layout.grid, drop.cell), kind: "widget" };
+  }
+  const movingId = ghost && drag && drag.kind !== "draw" ? drag.id : null;
 
   return (
     <Stage ref={ref} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
@@ -278,26 +352,47 @@ export function EditorCanvas({ layout, page, ctx, selectedId, onSelect, onPlace,
           </Layer>
           <Layer style={gridStyle} aria-hidden>
             {page.groups.map((g) => (
-              <GroupFrame
+              <EditGroup
                 key={g.id}
                 data-group-id={g.id}
                 data-frame={g.frame}
                 data-disabled={groupStates.get(g.id) ?? false}
+                data-selected={g.id === selectedGroupId}
+                data-dragging={movingId === g.id || undefined}
                 className={g.className}
                 style={{ ...area(g.position), background: g.style?.background, borderColor: g.style?.border }}
               >
                 {g.title && <span>{g.title}</span>}
-              </GroupFrame>
+              </EditGroup>
             ))}
           </Layer>
-          <Layer style={gridStyle} role="listbox" aria-label={`Widgets on ${page.name}`}>
-            {resolved.map(({ widget, resolved: r }) => (
-              <EditorWidget key={widget.id} widget={widget} resolved={r} selected={widget.id === selectedId} dragging={drag?.id === widget.id && ghost !== null} />
-            ))}
+          <Layer style={gridStyle} role="listbox" aria-label={`Widgets on ${page.name}`} aria-multiselectable>
+            {resolved.map(({ widget, resolved: r }) => {
+              const selected = selectedWidgets.includes(widget.id);
+              return (
+                <EditorWidget
+                  key={widget.id}
+                  widget={widget}
+                  resolved={r}
+                  selected={selected}
+                  handles={selected && selectedWidgets.length === 1}
+                  dragging={movingId === widget.id}
+                />
+              );
+            })}
           </Layer>
+          {selectedGroup && (
+            <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
+              <GroupOutline style={area(selectedGroup.position)}>
+                {HANDLES.map((h) => (
+                  <HandleDot key={h.key} data-group-handle={h.key} style={{ left: `${h.left}%`, top: `${h.top}%`, cursor: h.cursor }} />
+                ))}
+              </GroupOutline>
+            </Layer>
+          )}
           {ghost && (
             <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
-              <Ghost data-ok={ghost.ok} style={area(ghost.cell)} />
+              <Ghost data-ok={ghost.ok} data-kind={ghost.kind} style={area(ghost.cell)} />
             </Layer>
           )}
         </Box>

@@ -101,6 +101,9 @@ internal sealed class TrayApp : IDisposable
             CanRestart: _ownExe is not null);
         return TrayMenu.Build(menuState, new TrayMenuActions(
             Open: OpenUi,
+            OpenEditor: () => OpenShell(BaseUrl() + LayoutEndpoints.EditPage),
+            OpenViewer: () => OpenShell(BaseUrl() + LayoutEndpoints.ViewPage),
+            OpenSettings: () => OpenShell(BaseUrl() + SettingsEndpoints.SettingsPage),
             OpenDebug: () => OpenShell(BaseUrl() + Endpoints.DebugPrefix),
             OpenSetup: () => OpenShell(BaseUrl() + Endpoints.SetupPage),
             CopyAddress: CopyAddress,
@@ -116,14 +119,23 @@ internal sealed class TrayApp : IDisposable
             {
                 if (_updater.ApplyOnExit()) Quit();
             },
-            Restart: () =>
-            {
-                RestartRequested = true;
-                Log.Information("Restarting from the tray menu");
-                Quit();
-            },
+            Restart: () => Restart("the tray menu"),
             Exit: Quit));
     }
+
+    private void Restart(string from)
+    {
+        if (_ownExe is null || _quitting) return;
+        RestartRequested = true;
+        Log.Information("Restarting from {From}", from);
+        Quit();
+    }
+
+    /// <summary>Whether <see cref="RequestRestart"/> works: the tray runs, as our own exe.</summary>
+    internal static bool CanRestartNow => s_running is { _ownExe: not null };
+
+    /// <summary>Restarts like the menu's *Restart sc-data-tunnel* (the settings page). Safe to call from any thread.</summary>
+    internal static void RequestRestart() => s_running?._tray.Post(() => s_running?.Restart("the settings page"));
 
     /// <summary>The setup page while a setup check fails, otherwise the debug page.</summary>
     private void OpenUi()

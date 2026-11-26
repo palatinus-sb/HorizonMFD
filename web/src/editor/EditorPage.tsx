@@ -11,10 +11,10 @@ import { SmallButton } from "./controls";
 import { EditorCanvas } from "./EditorCanvas";
 import { nudgeCell } from "./geometry";
 import { Inspector } from "./Inspector";
-import { addWidget, deleteWidget, duplicateWidget, placeWidget } from "./ops";
+import { addGroup, addWidget, deleteGroup, deleteWidgets, duplicateWidget, placeGroup, placeWidget } from "./ops";
 import { PageTabs } from "./PageTabs";
 import { Palette } from "./Palette";
-import { currentPage, isDirty, redo, selectedWidget, undo, useEditor, useHistory } from "./store";
+import { currentPage, isDirty, redo, selectedGroup, selectedIds, selectedWidget, undo, useEditor, useHistory } from "./store";
 import { useLayoutSync } from "./useLayoutSync";
 
 const Screen = styled.div`
@@ -125,11 +125,14 @@ export function EditorPage() {
   const layout = useEditor((s) => (s.layout?.id === id ? s.layout : null));
   const pageId = useEditor((s) => currentPage(s)?.id ?? "");
   const page = useEditor(currentPage);
-  const selected = useEditor(selectedWidget);
+  const selection = useEditor((s) => s.selection);
+  const preview = useEditor((s) => s.preview);
   const dirty = useEditor(isDirty);
   const { canUndo, canRedo } = useHistory();
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
+  const toggleSelect = useEditor((s) => s.toggleSelect);
+  const selectGroup = useEditor((s) => s.selectGroup);
   useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – SC Data Tunnel` : "SC Data Tunnel – Editor");
 
   const telemetry = useHubTelemetry();
@@ -158,6 +161,18 @@ export function EditorPage() {
   );
   const onPaletteAdd = useCallback((type: WidgetType) => onAdd(type), [onAdd]);
   const onPlace = useCallback((widgetId: string, cell: Cell) => apply((l) => placeWidget(l, widgetId, cell)), [apply]);
+  const onPlaceGroup = useCallback((groupId: string, cell: Cell) => apply((l) => placeGroup(l, groupId, cell)), [apply]);
+  const onAddGroup = useCallback(
+    (cell: Cell) => {
+      const state = useEditor.getState();
+      const target = currentPage(state);
+      const result = state.layout && target ? addGroup(state.layout, target.id, cell) : null;
+      if (!result) return;
+      apply(() => result.layout);
+      selectGroup(result.id);
+    },
+    [apply, selectGroup],
+  );
 
   // Keyboard shortcuts. Ctrl+S works everywhere; the others not while typing in a field.
   useEffect(() => {
@@ -172,6 +187,8 @@ export function EditorPage() {
       if (inField(e.target) || e.altKey) return;
       const state = useEditor.getState();
       const widget = selectedWidget(state);
+      const ids = selectedIds(state);
+      const group = selectedGroup(state);
       if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
         e.preventDefault();
         redo();
@@ -185,17 +202,24 @@ export function EditorPage() {
           state.apply(() => result.layout);
           state.select(result.id);
         }
-      } else if ((e.key === "Delete" || e.key === "Backspace") && widget) {
+      } else if ((e.key === "Delete" || e.key === "Backspace") && (ids.length > 0 || group)) {
+        // A group's Delete is Ungroup: its widgets stay.
         e.preventDefault();
-        state.apply((l) => deleteWidget(l, widget.id));
+        state.apply((l) => (group ? deleteGroup(l, group.id) : deleteWidgets(l, ids)));
         state.select(null);
       } else if (e.key === "Escape") {
         state.select(null);
-      } else if (e.key in ARROWS && widget && !mod) {
+      } else if (e.key in ARROWS && (widget || group) && !mod) {
         e.preventDefault();
         const [dx, dy] = ARROWS[e.key];
-        const cell = nudgeCell(widget.position, dx, dy, e.shiftKey, state.layout!.grid);
-        state.apply((l) => placeWidget(l, widget.id, cell), `${widget.id}:position`);
+        const grid = state.layout!.grid;
+        if (widget) {
+          const cell = nudgeCell(widget.position, dx, dy, e.shiftKey, grid);
+          state.apply((l) => placeWidget(l, widget.id, cell), `${widget.id}:position`);
+        } else if (group) {
+          const cell = nudgeCell(group.position, dx, dy, e.shiftKey, grid);
+          state.apply((l) => placeGroup(l, group.id, cell), `${group.id}:position`);
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -302,8 +326,21 @@ export function EditorPage() {
       {layout && page && sync.status === "ready" && (
         <Columns>
           <Palette onAdd={onPaletteAdd} />
-          <EditorCanvas layout={layout} page={page} ctx={ctx} selectedId={selected?.id ?? null} onSelect={select} onPlace={onPlace} onAdd={onAdd} />
-          <Inspector layout={layout} widget={selected} ctx={ctx} />
+          <EditorCanvas
+            layout={layout}
+            page={page}
+            ctx={ctx}
+            selection={selection}
+            preview={preview}
+            onSelect={select}
+            onToggle={toggleSelect}
+            onSelectGroup={selectGroup}
+            onPlace={onPlace}
+            onPlaceGroup={onPlaceGroup}
+            onAddGroup={onAddGroup}
+            onAdd={onAdd}
+          />
+          <Inspector layout={layout} page={page} ctx={ctx} />
         </Columns>
       )}
     </Screen>

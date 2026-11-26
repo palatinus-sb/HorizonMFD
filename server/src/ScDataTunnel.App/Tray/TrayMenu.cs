@@ -25,6 +25,9 @@ internal sealed record TrayMenuState(
 /// <summary>What the menu items do.</summary>
 internal sealed record TrayMenuActions(
     Action Open,
+    Action OpenEditor,
+    Action OpenViewer,
+    Action OpenSettings,
     Action OpenDebug,
     Action OpenSetup,
     Action CopyAddress,
@@ -46,6 +49,9 @@ internal static class TrayMenu
             new(state.StatusLine, Enabled: false),
             TrayMenuItem.Separator,
             new("Open sc-data-tunnel", actions.Open, IsDefault: true),
+            new("Open editor", actions.OpenEditor),
+            new("Open viewer", actions.OpenViewer),
+            new("Settings…", actions.OpenSettings),
             new("Open debug page", actions.OpenDebug),
             new("Setup / diagnostics", actions.OpenSetup),
             new("Copy page address", actions.CopyAddress),

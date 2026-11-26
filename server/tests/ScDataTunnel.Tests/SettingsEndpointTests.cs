@@ -1,0 +1,200 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using ScDataTunnel.Core;
+using ScDataTunnel.Core.Http;
+using ScDataTunnel.Core.Settings;
+
+namespace ScDataTunnel.Tests;
+
+/// <summary>Records restart requests instead of restarting.</summary>
+internal sealed class FakeAppControl : IAppControl
+{
+    public bool CanRestart { get; set; }
+    public int Restarts { get; private set; }
+
+    public TaskCompletionSource Restarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void RequestRestart()
+    {
+        Restarts++;
+        Restarted.TrySetResult();
+    }
+}
+
+public sealed class SettingsStoreTests
+{
+    private static SettingsEdit Edit(AppSettings? s = null) => SettingsEdit.From(s ?? new AppSettings());
+
+    [Fact]
+    public void Saves_the_edited_settings_and_keeps_the_rest_of_the_file()
+    {
+        var dir = TempDir.Create();
+        var path = Path.Combine(dir, SettingsLoader.FileName);
+        File.WriteAllText(path, """{ "settingsVersion": 3, "eventsBuffer": 42, "webDir": "elsewhere", "httpPort": 29100 }""");
+        var store = new SettingsStore(dir, new AppSettings(), getEnv: _ => null);
+
+        var result = store.Save(Edit() with { HttpPort = 29200, BringGameToFront = true, Channel = " PTU " });
+
+        Assert.Null(result.Errors);
+        var saved = store.ReadFile();
+        Assert.Equal(29200, saved.HttpPort);
+        Assert.Equal("PTU", saved.Channel);
+        Assert.True(saved.BringGameToFront);
+        Assert.Equal(42, saved.EventsBuffer);
+        Assert.Equal("elsewhere", saved.WebDir);
+        // The port and channel wait for a restart; bringing the game to front applies at once.
+        Assert.Equal(["channel", "httpPort"], result.RestartRequired);
+        Assert.True(store.Current.BringGameToFront);
+        Assert.False(store.Running.BringGameToFront);
+    }
+
+    [Fact]
+    public void Changing_a_setting_back_needs_no_restart()
+    {
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        Assert.Equal(["httpHost"], store.Save(Edit() with { HttpHost = "127.0.0.1" }).RestartRequired);
+        Assert.Empty(store.Save(Edit()).RestartRequired);
+        Assert.Empty(store.RestartPending);
+    }
+
+    [Theory]
+    [InlineData("grpcAddress", "nope")]
+    [InlineData("grpcAddress", "127.0.0.1:99999")]
+    [InlineData("channel", "LIVE/../x")]
+    [InlineData("httpHost", "my pc")]
+    [InlineData("gameDir", "relative\\path")]
+    public void Rejects_bad_values_without_writing(string field, string value)
+    {
+        var dir = TempDir.Create();
+        var store = new SettingsStore(dir, new AppSettings(), getEnv: _ => null);
+        var edit = field switch
+        {
+            "grpcAddress" => Edit() with { GrpcAddress = value },
+            "channel" => Edit() with { Channel = value },
+            "httpHost" => Edit() with { HttpHost = value },
+            _ => Edit() with { GameDir = value },
+        };
+        var result = store.Save(edit);
+        Assert.NotNull(result.Errors);
+        Assert.True(result.Errors!.ContainsKey(field));
+        Assert.False(File.Exists(store.FilePath));
+    }
+
+    [Fact]
+    public void Accepts_auto_and_host_port_and_warns_about_a_missing_game_folder()
+    {
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        Assert.Null(store.Save(Edit() with { GrpcAddress = "192.168.1.10:2942" }).Errors);
+        Assert.Null(store.Save(Edit() with { GrpcAddress = "AUTO", HttpHost = "::" }).Errors);
+        var missing = Path.Combine(TempDir.Create(), "nothing-here");
+        var result = store.Save(Edit() with { GameDir = missing });
+        Assert.Null(result.Errors);
+        Assert.Single(result.Warnings);
+    }
+
+    [Fact]
+    public void Reports_the_environment_overrides()
+    {
+        var env = new Dictionary<string, string> { ["HTTP_PORT"] = "4000" };
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: n => env.GetValueOrDefault(n));
+        Assert.Equal(new Dictionary<string, string> { ["httpPort"] = "HTTP_PORT" }, store.EnvironmentOverrides);
+        // The file gets the edit; what the app would run on still has the variable's value.
+        store.Save(Edit() with { HttpPort = 5000 });
+        Assert.Equal(5000, store.ReadFile().HttpPort);
+        Assert.Equal(4000, store.Current.HttpPort);
+    }
+}
+
+public sealed class SettingsEndpointTests : IAsyncLifetime
+{
+    private TestApp _t = null!;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public async ValueTask InitializeAsync() => _t = await TestApp.StartAsync(Ct);
+
+    public ValueTask DisposeAsync() => _t.DisposeAsync();
+
+    private Task<HttpResponseMessage> Send(HttpMethod method, string path, JsonNode? body = null, bool guard = true)
+    {
+        var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        if (guard) request.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+        return _t.Http.SendAsync(request, Ct);
+    }
+
+    private static JsonObject Body(int port = 29100) => new()
+    {
+        ["grpcAddress"] = "auto",
+        ["channel"] = "auto",
+        ["gameDir"] = null,
+        ["httpHost"] = "0.0.0.0",
+        ["httpPort"] = port,
+        ["bringGameToFront"] = false,
+        ["checkForUpdates"] = true,
+    };
+
+    [Fact]
+    public async Task Reads_and_saves_on_this_pc()
+    {
+        var get = await Send(HttpMethod.Get, SettingsEndpoints.ValuesPath, guard: false);
+        Assert.Equal(HttpStatusCode.OK, get.StatusCode);
+        Assert.False(get.Headers.Contains("Access-Control-Allow-Origin"));
+        var values = JsonNode.Parse(await get.Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal(29100, values["file"]!["httpPort"]!.GetValue<int>());
+        Assert.False(values["canRestart"]!.GetValue<bool>());
+
+        var put = await Send(HttpMethod.Put, SettingsEndpoints.ValuesPath, Body(29300));
+        Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        var saved = JsonNode.Parse(await put.Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal("httpPort", saved["restartRequired"]![0]!.GetValue<string>());
+        Assert.Equal(29300, _t.Settings.ReadFile().HttpPort);
+    }
+
+    [Fact]
+    public async Task Answers_bad_values_with_the_field_names()
+    {
+        var put = await Send(HttpMethod.Put, SettingsEndpoints.ValuesPath, Body(0));
+        Assert.Equal(HttpStatusCode.BadRequest, put.StatusCode);
+        var body = JsonNode.Parse(await put.Content.ReadAsStringAsync(Ct))!;
+        Assert.NotNull(body["errors"]!["httpPort"]);
+    }
+
+    [Fact]
+    public async Task Is_off_limits_to_paired_devices_and_needs_the_header()
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, SettingsEndpoints.ValuesPath, Body(), guard: false)).StatusCode);
+
+        var token = _t.PairDevice();
+        _t.Remote = TestApp.LanClient;
+        _t.Http.DefaultRequestHeaders.Authorization = new("Bearer", token);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Get, SettingsEndpoints.ValuesPath, guard: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, SettingsEndpoints.ValuesPath, Body())).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, SettingsEndpoints.RestartPath)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Restarts_only_when_the_app_can()
+    {
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, SettingsEndpoints.RestartPath)).StatusCode);
+        Assert.Equal(0, _t.Control.Restarts);
+
+        _t.Control.CanRestart = true;
+        var restart = await Send(HttpMethod.Post, SettingsEndpoints.RestartPath);
+        Assert.Equal(HttpStatusCode.Accepted, restart.StatusCode);
+        // Only once the answer has gone out.
+        await _t.Control.Restarted.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        Assert.Equal(1, _t.Control.Restarts);
+    }
+
+    [Fact]
+    public async Task Serves_the_page_without_cors()
+    {
+        var page = await Send(HttpMethod.Get, SettingsEndpoints.SettingsPage, guard: false);
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("<title>app</title>", await page.Content.ReadAsStringAsync(Ct));
+        Assert.False(page.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+}

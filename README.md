@@ -34,11 +34,11 @@ The app is a .NET 10 program in [server/](server/) (see [docs/PLAN.md](docs/PLAN
 that runs in the system tray. The tray icon
 is green while frames arrive, amber when connected without recent frames, and red while waiting for
 the game. Its tooltip shows the detected channel and build; while red, it names the first failing
-setup check. Left click opens the setup page while a setup check fails, otherwise the debug page.
-The right-click menu shows the app version and a live status line, and has *Open sc-data-tunnel*
-(same as left click), *Open debug page*, *Setup / diagnostics*, *Copy page address*,
+setup check. Left click opens the setup page while a setup check fails, otherwise the layout list
+(`/edit`). The right-click menu shows the app version and a live status line, and has *Open sc-data-tunnel*
+(same as left click), *Open editor*, *Open viewer*, *Settings…*, *Open debug page*, *Setup / diagnostics*, *Copy page address*,
 *Pair a device…*, *Open log folder*, *Start with Windows* (off by default), *Check for updates* (installed copies
-only), *Restart sc-data-tunnel* (applies edits to `settings.json`) and *Exit*. Started with
+only), *Restart sc-data-tunnel* (applies changed settings) and *Exit*. Started with
 `dotnet run`, Ctrl+C in the terminal exits it too.
 
 It finds the game by itself, from the running `StarCitizen.exe`, the RSI Launcher log, or the
@@ -91,14 +91,24 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
   telemetry field from a searchable field picker with live values, format, range and zones, display
   options), *Look* (colors, text size) and *Action* (the key to press, with *Record key*). With
   nothing selected it edits the layout's name and grid.
+- *States* sets when a widget is *disabled*, *processing* or *active* (checked in that order), each
+  with a condition over any telemetry fields (rules joined by *all* or *any*, each one negatable,
+  with a live ✓/✗) and its own text, icon, colors and animation, plus the *idle* look and the
+  *pending* time after a press. *Preview* shows any state on the canvas without changing the layout.
+- Groups: drag over empty cells to draw one, or Ctrl/Shift-click widgets and choose *Group*. Click an
+  empty spot inside a group to select it; dragging it moves its widgets along, its handles resize
+  only the frame. Its panel sets the title, frame and colors, and *Dimmed when* (a condition that
+  dims the group and ignores presses inside it). *Ungroup* (or Del) removes only the frame.
 - Pages: add, rename (double-click a tab), move and delete.
 - Undo and redo (Ctrl+Z, Ctrl+Y), Delete, Ctrl+D (duplicate), arrow keys (move; with Shift, resize).
 - **Save** (Ctrl+S) writes the layout to the PC. If it was changed elsewhere in the meantime
   (another editor or a hand edit), the save is refused and the editor offers to load that version
   or overwrite it. Saving only works on this PC; a paired device can open the editor but not save.
 
-Conditions for button states, and groups, come in the next update; layouts that already have them
-keep them.
+The settings page, `/settings` (tray → *Settings…*, this PC only), edits `settings.json`: the
+channel, game folder and telemetry address, LAN access and port, bringing the game to the front, and
+update checks. Most changes apply after a restart, which *Restart now* does from the page.
+
 
 #### Key presses
 
@@ -109,7 +119,7 @@ Buttons press keys on the PC. An `action` names keys with Star Citizen's names (
 - Keys only go to Star Citizen when it is the **focused window** on the PC. Otherwise the press is
   dropped and the viewer says why, so nothing gets typed into another app. A phone or tablet
   doesn't take focus away from the game; a browser on the same PC does. With
-  `"bringGameToFront": true` in `settings.json` the app tries to bring the game to the front first,
+  *Bring the game to the front* on the settings page (`"bringGameToFront": true`) the app tries to bring the game to the front first,
   which Windows doesn't always allow.
 - If Star Citizen runs as administrator, Windows blocks key presses from a normal app. The viewer
   warns about it; run SC Data Tunnel as administrator too.
@@ -164,7 +174,7 @@ dotnet test server
 dotnet publish server/src/ScDataTunnel.App -c Release -r win-x64 --self-contained -o publish
 ```
 
-Settings are read from `%APPDATA%\sc-data-tunnel\settings.json`, which is created with defaults on
+Settings are read from `%APPDATA%\sc-data-tunnel\settings.json` (the `/settings` page edits most of them), which is created with defaults on
 first run:
 
 | Setting            | Default    | Notes |
@@ -204,7 +214,7 @@ A live view of every section (pretty-printed JSON), the event log, and connectio
   calls to the app on `HTTP_PORT` (run it with `--headless`). `yarn typecheck` and `yarn test`
   check the web code.
 
-The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`, `/view`, `/edit`)
+The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`, `/view`, `/edit`, `/settings`)
 and built with base `/`, so its files are served from `/assets/`. It receives live data from `/telemetry/stream`
 (Server-Sent Events) and has a pause button to freeze the view while inspecting values.
 Values that change are highlighted for 1 s. The ⛶ button on a card shows that section fullscreen
@@ -243,6 +253,10 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `/hub`                 | SignalR hub for the viewer, same-origin only, this PC and paired devices. Sends `snapshot`, `update` and `status` (as on `/telemetry/stream`) and `layoutChanged` (`id`, `etag`, `deleted`); accepts `ReportScreen` |
 | `GET /view`, `GET /view/<id>` | Layout list, viewer |
 | `GET /edit`, `GET /edit/<id>` | Layout list for editing, editor |
+| `GET /settings`        | Settings page (this PC) |
+| `GET /settings/values` | This PC only, same-origin: `file` (the edited settings as in `settings.json`), `running` (what the app runs on), `next` (what a restart would use), `envOverrides`, `restartPending`, `liveSettings`, `canRestart`, `path` |
+| `PUT /settings/values` | This PC only, with `X-Sc-Data-Tunnel: 1`: JSON `{ grpcAddress, channel, gameDir, httpHost, httpPort, bringGameToFront, checkForUpdates }`. Returns `{ restartRequired, warnings }`, or `400 { error, errors }` naming each bad setting. Other settings in the file are kept |
+| `POST /settings/restart` | This PC only, with `X-Sc-Data-Tunnel: 1`: restarts the tray app (`202`), or `409` when it can't (headless) |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
 The client reconnects automatically (backoff 1s → 15s).

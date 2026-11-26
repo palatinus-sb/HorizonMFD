@@ -1,5 +1,6 @@
 import { uniqueId } from "../layout/fit";
-import type { Cell, DataBinding, GridSize, Layout, Page, Widget, WidgetType } from "../layout/types";
+import { widgetsInGroup } from "../layout/groups";
+import type { Cell, DataBinding, GridSize, Group, Layout, Page, Widget, WidgetType } from "../layout/types";
 
 // Edits to a layout, as pure functions: each returns a new layout and never changes its input. An
 // edit that isn't possible (a cell taken, outside the grid, the last page) returns the same object,
@@ -233,4 +234,134 @@ export function setGrid(layout: Layout, grid: GridSize): Layout {
 
 export function setName(layout: Layout, name: string): Layout {
   return layout.name === name ? layout : { ...layout, name };
+}
+
+/** Deletes several widgets at once (a multi-selection). */
+export function deleteWidgets(layout: Layout, widgetIds: readonly string[]): Layout {
+  const ids = new Set(widgetIds);
+  let changed = false;
+  const pages = layout.pages.map((p) => {
+    if (!p.widgets.some((w) => ids.has(w.id))) return p;
+    changed = true;
+    return { ...p, widgets: p.widgets.filter((w) => !ids.has(w.id)) };
+  });
+  return changed ? { ...layout, pages } : layout;
+}
+
+// Groups (docs/PLAN.md 2.5.5): frames behind widgets. Membership is by position (layout/groups.ts),
+// groups never overlap each other, and nesting is out of scope.
+
+export function pageOfGroup(layout: Layout, groupId: string): Page | undefined {
+  return layout.pages.find((p) => p.groups.some((g) => g.id === groupId));
+}
+
+export function findGroup(layout: Layout, groupId: string): Group | undefined {
+  return pageOfGroup(layout, groupId)?.groups.find((g) => g.id === groupId);
+}
+
+/** Whether a group may go at `cell`: inside the grid and on no other group. */
+export function groupFits(page: Page, grid: GridSize, cell: Cell, ignoreId?: string): boolean {
+  return insideGrid(cell, grid) && page.groups.every((g) => g.id === ignoreId || !overlaps(g.position, cell));
+}
+
+function allGroupIds(layout: Layout): string[] {
+  return layout.pages.flatMap((p) => p.groups.map((g) => g.id));
+}
+
+function withGroup(layout: Layout, page: Page, position: Cell): { layout: Layout; id: string } {
+  const id = uniqueId("group", allGroupIds(layout));
+  const group: Group = { id, position: { ...position }, frame: "line" };
+  return { layout: mapPage(layout, page.id, (p) => ({ ...p, groups: [...p.groups, group] })), id };
+}
+
+/** A new group drawn over `cell`. Null when it would overlap another group or leave the grid. */
+export function addGroup(layout: Layout, pageId: string, cell: Cell): { layout: Layout; id: string } | null {
+  const page = layout.pages.find((p) => p.id === pageId);
+  if (!page || !groupFits(page, layout.grid, cell)) return null;
+  return withGroup(layout, page, cell);
+}
+
+/** The cell rectangle around some widgets. */
+function boundingBox(cells: Cell[]): Cell {
+  const x = Math.min(...cells.map((c) => c.x));
+  const y = Math.min(...cells.map((c) => c.y));
+  const right = Math.max(...cells.map((c) => c.x + c.w));
+  const bottom = Math.max(...cells.map((c) => c.y + c.h));
+  return { x, y, w: right - x, h: bottom - y };
+}
+
+/**
+ * Where *Group* puts the frame for these widgets: around them, plus a cell on each side where
+ * there is room (inside the grid, on no other group, and not taking in a widget that wasn't
+ * chosen). Null when even the plain box overlaps a group.
+ */
+export function groupBoxFor(page: Page, grid: GridSize, widgetIds: readonly string[]): Cell | null {
+  const ids = new Set(widgetIds);
+  const chosen = page.widgets.filter((w) => ids.has(w.id));
+  if (chosen.length === 0) return null;
+  let box = boundingBox(chosen.map((w) => w.position));
+  if (!groupFits(page, grid, box)) return null;
+  const ok = (cell: Cell) =>
+    groupFits(page, grid, cell) && widgetsInGroup({ id: "", frame: "none", position: cell }, page.widgets).every((w) => ids.has(w.id));
+  const grow: Array<(c: Cell) => Cell> = [
+    (c) => ({ ...c, x: c.x - 1, w: c.w + 1 }),
+    (c) => ({ ...c, w: c.w + 1 }),
+    (c) => ({ ...c, y: c.y - 1, h: c.h + 1 }),
+    (c) => ({ ...c, h: c.h + 1 }),
+  ];
+  for (const g of grow) {
+    const next = g(box);
+    if (ok(next)) box = next;
+  }
+  return box;
+}
+
+/** Groups the chosen widgets of a page (see groupBoxFor). Null when there's no room for the frame. */
+export function groupWidgets(layout: Layout, pageId: string, widgetIds: readonly string[]): { layout: Layout; id: string } | null {
+  const page = layout.pages.find((p) => p.id === pageId);
+  const box = page ? groupBoxFor(page, layout.grid, widgetIds) : null;
+  if (!page || !box) return null;
+  return withGroup(layout, page, box);
+}
+
+/**
+ * Moves or resizes a group to `cell`. Moving (same size) takes its widgets along; refused when one
+ * of them would land on a widget outside the group. Resizing never moves widgets. Refused on
+ * another group or outside the grid.
+ */
+export function placeGroup(layout: Layout, groupId: string, cell: Cell): Layout {
+  const page = pageOfGroup(layout, groupId);
+  const group = page?.groups.find((g) => g.id === groupId);
+  if (!page || !group || !groupFits(page, layout.grid, cell, groupId)) return layout;
+  const p = group.position;
+  if (p.x === cell.x && p.y === cell.y && p.w === cell.w && p.h === cell.h) return layout;
+
+  let widgets = page.widgets;
+  if (p.w === cell.w && p.h === cell.h) {
+    const dx = cell.x - p.x;
+    const dy = cell.y - p.y;
+    const members = new Set(widgetsInGroup(group, page.widgets).map((w) => w.id));
+    const others = page.widgets.filter((w) => !members.has(w.id));
+    widgets = page.widgets.map((w) => (members.has(w.id) ? { ...w, position: { ...w.position, x: w.position.x + dx, y: w.position.y + dy } } : w));
+    const blocked = widgets.some((w) => members.has(w.id) && (!insideGrid(w.position, layout.grid) || others.some((o) => overlaps(o.position, w.position))));
+    if (blocked) return layout;
+  }
+  return mapPage(layout, page.id, (pg) => ({
+    ...pg,
+    widgets,
+    groups: pg.groups.map((g) => (g.id === groupId ? { ...g, position: { ...cell } } : g)),
+  }));
+}
+
+export function updateGroup(layout: Layout, groupId: string, patch: Partial<Omit<Group, "id" | "position">>): Layout {
+  const page = pageOfGroup(layout, groupId);
+  if (!page) return layout;
+  return mapPage(layout, page.id, (pg) => ({ ...pg, groups: pg.groups.map((g) => (g.id === groupId ? withPatch<Group>(g, patch) : g)) }));
+}
+
+/** *Ungroup*: removes the frame; its widgets stay where they are. */
+export function deleteGroup(layout: Layout, groupId: string): Layout {
+  const page = pageOfGroup(layout, groupId);
+  if (!page) return layout;
+  return mapPage(layout, page.id, (pg) => ({ ...pg, groups: pg.groups.filter((g) => g.id !== groupId) }));
 }

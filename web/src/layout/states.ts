@@ -72,8 +72,10 @@ export function resolveWidget(
   ctx: ValueContext,
   pending?: PendingPress,
   groupDisabled = false,
+  /** Shows this state whatever the conditions say: the editor's state preview. */
+  forced?: WidgetState,
 ): ResolvedWidget {
-  const state = pickState(widget, ctx, pending, groupDisabled);
+  const state = forced ?? pickState(widget, ctx, pending, groupDisabled);
   const look = lookFor(widget, state);
   const template = look?.text ?? widget.text;
   const binding = widget.binding;

@@ -241,16 +241,16 @@ public class TrayStatusTests
         static SetupReport Report(params string[] statuses) =>
             new(statuses.Select((s, i) => new SetupCheck($"c{i}", s, "t", "d", [])).ToArray(), null, true);
 
-        Assert.Equal("/debug/", TrayStatus.OpenTarget(null));
+        Assert.Equal("/edit", TrayStatus.OpenTarget(null));
         Assert.Equal("/setup", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Failed, CheckStatus.Skipped)));
-        Assert.Equal("/debug/", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Waiting, CheckStatus.Skipped)));
+        Assert.Equal("/edit", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Waiting, CheckStatus.Skipped)));
     }
 }
 
 public class TrayMenuTests
 {
     private static readonly TrayMenuActions NoActions = new(
-        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
+        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
 
     private static TrayMenuState State(bool? autostart = false, string? updates = null, string? pending = null, bool canRestart = true) =>
         new("0.1.0", "Waiting for the game", autostart, updates, pending, canRestart);
@@ -262,7 +262,7 @@ public class TrayMenuTests
     {
         var items = TrayMenu.Build(State(), NoActions);
         Assert.Equal(
-            ["sc-data-tunnel 0.1.0", "Waiting for the game", "-", "Open sc-data-tunnel", "Open debug page", "Setup / diagnostics",
+            ["sc-data-tunnel 0.1.0", "Waiting for the game", "-", "Open sc-data-tunnel", "Open editor", "Open viewer", "Settings…", "Open debug page", "Setup / diagnostics",
              "Copy page address", "Pair a device…", "-", "Open log folder", "Start with Windows", "-", "Restart sc-data-tunnel", "Exit"],
             Texts(items));
         Assert.False(items[0].Enabled);
@@ -291,11 +291,13 @@ public class TrayMenuTests
     public void Items_run_their_action()
     {
         var log = new List<string>();
-        var actions = NoActions with { Exit = () => log.Add("exit"), Open = () => log.Add("open") };
+        var actions = NoActions with { Exit = () => log.Add("exit"), Open = () => log.Add("open"), OpenEditor = () => log.Add("editor"), OpenSettings = () => log.Add("settings") };
         var items = TrayMenu.Build(State(), actions);
         items.Single(i => i.Text == "Open sc-data-tunnel").OnClick!();
+        items.Single(i => i.Text == "Open editor").OnClick!();
+        items.Single(i => i.Text == "Settings…").OnClick!();
         items.Single(i => i.Text == "Exit").OnClick!();
-        Assert.Equal(["open", "exit"], log);
+        Assert.Equal(["open", "editor", "settings", "exit"], log);
     }
 }
 

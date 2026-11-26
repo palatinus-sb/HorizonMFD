@@ -1,0 +1,172 @@
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace ScDataTunnel.Core.Settings;
+
+/// <summary>The settings the settings page edits (docs/PLAN.md 2.1). The rest of the file is kept as it is.</summary>
+public sealed record SettingsEdit(
+    string GrpcAddress,
+    string Channel,
+    string? GameDir,
+    string HttpHost,
+    int HttpPort,
+    bool BringGameToFront,
+    bool CheckForUpdates)
+{
+    public static SettingsEdit From(AppSettings s) =>
+        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates);
+}
+
+/// <param name="Errors">Setting name → what is wrong; null when saved.</param>
+/// <param name="RestartRequired">Settings that differ from what the running app uses and only apply after a restart.</param>
+/// <param name="Warnings">Saved, but worth a look (e.g. a game folder that doesn't exist).</param>
+public sealed record SettingsSaveResult(
+    IReadOnlyDictionary<string, string>? Errors,
+    IReadOnlyList<string> RestartRequired,
+    IReadOnlyList<string> Warnings);
+
+/// <summary>
+/// <c>settings.json</c> for the settings page: reads the file's own values (without environment
+/// overrides), saves edits, and tells which ones need a restart. The running app keeps what it read at
+/// startup (<see cref="Running"/>), except the settings in <see cref="LiveSettings"/>, which follow
+/// <see cref="Current"/>.
+/// </summary>
+public sealed partial class SettingsStore
+{
+    /// <summary>Applied as soon as they are saved; everything else waits for a restart.</summary>
+    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront" };
+
+    private readonly Func<string, string?> _getEnv;
+    private readonly Lock _gate = new();
+    private AppSettings _current;
+
+    /// <param name="running">The settings the app started with (environment applied).</param>
+    public SettingsStore(string appDataDir, AppSettings running, Func<string, string?>? getEnv = null)
+    {
+        FilePath = Path.Combine(appDataDir, SettingsLoader.FileName);
+        Running = running;
+        _current = running;
+        _getEnv = getEnv ?? Environment.GetEnvironmentVariable;
+    }
+
+    public string FilePath { get; }
+
+    /// <summary>What the app started with.</summary>
+    public AppSettings Running { get; }
+
+    /// <summary>The last saved settings with the environment applied: what a restart would use.</summary>
+    public AppSettings Current => Volatile.Read(ref _current);
+
+    /// <summary>Setting name → the environment variable overriding it.</summary>
+    public IReadOnlyDictionary<string, string> EnvironmentOverrides => SettingsLoader.Overridden(_getEnv);
+
+    /// <summary>Saved settings that wait for a restart.</summary>
+    public IReadOnlyList<string> RestartPending => RestartFields(Running, Current);
+
+    /// <summary>The file's values, without environment overrides (defaults when there is no file).</summary>
+    /// <exception cref="InvalidOperationException">The file can't be read or parsed.</exception>
+    public AppSettings ReadFile()
+    {
+        lock (_gate)
+        {
+            return ReadFileLocked();
+        }
+    }
+
+    private AppSettings ReadFileLocked() =>
+        File.Exists(FilePath) ? SettingsLoader.Validate(SettingsLoader.LoadOrCreateFile(FilePath, null), FilePath) : new AppSettings();
+
+    /// <exception cref="InvalidOperationException">The file can't be read, parsed or written.</exception>
+    public SettingsSaveResult Save(SettingsEdit edit)
+    {
+        var errors = Check(edit, out var warnings);
+        if (errors.Count > 0) return new SettingsSaveResult(errors, [], []);
+        lock (_gate)
+        {
+            var file = ReadFileLocked() with
+            {
+                GrpcAddress = edit.GrpcAddress.Trim(),
+                Channel = edit.Channel.Trim(),
+                GameDir = string.IsNullOrWhiteSpace(edit.GameDir) ? null : edit.GameDir.Trim(),
+                HttpHost = edit.HttpHost.Trim(),
+                HttpPort = edit.HttpPort,
+                BringGameToFront = edit.BringGameToFront,
+                CheckForUpdates = edit.CheckForUpdates,
+                SettingsVersion = AppSettings.CurrentVersion,
+            };
+            try
+            {
+                SettingsLoader.Write(FilePath, file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new InvalidOperationException($"Could not write {FilePath}: {ex.Message}", ex);
+            }
+            Volatile.Write(ref _current, SettingsLoader.Validate(SettingsLoader.ApplyEnvironment(file, _getEnv), FilePath));
+        }
+        return new SettingsSaveResult(null, RestartPending, warnings);
+    }
+
+    /// <summary>Setting name → what is wrong with it. Empty when all is well.</summary>
+    internal static Dictionary<string, string> Check(SettingsEdit edit, out List<string> warnings)
+    {
+        warnings = [];
+        var errors = new Dictionary<string, string>();
+        var grpc = edit.GrpcAddress?.Trim() ?? "";
+        if (!string.Equals(grpc, AppSettings.Auto, StringComparison.OrdinalIgnoreCase) && !IsHostAndPort(grpc))
+        {
+            errors["grpcAddress"] = "Use auto, or host:port such as 127.0.0.1:2942";
+        }
+        var channel = edit.Channel?.Trim() ?? "";
+        if (!string.Equals(channel, AppSettings.Auto, StringComparison.OrdinalIgnoreCase) && !ChannelName().IsMatch(channel))
+        {
+            errors["channel"] = "Use auto, or a channel folder name such as LIVE or PTU";
+        }
+        if (!string.IsNullOrWhiteSpace(edit.GameDir))
+        {
+            var dir = edit.GameDir.Trim();
+            if (!Path.IsPathFullyQualified(dir)) errors["gameDir"] = "Use a full path, e.g. C:\\Program Files\\Roberts Space Industries\\StarCitizen";
+            else if (!Directory.Exists(dir)) warnings.Add($"The game folder {dir} doesn't exist (yet).");
+        }
+        var host = edit.HttpHost?.Trim() ?? "";
+        if (!string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) && !IPAddress.TryParse(host.Trim('[', ']'), out _))
+        {
+            errors["httpHost"] = "Use an IP address: 0.0.0.0 for this PC and the LAN, 127.0.0.1 for this PC only";
+        }
+        if (edit.HttpPort is < 1 or > 65535) errors["httpPort"] = "Use a port from 1 to 65535";
+        return errors;
+    }
+
+    private static bool IsHostAndPort(string value)
+    {
+        var colon = value.LastIndexOf(':');
+        if (colon <= 0 || colon == value.Length - 1) return false;
+        var host = value[..colon];
+        return !host.Any(c => char.IsWhiteSpace(c) || c == '/')
+            && int.TryParse(value[(colon + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var port)
+            && port is >= 1 and <= 65535;
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,32}$")]
+    private static partial Regex ChannelName();
+
+    /// <summary>The edited settings that differ between two, other than the live ones.</summary>
+    internal static IReadOnlyList<string> RestartFields(AppSettings running, AppSettings saved)
+    {
+        var a = SettingsEdit.From(running);
+        var b = SettingsEdit.From(saved);
+        var changed = new List<string>();
+        void Compare<T>(string name, T x, T y)
+        {
+            if (!EqualityComparer<T>.Default.Equals(x, y) && !LiveSettings.Contains(name)) changed.Add(name);
+        }
+        Compare("grpcAddress", a.GrpcAddress, b.GrpcAddress);
+        Compare("channel", a.Channel, b.Channel);
+        Compare("gameDir", a.GameDir, b.GameDir);
+        Compare("httpHost", a.HttpHost, b.HttpHost);
+        Compare("httpPort", a.HttpPort, b.HttpPort);
+        Compare("bringGameToFront", a.BringGameToFront, b.BringGameToFront);
+        Compare("checkForUpdates", a.CheckForUpdates, b.CheckForUpdates);
+        return changed;
+    }
+}

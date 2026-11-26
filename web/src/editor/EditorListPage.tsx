@@ -252,6 +252,7 @@ export function EditorListPage() {
         <nav>
           <Link to="/view">Viewer</Link>
           <Link to="/devices">Devices</Link>
+          <Link to="/settings">Settings</Link>
         </nav>
       </Bar>
       <Main>

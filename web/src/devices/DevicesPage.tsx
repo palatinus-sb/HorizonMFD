@@ -158,8 +158,8 @@ function PairingPanel({ info, now, onStart, starting }: PairingPanelProps) {
       <Panel>
         <h2>Pair a device</h2>
         <Muted>
-          LAN access is off: <code>httpHost</code> in <code>%APPDATA%\sc-data-tunnel\settings.json</code> is a loopback
-          address. Set it to <code>0.0.0.0</code> and restart sc-data-tunnel to use phones and tablets.
+          LAN access is off. Turn on <i>Phones and tablets on this network can connect</i> in{" "}
+          <Link to="/settings">Settings</Link> and restart sc-data-tunnel to use phones and tablets.
         </Muted>
       </Panel>
     );
@@ -348,6 +348,7 @@ export function DevicesPage() {
           <Link to="/view">Layouts</Link>
           <Link to="/edit">Edit layouts</Link>
           <Link to="/setup">Game setup</Link>
+          <Link to="/settings">Settings</Link>
           <Link to="/debug/">Debug page →</Link>
         </nav>
       </Bar>

@@ -8,10 +8,11 @@ import { SetupPage } from "./setup/SetupPage";
 import { LayoutsPage } from "./viewer/LayoutsPage";
 import { ViewerPage } from "./viewer/ViewerPage";
 
-// The editor is loaded when opened: phones that only view layouts never download it. Suspense goes
+// The editor and the settings are loaded when opened: phones that only view layouts never download them. Suspense goes
 // outside HubProvider, so the hub connects once the page is there to receive its first snapshot.
 const EditorListPage = lazy(() => import("./editor/EditorListPage").then((m) => ({ default: m.EditorListPage })));
 const EditorPage = lazy(() => import("./editor/EditorPage").then((m) => ({ default: m.EditorPage })));
+const SettingsPage = lazy(() => import("./settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 /** Client routes. The server answers every one of them with index.html. */
 export function App() {
@@ -20,6 +21,14 @@ export function App() {
       <Routes>
         <Route path="/debug/*" element={<DebugPage />} />
         <Route path="/setup" element={<SetupPage />} />
+        <Route
+          path="/settings"
+          element={
+            <Suspense fallback={null}>
+              <SettingsPage />
+            </Suspense>
+          }
+        />
         <Route path="/devices" element={<DevicesPage />} />
         <Route path="/pair" element={<PairPage />} />
         <Route
