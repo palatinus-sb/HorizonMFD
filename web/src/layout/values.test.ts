@@ -23,24 +23,19 @@ describe("getPath", () => {
 });
 
 describe("readValue", () => {
-  it("reads a fresh value", () => {
-    expect(readValue(ctxWith({ vehicle: { speed: 12 } }, 100), { section: "vehicle", path: "speed", maxAge: 2000 })).toEqual({
-      value: 12,
-      stale: false,
-      missing: false,
-    });
+  it("reads a value", () => {
+    expect(readValue(ctxWith({ vehicle: { speed: 12 } }, 100), { section: "vehicle", path: "speed" })).toEqual({ value: 12, missing: false });
   });
 
-  it("is stale past maxAge, and without any data when a maxAge is set", () => {
-    const ctx = ctxWith({ vehicle: { speed: 12 } }, 3000);
-    expect(readValue(ctx, { section: "vehicle", path: "speed", maxAge: 2000 }).stale).toBe(true);
-    expect(readValue(ctx, { section: "vehicle", path: "speed" })).toMatchObject({ value: 12, stale: false });
-    expect(readValue({ sections: {}, now: NOW }, { section: "actor", path: "x", maxAge: 1000 }).stale).toBe(true);
+  it("keeps the last value however old, ignoring maxAge (staleness is shown per page)", () => {
+    const ctx = ctxWith({ vehicle: { speed: 12 } }, 60_000);
+    expect(readValue(ctx, { section: "vehicle", path: "speed", maxAge: 2000 })).toEqual({ value: 12, missing: false });
+    expect(readValue({ sections: {}, now: NOW }, { section: "actor", path: "x", maxAge: 1000 })).toEqual({ value: undefined, missing: true });
   });
 
   it("is missing for null and absent values", () => {
     const ctx = ctxWith({ vehicle: { name: null } });
-    expect(readValue(ctx, { section: "vehicle", path: "name" })).toEqual({ value: undefined, stale: false, missing: true });
+    expect(readValue(ctx, { section: "vehicle", path: "name" })).toEqual({ value: undefined, missing: true });
     expect(readValue(ctx, { section: "weapons", path: "x" }).missing).toBe(true);
   });
 });

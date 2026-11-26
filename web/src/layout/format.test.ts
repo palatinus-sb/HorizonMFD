@@ -44,9 +44,9 @@ describe("renderTemplate", () => {
     expect(renderTemplate("{vehicle.fuel:2}", ctx)).toBe("0.76");
   });
 
-  it("dashes missing or stale values and leaves unknown placeholders", () => {
+  it("dashes missing values and leaves unknown placeholders", () => {
     expect(renderTemplate("{vehicle.nope}", ctx)).toBe(NO_VALUE);
-    expect(renderTemplate("{value}", ctx, { ...binding, maxAge: 1000 })).toBe(NO_VALUE);
+    expect(renderTemplate("{value}", ctx, { ...binding, path: "nope" })).toBe(NO_VALUE);
     expect(renderTemplate("{value}", ctx)).toBe("{value}");
     expect(renderTemplate("{nodot} {{x}}", ctx)).toBe("{nodot} {{x}}");
   });

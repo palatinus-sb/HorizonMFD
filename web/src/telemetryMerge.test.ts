@@ -23,6 +23,13 @@ describe("telemetry merge", () => {
     expect(applyUpdate(next, { status: status(3), sections: {}, events: [] }).events).toBe(next.events);
   });
 
+  it("fills in from updates alone when the snapshot was missed", () => {
+    const next = applyUpdate(EMPTY_VIEW, { status: status(7), sections: { vehicle: section(1) }, events: [event(5)] });
+    expect(next.sections).toEqual({ vehicle: section(1) });
+    expect(next.events.map((e) => e.seq)).toEqual([5]);
+    expect(next.status?.framesReceived).toBe(7);
+  });
+
   it("keeps only the latest events", () => {
     const many = Array.from({ length: MAX_EVENTS + 10 }, (_, i) => event(i + 1));
     expect(applySnapshot({ status: status(1), sections: {}, events: many }).events).toHaveLength(MAX_EVENTS);

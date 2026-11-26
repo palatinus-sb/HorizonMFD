@@ -32,27 +32,20 @@ function compare(left: unknown, op: CompareOp, right: string | number | boolean)
 }
 
 /**
- * Evaluates a condition against live telemetry. A stale or missing value makes every comparison
- * (and `truthy`/`falsy`) false; only `stale` matches it.
+ * Evaluates a condition against live telemetry. A missing value makes every comparison (and
+ * `truthy`/`falsy`) false. Values are never stale for now (values.ts, readValue), so the `stale`
+ * operator never matches; layouts that use it keep working, just without that state.
  */
 export function evaluate(condition: Condition, ctx: ValueContext): boolean {
   if ("all" in condition) return condition.all.every((c) => evaluate(c, ctx));
   if ("any" in condition) return condition.any.some((c) => evaluate(c, ctx));
   if ("not" in condition) return !evaluate(condition.not, ctx);
 
+  if (condition.op === "stale") return false;
   const read = readValue(ctx, condition.ref);
-  if (condition.op === "stale") return read.stale;
-  if (read.stale || read.missing) return false;
+  if (read.missing) return false;
   if (condition.op === "truthy") return truthy(read.value);
   if (condition.op === "falsy") return !truthy(read.value);
   if (!("value" in condition)) return false;
   return compare(read.value, condition.op, condition.value);
-}
-
-/** Whether any value the condition reads is stale. */
-export function readsStale(condition: Condition, ctx: ValueContext): boolean {
-  if ("all" in condition) return condition.all.some((c) => readsStale(c, ctx));
-  if ("any" in condition) return condition.any.some((c) => readsStale(c, ctx));
-  if ("not" in condition) return readsStale(condition.not, ctx);
-  return readValue(ctx, condition.ref).stale;
 }

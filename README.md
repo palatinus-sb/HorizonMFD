@@ -73,11 +73,34 @@ Scripts can pair too: `POST /pair/claim` with `{ "code": "123456", "name": "…"
 
 `/view` lists the layouts, and `/view/<id>` shows one full screen on a phone, tablet or PC, with live
 telemetry (swipe or use the tabs to change pages). Layouts are JSON files in
-`%APPDATA%\sc-data-tunnel\layouts\`. The first run writes a sample (`sample-cockpit.json`). Until the
-editor exists, edit the files by hand: open viewers pick up a saved change straight away. The model
+`%APPDATA%\sc-data-tunnel\layouts\`. The first run writes a sample (`sample-cockpit.json`). Open
+viewers pick up a saved change straight away, from the editor or from a hand edit of the file. Widgets
+always show the last value received; when frames stop coming for 5 s, the page says so on top. The model
 is described in [docs/PLAN.md](docs/PLAN.md) (2.3, 2.5), and the TypeScript types are in
 [web/src/layout/types.ts](web/src/layout/types.ts). Every widget still uses a plain placeholder
 look.
+
+#### Editing layouts
+
+`/edit` lists the layouts, with *Duplicate*, *Export* (a JSON file), *Delete*, *Import a file…* and a
+new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or tablet:
+- Add widgets from the palette (click, or drag onto the grid). Drag a widget to move it, and the
+  handles of the selected one to resize it. Widgets can't overlap; a red outline shows where one
+  can't go.
+- The side panel edits the selected widget: *Content* (text with `{value}` placeholders, the
+  telemetry field from a searchable field picker with live values, format, range and zones, display
+  options), *Look* (colors, text size) and *Action* (the key to press, with *Record key*). With
+  nothing selected it edits the layout's name and grid.
+- Pages: add, rename (double-click a tab), move and delete.
+- Undo and redo (Ctrl+Z, Ctrl+Y), Delete, Ctrl+D (duplicate), arrow keys (move; with Shift, resize).
+- **Save** (Ctrl+S) writes the layout to the PC. If it was changed elsewhere in the meantime
+  (another editor or a hand edit), the save is refused and the editor offers to load that version
+  or overwrite it. Saving only works on this PC; a paired device can open the editor but not save.
+
+Conditions for button states, and groups, come in the next update; layouts that already have them
+keep them.
+
+#### Key presses
 
 Buttons press keys on the PC. An `action` names keys with Star Citizen's names (`n`, `f1`, `np_1`,
 `space`, modifiers `lalt`, `rctrl`, …), for example
@@ -181,7 +204,7 @@ A live view of every section (pretty-printed JSON), the event log, and connectio
   calls to the app on `HTTP_PORT` (run it with `--headless`). `yarn typecheck` and `yarn test`
   check the web code.
 
-The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`, `/view`)
+The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`, `/view`, `/edit`)
 and built with base `/`, so its files are served from `/assets/`. It receives live data from `/telemetry/stream`
 (Server-Sent Events) and has a pause button to freeze the view while inspecting values.
 Values that change are highlighted for 1 s. The ⛶ button on a card shows that section fullscreen
@@ -203,6 +226,7 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `GET /telemetry/stream`           | Server-Sent Events: `snapshot` on connect, `update` (changed sections + new events, ≤ 10 Hz), `status` every 1 s |
 | `?maxAge=…`            | On `/telemetry` and `/telemetry/<section>`: sections not updated within `maxAge` (`2000`, `500ms`, `2s`, `1m`) return `data: null` and `stale: true` |
 | `GET /schema`          | Sections → message types, every message's fields (type, JSON type, repeated, optional) and enum values |
+| `GET /input/keys`      | `keys`: the key names layouts can press; `modifiers`: the ones a combo may hold |
 | `GET /setup/checks`    | The setup checklist: `checks` (each with `id`, `status` = `ok` / `failed` / `waiting` / `skipped`, `title`, `detail`, `manual` steps and an optional `fix`), `firstProblem`, `supported` |
 | `POST /setup/fixes/<id>` | Applies a fix: `envVar`, `userCfg`, `restartLauncher`, `firewall` or `disable`. Returns `{ ok, message, report }`. Only from this PC, same-origin, with the header `X-Sc-Data-Tunnel: 1`; otherwise `403` |
 | `GET /devices/list`    | This PC only: `lan`, `urls` (addresses for other devices), `pairing` (the active code and `expiresAt`, or `null`), `devices` (`id`, `name`, `pairedAt`, `lastSeen`, `screen`: `width` ≤ `height` in CSS px and `pixelRatio`, or `null` until the device reports it) |
@@ -215,9 +239,10 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `GET /devices`, `GET /pair` | Devices page (this PC), pairing page (other devices) |
 | `GET /layouts`         | `layouts`: `id`, `name`, `pages` (count), `updatedAt` |
 | `GET /layouts/<id>`    | The layout JSON, with an `ETag` (`If-None-Match` gives `304`) |
-| `PUT /layouts/<id>`, `DELETE /layouts/<id>` | Saves (JSON with matching `id`, a `name`, an integer `version` and a `pages` array, up to 1 MB) or deletes a layout. For now only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1` |
+| `PUT /layouts/<id>`, `DELETE /layouts/<id>` | Saves (JSON with matching `id`, a `name`, an integer `version` and a `pages` array, up to 1 MB) or deletes a layout. Only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1`. A save returns the new `ETag`. With `If-Match` it is refused (`412 { error, etag }`) unless the stored layout still has that ETag; with `If-None-Match: *`, unless there is none yet |
 | `/hub`                 | SignalR hub for the viewer, same-origin only, this PC and paired devices. Sends `snapshot`, `update` and `status` (as on `/telemetry/stream`) and `layoutChanged` (`id`, `etag`, `deleted`); accepts `ReportScreen` |
 | `GET /view`, `GET /view/<id>` | Layout list, viewer |
+| `GET /edit`, `GET /edit/<id>` | Layout list for editing, editor |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.
 The client reconnects automatically (backoff 1s → 15s).

@@ -27,6 +27,9 @@ export interface FitOptions {
  */
 export const ASPECT_TOLERANCE = 0.25;
 
+/** px around the grid's cells, as the viewer and editor draw it (viewer/gridParts.tsx). */
+export const GRID_PADDING = 12;
+
 export function orientationOf(size: Size): Orientation {
   return size.width >= size.height ? "landscape" : "portrait";
 }
@@ -35,7 +38,7 @@ export function orientationOf(size: Size): Orientation {
  * The grid that fits a screen: as many cells of about `cell` px as fit, never smaller than
  * `minCell` (touch targets), and at least one in each direction.
  */
-export function fitGrid(size: Size, { cell = 88, minCell = 64, gap = 8, padding = 12 }: FitOptions = {}): GridSize {
+export function fitGrid(size: Size, { cell = 88, minCell = 64, gap = 8, padding = GRID_PADDING }: FitOptions = {}): GridSize {
   const count = (length: number) => {
     const usable = Math.max(0, length - 2 * padding);
     const preferred = Math.round((usable + gap) / (cell + gap));

@@ -14,6 +14,10 @@ const List = styled.ul`
   padding: 0;
   list-style: none;
 
+  & > li {
+    display: flex;
+    gap: 6px;
+  }
   & a {
     display: flex;
     align-items: baseline;
@@ -26,11 +30,20 @@ const List = styled.ul`
     font-size: 17px;
     text-decoration: none;
   }
+  & a:first-of-type {
+    flex: 1;
+  }
   & a:hover {
     border-color: #58a6ff;
   }
   & span {
     margin-left: auto;
+    color: #9aa5b1;
+    font-size: 13px;
+  }
+  /* "Edit": smaller, beside the layout. */
+  & a + a {
+    align-items: center;
     color: #9aa5b1;
     font-size: 13px;
   }
@@ -47,6 +60,9 @@ export function LayoutsPage() {
     <>
       <Bar>
         <h1>Layouts</h1>
+        <nav>
+          <Link to="/edit">Edit layouts</Link>
+        </nav>
       </Bar>
       <Main>
         <Intro>
@@ -63,7 +79,9 @@ export function LayoutsPage() {
           {layouts === null ? (
             <Muted>Loading…</Muted>
           ) : layouts.length === 0 ? (
-            <Muted>No layouts yet. Create one for a device on the PC's devices page.</Muted>
+            <Muted>
+              No layouts yet. Create one in the <Link to="/edit">editor</Link>, or for a device on the PC's devices page.
+            </Muted>
           ) : (
             <List>
               {layouts.map((l) => (
@@ -73,6 +91,9 @@ export function LayoutsPage() {
                     <span>
                       {l.pages} page{l.pages === 1 ? "" : "s"}
                     </span>
+                  </Link>
+                  <Link to={`/edit/${encodeURIComponent(l.id)}`} aria-label={`Edit ${l.name}`}>
+                    Edit
                   </Link>
                 </li>
               ))}

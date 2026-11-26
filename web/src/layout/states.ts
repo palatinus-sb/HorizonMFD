@@ -1,4 +1,4 @@
-import { evaluate, readsStale } from "./conditions";
+import { evaluate } from "./conditions";
 import { formatValue } from "./format";
 import { fraction, zoneColor } from "./range";
 import { renderTemplate } from "./template";
@@ -16,8 +16,6 @@ export interface PendingPress {
 /** Everything a renderer needs, worked out from the widget and live telemetry. */
 export interface ResolvedWidget {
   state: WidgetState;
-  /** A value the widget reads is older than its maxAge. */
-  stale: boolean;
   /** The text with placeholders filled, or undefined. */
   text?: string;
   icon?: string;
@@ -69,13 +67,6 @@ function lookFor(widget: Widget, state: WidgetState): StateLook | undefined {
   return state === "idle" ? states.idle : states[state];
 }
 
-function isStale(widget: Widget, ctx: ValueContext): boolean {
-  if (widget.binding && readValue(ctx, widget.binding).stale) return true;
-  const states = widget.states;
-  if (!states) return false;
-  return STATE_ORDER.some((s) => states[s] !== undefined && readsStale(states[s].when, ctx));
-}
-
 export function resolveWidget(
   widget: Widget,
   ctx: ValueContext,
@@ -91,7 +82,6 @@ export function resolveWidget(
   const style: WidgetStyle = { ...widget.style, ...look?.style };
   return {
     state,
-    stale: isStale(widget, ctx),
     text: template === undefined ? undefined : renderTemplate(template, ctx, binding),
     icon: look?.icon ?? widget.icon,
     style,

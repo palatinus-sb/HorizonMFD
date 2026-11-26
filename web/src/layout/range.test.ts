@@ -44,7 +44,7 @@ describe("groups", () => {
     id: "g",
     position: { x: 0, y: 0, w: 2, h: 2 },
     frame: "line",
-    disabledWhen: { ref: { section: "vehicle", path: "state", maxAge: 1000 }, op: "stale" },
+    disabledWhen: { ref: { section: "vehicle", path: "seated" }, op: "falsy" },
   };
   const inside: Widget = { id: "a", type: "button", position: { x: 1, y: 1, w: 1, h: 1 } };
   const across: Widget = { id: "b", type: "button", position: { x: 1, y: 1, w: 2, h: 1 } };
@@ -57,7 +57,8 @@ describe("groups", () => {
   });
 
   it("evaluates disabledWhen", () => {
-    expect(isGroupDisabled(group, ctxWith({ vehicle: { state: {} } }, 5000))).toBe(true);
+    expect(isGroupDisabled(group, ctxWith({ vehicle: { seated: false } }))).toBe(true);
+    expect(isGroupDisabled(group, ctxWith({ vehicle: { seated: true } }))).toBe(false);
     expect(isGroupDisabled(group, ctxWith({ vehicle: { state: {} } }, 10))).toBe(false);
     expect(isGroupDisabled({ ...group, disabledWhen: undefined }, ctxWith({}))).toBe(false);
   });

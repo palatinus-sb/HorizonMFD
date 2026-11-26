@@ -84,7 +84,10 @@ export interface ValueRef {
   section: string;
   /** Dot path inside it, e.g. "state.flight.state.gear"; numbers index arrays. */
   path: string;
-  /** ms; older data counts as no data. */
+  /**
+   * ms. Not applied for now: widgets always show the last value received, and the page says when
+   * data stops coming. Kept so layouts that set it keep it.
+   */
   maxAge?: number;
 }
 

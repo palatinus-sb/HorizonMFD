@@ -344,9 +344,54 @@ public sealed class LayoutEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.BadRequest, (await _t.Http.SendAsync(broken, Ct)).StatusCode);
     }
 
+    [Fact]
+    public async Task Saves_only_over_the_version_the_editor_loaded()
+    {
+        var first = await Put("mine", SampleLayouts.Minimal("mine", "One"));
+        var etag = first.Headers.ETag!.Tag;
+        Assert.Equal(_t.Layouts.Get("mine")!.ETag, etag);
+
+        var second = await Put("mine", SampleLayouts.Minimal("mine", "Two"), r => r.Headers.TryAddWithoutValidation("If-Match", etag));
+        Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+        var newEtag = second.Headers.ETag!.Tag;
+        Assert.NotEqual(etag, newEtag);
+
+        // A second editor still holding the first version.
+        var stale = await Put("mine", SampleLayouts.Minimal("mine", "Three"), r => r.Headers.TryAddWithoutValidation("If-Match", etag));
+        Assert.Equal(HttpStatusCode.PreconditionFailed, stale.StatusCode);
+        Assert.Equal(newEtag, (await stale.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("etag").GetString());
+        Assert.Equal("Two", JsonNode.Parse(_t.Layouts.Get("mine")!.Json)!["name"]!.GetValue<string>());
+
+        var gone = await Put("gone", SampleLayouts.Minimal("gone"), r => r.Headers.TryAddWithoutValidation("If-Match", etag));
+        Assert.Equal(HttpStatusCode.PreconditionFailed, gone.StatusCode);
+        Assert.Null(_t.Layouts.Get("gone"));
+    }
+
+    [Fact]
+    public async Task New_layouts_never_replace_one()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await Put("fresh", SampleLayouts.Minimal("fresh", "A"), r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"))).StatusCode);
+        var again = await Put("fresh", SampleLayouts.Minimal("fresh", "B"), r => r.Headers.TryAddWithoutValidation("If-None-Match", "*"));
+        Assert.Equal(HttpStatusCode.PreconditionFailed, again.StatusCode);
+        Assert.Equal("A", JsonNode.Parse(_t.Layouts.Get("fresh")!.Json)!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Lists_the_key_names()
+    {
+        var body = await _t.Http.GetFromJsonAsync<JsonElement>("/input/keys", Ct);
+        var keys = body.GetProperty("keys").EnumerateArray().Select(k => k.GetString()).ToList();
+        Assert.Contains("n", keys);
+        Assert.Contains("np_1", keys);
+        Assert.Contains("lalt", keys);
+        Assert.Equal(6, body.GetProperty("modifiers").GetArrayLength());
+    }
+
     [Theory]
     [InlineData("/view")]
     [InlineData("/view/sample-cockpit")]
+    [InlineData("/edit")]
+    [InlineData("/edit/sample-cockpit")]
     public async Task Viewer_pages_serve_the_app(string url)
     {
         var response = await _t.Http.GetAsync(url, Ct);

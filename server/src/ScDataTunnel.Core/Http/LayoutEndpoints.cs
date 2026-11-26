@@ -10,14 +10,15 @@ namespace ScDataTunnel.Core.Http;
 
 /// <summary>
 /// Layouts (docs/PLAN.md 2.3): <c>GET /layouts</c>, <c>GET/PUT/DELETE /layouts/{id}</c>, and the
-/// viewer pages <c>/view</c> and <c>/view/{id}</c>. Reads are open like telemetry. Writes are for this
-/// PC only for now (<see cref="LocalWriteGuard"/>, checked in <see cref="Endpoints.UseScDataTunnelHttpRules"/>);
-/// paired devices get them with the editor (phase 6).
+/// pages <c>/view</c>, <c>/view/{id}</c>, <c>/edit</c> and <c>/edit/{id}</c>. Reads are open like
+/// telemetry. Writes are for this PC only (<see cref="LocalWriteGuard"/>, checked in
+/// <see cref="Endpoints.UseScDataTunnelHttpRules"/>): a paired device can open the editor but not save.
 /// </summary>
 public static class LayoutEndpoints
 {
     public const string LayoutsPath = "/layouts";
     public const string ViewPage = "/view";
+    public const string EditPage = "/edit";
 
     /// <summary>The writes that only this PC may make.</summary>
     public static bool IsLocalWrite(HttpRequest request) =>
@@ -82,12 +83,19 @@ public static class LayoutEndpoints
                 return;
             }
 
-            if (store.Put(id, body, out var saved) is { } error)
+            var result = store.Put(id, body, PreconditionOf(ctx.Request));
+            if (result.Conflict)
+            {
+                await Json.Write(ctx, StatusCodes.Status412PreconditionFailed, new { error = result.Error, etag = result.ETag });
+                return;
+            }
+            if (result.Error is { } error)
             {
                 await Json.Write(ctx, 400, new { error });
                 return;
             }
-            await Json.Write(ctx, 200, saved!);
+            ctx.Response.Headers.ETag = result.ETag;
+            await Json.Write(ctx, 200, result.Saved!);
         });
 
         app.MapDelete(LayoutsPath + "/{id}", (HttpContext ctx, string id) =>
@@ -98,8 +106,23 @@ public static class LayoutEndpoints
         });
 
         // Client routes of the web app. Routing ignores a trailing slash.
-        app.MapGet(ViewPage, StaticFiles.ServeIndex);
-        app.MapGet(ViewPage + "/{**path}", (HttpContext ctx, string? path) => StaticFiles.ServeIndex(ctx));
+        foreach (var page in new[] { ViewPage, EditPage })
+        {
+            app.MapGet(page, StaticFiles.ServeIndex);
+            app.MapGet(page + "/{**path}", (HttpContext ctx, string? path) => StaticFiles.ServeIndex(ctx));
+        }
         return app;
+    }
+
+    /// <summary>
+    /// <c>If-Match</c> (the editor's "only if nobody saved since I loaded it") and <c>If-None-Match: *</c>
+    /// (new layouts, which must not replace one). Neither: the save is unconditional, as for scripts.
+    /// </summary>
+    internal static LayoutPrecondition PreconditionOf(HttpRequest request)
+    {
+        static string[] Tags(string header) => header.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        var ifMatch = Tags(request.Headers.IfMatch.ToString());
+        var createOnly = Tags(request.Headers.IfNoneMatch.ToString()).Contains("*");
+        return new LayoutPrecondition(ifMatch.Length > 0 ? ifMatch : null, createOnly);
     }
 }

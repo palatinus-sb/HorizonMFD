@@ -346,6 +346,7 @@ export function DevicesPage() {
         <h1>Devices</h1>
         <nav>
           <Link to="/view">Layouts</Link>
+          <Link to="/edit">Edit layouts</Link>
           <Link to="/setup">Game setup</Link>
           <Link to="/debug/">Debug page →</Link>
         </nav>

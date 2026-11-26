@@ -15,6 +15,30 @@ public sealed record LayoutSummary(string Id, string Name, int Pages, DateTimeOf
 /// <summary>A stored layout: its JSON as written on disk, and an ETag of those bytes.</summary>
 public sealed record LayoutDocument(string Id, string Json, string ETag);
 
+/// <summary>
+/// A condition on the stored layout for a save, from the request's <c>If-Match</c> (the ETags it may
+/// have, or <c>*</c> for any) or <c>If-None-Match: *</c> (<see cref="CreateOnly"/>: none may exist yet).
+/// </summary>
+public sealed record LayoutPrecondition(IReadOnlyList<string>? IfMatch = null, bool CreateOnly = false)
+{
+    public static readonly LayoutPrecondition None = new();
+
+    internal bool Allows(string? currentETag)
+    {
+        if (CreateOnly && currentETag is not null) return false;
+        if (IfMatch is null) return true;
+        if (currentETag is null) return false;
+        return IfMatch.Contains("*") || IfMatch.Contains(currentETag);
+    }
+}
+
+/// <summary>
+/// The outcome of a save: <see cref="Saved"/> and its <see cref="ETag"/>, or an <see cref="Error"/>.
+/// <see cref="Conflict"/> means the precondition failed; <see cref="ETag"/> is then the stored one
+/// (null when there is none).
+/// </summary>
+public sealed record LayoutPutResult(LayoutSummary? Saved, string? ETag, string? Error, bool Conflict = false);
+
 /// <summary>A layout was written, edited by hand, or deleted (<see cref="ETag"/> is null then).</summary>
 public sealed record LayoutChange(string Id, string? ETag, bool Deleted);
 
@@ -103,21 +127,53 @@ public sealed partial class LayoutStore : IDisposable
     /// <summary>Saves a layout. Returns the error, or null when saved.</summary>
     public string? Put(string id, JsonNode? layout, out LayoutSummary? saved)
     {
-        saved = null;
-        if (!IsValidId(id)) return "Invalid id (use 1–64 lowercase letters, digits and dashes)";
-        if (Validate(id, layout) is { } error) return error;
+        var result = Put(id, layout, LayoutPrecondition.None);
+        saved = result.Saved;
+        return result.Error;
+    }
+
+    /// <summary>
+    /// Saves a layout if <paramref name="precondition"/> holds for the stored one. The check and the
+    /// write happen under one lock, so of two editors saving the same version only one wins.
+    /// </summary>
+    public LayoutPutResult Put(string id, JsonNode? layout, LayoutPrecondition precondition)
+    {
+        if (!IsValidId(id)) return new(null, null, "Invalid id (use 1–64 lowercase letters, digits and dashes)");
+        if (Validate(id, layout) is { } error) return new(null, null, error);
 
         var text = layout!.ToJsonString(WriteOptions);
         var bytes = Encoding.UTF8.GetBytes(text);
-        if (bytes.Length > MaxBytes) return "Layout too large";
+        if (bytes.Length > MaxBytes) return new(null, null, "Layout too large");
 
         EnsureInitialized();
         var path = PathOf(id);
-        lock (_lock) AtomicFile.WriteAllText(path, text);
-        saved = new LayoutSummary(id, (string)layout["name"]!, layout["pages"]!.AsArray().Count, File.GetLastWriteTimeUtc(path));
+        var etag = ETagOf(bytes);
+        lock (_lock)
+        {
+            var current = CurrentETag(path);
+            if (!precondition.Allows(current))
+            {
+                var reason = current is null ? "The layout doesn't exist (any more)" : "The layout was changed elsewhere";
+                return new(null, current, reason, Conflict: true);
+            }
+            AtomicFile.WriteAllText(path, text);
+        }
+        var saved = new LayoutSummary(id, (string)layout["name"]!, layout["pages"]!.AsArray().Count, File.GetLastWriteTimeUtc(path));
         _log?.LogInformation("Saved layout {Id}", id);
-        Report(new LayoutChange(id, ETagOf(bytes), false));
-        return null;
+        Report(new LayoutChange(id, etag, false));
+        return new(saved, etag, null);
+    }
+
+    private static string? CurrentETag(string path)
+    {
+        try
+        {
+            return ETagOf(File.ReadAllBytes(path));
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return null;
+        }
     }
 
     public bool Delete(string id)

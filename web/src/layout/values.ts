@@ -1,18 +1,16 @@
 import type { SectionState } from "../types";
 import type { ValueRef } from "./types";
 
-/** What a widget can read: the latest sections and the time to judge staleness against. */
+/** What a widget can read: the latest sections, and this device's time (pending presses). */
 export interface ValueContext {
   sections: Record<string, SectionState | null | undefined>;
-  /** Epoch ms. */
+  /** Epoch ms, this device's clock. */
   now: number;
 }
 
 export interface ReadValue {
-  /** Undefined when missing or stale. */
+  /** Undefined when missing. */
   value: unknown;
-  /** The section is older than the ref's maxAge (or was never received while a maxAge is set). */
-  stale: boolean;
   /** No value at the path. */
   missing: boolean;
 }
@@ -37,16 +35,13 @@ export function getPath(data: unknown, path: string): unknown {
   return current;
 }
 
-/** Reads a telemetry value, applying the ref's maxAge against the section's updatedAt. */
+/**
+ * Reads a telemetry value: the latest one received, however old. A ref's `maxAge` is not applied
+ * for now: widgets don't judge staleness, the page shows when data stops coming (ViewerPage).
+ */
 export function readValue(ctx: ValueContext, ref: ValueRef): ReadValue {
-  const section = ctx.sections[ref.section];
-  const updatedAt = section?.updatedAt ? Date.parse(section.updatedAt) : NaN;
-  const stale = ref.maxAge !== undefined && (Number.isNaN(updatedAt) || ctx.now - updatedAt > ref.maxAge);
-  if (stale) return { value: undefined, stale: true, missing: false };
-  const value = getPath(section?.data, ref.path);
-  return value === undefined || value === null
-    ? { value: undefined, stale: false, missing: true }
-    : { value, stale: false, missing: false };
+  const value = getPath(ctx.sections[ref.section]?.data, ref.path);
+  return value === undefined || value === null ? { value: undefined, missing: true } : { value, missing: false };
 }
 
 /** A number from a telemetry value: numbers, numeric strings (int64 may come as a string) and booleans. */

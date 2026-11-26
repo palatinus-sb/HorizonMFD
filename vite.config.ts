@@ -5,7 +5,7 @@ const apiTarget = `http://127.0.0.1:${process.env.HTTP_PORT || 29100}`;
 
 export default defineConfig({
   root: "web",
-  // Pages are client routes (/debug/, /setup, /devices, /pair, /view); built files are served from /assets/.
+  // Pages are client routes (/debug/, /setup, /devices, /pair, /view, /edit); built files are served from /assets/.
   base: "/",
   plugins: [react()],
   build: {
@@ -19,6 +19,7 @@ export default defineConfig({
       "/status": apiTarget,
       "/telemetry": apiTarget,
       "/schema": apiTarget,
+      "/input/keys": apiTarget,
       "/setup/checks": apiTarget,
       "/setup/fixes": apiTarget,
       // The pages /devices and /pair are client routes; only their API calls go to the server.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate, readsStale } from "./conditions";
+import { evaluate } from "./conditions";
 import { ctxWith } from "./testing";
 import type { Condition } from "./types";
 
@@ -29,12 +29,10 @@ describe("evaluate", () => {
     expect(evaluate({ ref: ref("speed"), op: "truthy" }, ctx)).toBe(true);
   });
 
-  it("is false for missing and stale values, except the stale operator", () => {
-    const old = ctxWith({ vehicle: { speed: 0, lights: true } }, 10_000);
-    expect(evaluate({ ref: ref("lights", 5000), op: "truthy" }, old)).toBe(false);
-    expect(evaluate({ ref: ref("lights", 5000), op: "falsy" }, old)).toBe(false);
-    expect(evaluate({ ref: ref("lights", 5000), op: "stale" }, old)).toBe(true);
-    expect(evaluate({ ref: ref("lights"), op: "stale" }, old)).toBe(false);
+  it("is false for missing values; old values still count, and \"stale\" never matches", () => {
+    const old = ctxWith({ vehicle: { speed: 0, lights: true } }, 60_000);
+    expect(evaluate({ ref: ref("lights", 5000), op: "truthy" }, old)).toBe(true);
+    expect(evaluate({ ref: ref("lights", 5000), op: "stale" }, old)).toBe(false);
     expect(evaluate({ ref: ref("missing"), op: "falsy" }, ctx)).toBe(false);
     expect(evaluate({ ref: ref("missing"), op: "!=", value: 1 }, ctx)).toBe(false);
   });
@@ -47,13 +45,5 @@ describe("evaluate", () => {
     expect(evaluate({ any: [no, yes] }, ctx)).toBe(true);
     expect(evaluate({ any: [] }, ctx)).toBe(false);
     expect(evaluate({ not: no }, ctx)).toBe(true);
-  });
-});
-
-describe("readsStale", () => {
-  it("finds stale refs anywhere in the tree", () => {
-    const old = ctxWith({ vehicle: { speed: 1 } }, 10_000);
-    expect(readsStale({ not: { any: [{ ref: ref("speed", 1000), op: "truthy" }] } }, old)).toBe(true);
-    expect(readsStale({ ref: ref("speed"), op: "truthy" }, old)).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import type { ValueFormat } from "./types";
 import { toNumber } from "./values";
 
-/** Shown for a missing or stale value. */
+/** Shown for a missing value. */
 export const NO_VALUE = "—";
 
 /** Units written without a space before them. */

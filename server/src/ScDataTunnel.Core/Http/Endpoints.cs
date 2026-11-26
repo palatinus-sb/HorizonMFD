@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using ScDataTunnel.Core.Input;
 using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Realtime;
 using ScDataTunnel.Core.Setup;
@@ -18,6 +19,7 @@ public static class Endpoints
     private const string AssetsPrefix = "/assets/";
 
     public const string SetupFixesPrefix = "/setup/fixes";
+    public const string InputKeysPath = "/input/keys";
 
     /// <summary>
     /// CORS for every read, 204 for preflight (which allows GET only), 405 for anything but GET.
@@ -99,8 +101,8 @@ public static class Endpoints
             endpoints = new[]
                 {
                     DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
-                    "/status", "/schema", "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
-                    "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, LayoutEndpoints.ViewPage, ViewerHub.Path,
+                    "/status", "/schema", InputKeysPath, "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
+                    "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, LayoutEndpoints.ViewPage, LayoutEndpoints.EditPage, ViewerHub.Path,
                 }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
         }));
@@ -108,6 +110,13 @@ public static class Endpoints
         app.MapGet("/status", ctx => Json.Write(ctx, 200, store.Status));
 
         app.MapGet("/schema", ctx => Json.Write(ctx, 200, SchemaBuilder.Build(protos.Current, protos.Build)));
+
+        // The key names layouts may use (docs/PLAN.md 2.7), for the editor's key picker.
+        app.MapGet(InputKeysPath, ctx => Json.Write(ctx, 200, new
+        {
+            keys = KeyNames.All.Order(StringComparer.Ordinal),
+            modifiers = KeyNames.Modifiers.Order(StringComparer.Ordinal),
+        }));
 
         var setup = app.ServiceProvider.GetRequiredService<SetupChecker>();
         app.MapGet("/setup/checks", ctx => Json.Write(ctx, 200, setup.Check()));

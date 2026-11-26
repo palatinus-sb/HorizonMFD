@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { useHub, type HubState } from "../hub/HubProvider";
+import { useHub } from "../hub/HubProvider";
 import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { useScreenReport } from "../hub/useScreenReport";
@@ -9,16 +9,14 @@ import { aspectMismatch, needsRotation, rotatedSize, type Size } from "../layout
 import { isPendingOver, startPending, type PendingPress } from "../layout/states";
 import type { Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import type { Status } from "../types";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
+import { connectionProblem } from "./connectionProblem";
 import { hasActions, inputProblem, rejectionMessage } from "./inputStatus";
 import { useCoarsePointer, useFullscreen, useOrientationLock, useViewportSize, useWakeLock } from "./useBrowserFeatures";
 import { useLayout } from "./useLayouts";
 import { ViewerGrid } from "./ViewerGrid";
 
-/** No frame for this long while connected counts as stale data. */
-const STALE_AFTER_MS = 5000;
 /** How long the "not sent" message for a rejected press stays. */
 const REJECTION_SHOWN_MS = 4000;
 
@@ -114,32 +112,6 @@ const Centered = styled.p`
     color: #58a6ff;
   }
 `;
-
-interface Problem {
-  tone: "error" | "warn";
-  text: ReactNode;
-}
-
-/** The connection problem to show, most basic first: PC unreachable, game not connected, data stale. */
-function connectionProblem(hubState: HubState, status: Status | null, now: number): Problem | null {
-  if (hubState === "unpaired") {
-    return {
-      tone: "error",
-      text: (
-        <>
-          This device is not paired with the PC (any more). <a href="/pair">Pair it</a>
-        </>
-      ),
-    };
-  }
-  if (hubState !== "open") return { tone: "error", text: "Can't reach the PC. Reconnecting…" };
-  if (!status) return null;
-  if (!status.connected) return { tone: "warn", text: "Star Citizen is not connected. Check the setup page on the PC." };
-  const last = status.lastFrameAt ? Date.parse(status.lastFrameAt) : NaN;
-  if (Number.isNaN(last)) return { tone: "warn", text: "Connected to the game, waiting for data (it starts after spawning)." };
-  if (now - last > STALE_AFTER_MS) return { tone: "warn", text: `No data from the game for ${Math.round((now - last) / 1000)} s.` };
-  return null;
-}
 
 /** The page index from the URL hash (`#flight` by id, or `#2` by number), so a reload stays on it. */
 function pageIndexFromHash(hash: string, pageIds: string[]): number {
@@ -253,8 +225,9 @@ export function ViewerPage() {
     }
   }, [ctx, layout, pending]);
 
-  const problem = connectionProblem(telemetry.hubState, telemetry.status, now);
-  const keysProblem = problem ? null : inputProblem(telemetry.status, layoutHasActions);
+  const problem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
+  // "No data" is only information: whether presses can reach the game still matters.
+  const keysProblem = problem && problem.tone !== "info" ? null : inputProblem(telemetry.status, layoutHasActions);
   const mismatch = layout?.target && aspectMismatch(rotated ? rotatedSize(viewport) : viewport, layout.target);
 
   return (
@@ -264,6 +237,7 @@ export function ViewerPage() {
           ←
         </Link>
         <strong>{layout?.name ?? id}</strong>
+        <Link to={`/edit/${encodeURIComponent(id)}`}>Edit</Link>
         {layout && layout.pages.length > 1 && (
           <nav aria-label="Pages">
             <ToolButton type="button" onClick={prev} disabled={pageIndex === 0} aria-label="Previous page">

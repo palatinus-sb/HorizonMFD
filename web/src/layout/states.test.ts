@@ -45,10 +45,8 @@ describe("resolveWidget", () => {
     expect(inGroup.inert).toBe(true);
   });
 
-  it("flags stale state data", () => {
-    const old = resolveWidget(gear, ctx("DOWN", true, 6000));
-    expect(old.stale).toBe(true);
-    expect(old.state).toBe("idle");
+  it("keeps using old data: staleness isn't judged per widget", () => {
+    expect(resolveWidget(gear, ctx("DOWN", true, 60_000)).state).toBe("active");
   });
 
   it("formats the binding, its range and zone", () => {

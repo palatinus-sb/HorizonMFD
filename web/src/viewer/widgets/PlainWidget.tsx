@@ -60,7 +60,7 @@ function percent(fraction: number | undefined): string | undefined {
 }
 
 export function PlainWidget({ widget, resolved }: WidgetRendererProps) {
-  const badge = widget.type === "label" ? null : <Badge>{resolved.stale ? "stale" : resolved.state}</Badge>;
+  const badge = widget.type === "label" ? null : <Badge>{resolved.state}</Badge>;
   const text = resolved.text;
 
   switch (widget.type) {

@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { useCallback, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router";
-import { GUARD_HEADER, errorMessage } from "../api";
+import { errorMessage, putLayout } from "../api";
 import { fitGrid, newLayoutFor, orientationOf, slugify, uniqueId, type Size } from "../layout/fit";
 import type { LayoutSummary, LayoutTarget, Orientation } from "../layout/types";
 import { ActionButton } from "../setup/CheckRow";
@@ -62,16 +62,8 @@ async function saveNewLayout(name: string, target: LayoutTarget): Promise<{ id: 
     if (!listRes.ok) return { error: `HTTP ${listRes.status}` };
     const { layouts } = (await listRes.json()) as { layouts: LayoutSummary[] };
     const id = uniqueId(slugify(name), layouts.map((l) => l.id));
-    const res = await fetch(`/layouts/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      headers: { ...GUARD_HEADER, "Content-Type": "application/json" },
-      body: JSON.stringify(newLayoutFor(id, name, target)),
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      return { error: body.error ?? `HTTP ${res.status}` };
-    }
-    return { id };
+    const saved = await putLayout(newLayoutFor(id, name, target), "new");
+    return saved.ok ? { id } : { error: saved.error };
   } catch (e) {
     return { error: errorMessage(e) };
   }
@@ -87,7 +79,7 @@ function oriented(screen: Size, orientation: Orientation): Size {
 /**
  * "New layout for this screen": an empty layout whose grid fits the whole screen, in the chosen
  * orientation, at a touch-friendly cell size (fit.ts). The viewer keeps that orientation (it locks
- * or turns the page). It has no widgets yet; the editor (phase 6) fills it, or the JSON by hand.
+ * or turns the page). It has no widgets yet; the editor (/edit) fills it.
  */
 export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props) {
   const [orientation, setOrientation] = useState<Orientation>(() => (rotatable ? "landscape" : orientationOf(screen)));
@@ -159,7 +151,8 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
       </ActionButton>
       {result && "id" in result && (
         <span>
-          Created. <Link to={`/view/${encodeURIComponent(result.id)}`}>Open it</Link>
+          Created. <Link to={`/edit/${encodeURIComponent(result.id)}`}>Edit it</Link> ·{" "}
+          <Link to={`/view/${encodeURIComponent(result.id)}`}>Open it</Link>
         </span>
       )}
       {result && "error" in result && <ErrorText>{result.error}</ErrorText>}

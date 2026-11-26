@@ -7,7 +7,7 @@ const PLACEHOLDER = /\{([A-Za-z0-9_.]+)(?::(\d+))?\}/g;
 /**
  * Fills text placeholders (docs/PLAN.md 2.5.2): `{value}` is the widget's own binding (with its
  * format), `{section.path}` any other field, and `:N` sets the decimals, e.g. `QT {value:0}` or
- * `{vehicle.state.flight.instruments.quantum_fuel:2}`. Missing or stale values render as `—`.
+ * `{vehicle.state.flight.instruments.quantum_fuel:2}`. Missing values render as `—`.
  */
 export function renderTemplate(text: string, ctx: ValueContext, binding?: DataBinding): string {
   return text.replace(PLACEHOLDER, (match, name: string, digits: string | undefined) => {

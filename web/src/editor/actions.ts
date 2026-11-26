@@ -1,0 +1,100 @@
+import type { InputAction, KeyCombo } from "../layout/types";
+import { MAX_MODIFIERS } from "./keyCapture";
+
+// The limits the PC applies to an action when it is pressed (server/src/ScDataTunnel.Core/Input/
+// InputActions.cs, InputLimits), checked while editing so a button doesn't fail only in use.
+
+export const LIMITS = {
+  minHoldMs: 40,
+  maxTapMs: 5000,
+  minThresholdMs: 100,
+  maxThresholdMs: 5000,
+  maxSequenceSteps: 32,
+  maxStepDelayMs: 10_000,
+} as const;
+
+export type ActionKind = InputAction["kind"];
+
+export const ACTION_KINDS: ReadonlyArray<{ kind: ActionKind; label: string }> = [
+  { kind: "tap", label: "Tap a key" },
+  { kind: "hold", label: "Hold a key while pressed" },
+  { kind: "longPress", label: "Tap or long press" },
+  { kind: "sequence", label: "Key sequence" },
+  { kind: "scAction", label: "Star Citizen action" },
+];
+
+export const EMPTY_COMBO: KeyCombo = { modifiers: [], key: "" };
+
+/** A fresh action of a kind, keeping the keys of the one it replaces where it can. */
+export function actionOfKind(kind: ActionKind, previous?: InputAction): InputAction {
+  const keys = previous ? firstCombo(previous) : EMPTY_COMBO;
+  switch (kind) {
+    case "tap":
+      return { kind, keys };
+    case "hold":
+      return { kind, keys };
+    case "longPress":
+      return { kind, tap: keys, long: EMPTY_COMBO, thresholdMs: 500 };
+    case "sequence":
+      return { kind, steps: [{ keys, delayMs: 0 }] };
+    case "scAction":
+      return { kind, action: "" };
+  }
+}
+
+function firstCombo(action: InputAction): KeyCombo {
+  switch (action.kind) {
+    case "tap":
+    case "hold":
+      return action.keys;
+    case "longPress":
+      return action.tap;
+    case "sequence":
+      return action.steps[0]?.keys ?? EMPTY_COMBO;
+    case "scAction":
+      return EMPTY_COMBO;
+  }
+}
+
+function comboProblems(combo: KeyCombo, label: string, keys: ReadonlySet<string> | null): string[] {
+  const problems: string[] = [];
+  if (!combo.key) problems.push(`${label}: no key is set.`);
+  else if (keys && !keys.has(combo.key)) problems.push(`${label}: unknown key "${combo.key}".`);
+  if (combo.modifiers.length > MAX_MODIFIERS) problems.push(`${label}: at most ${MAX_MODIFIERS} modifiers.`);
+  return problems;
+}
+
+function between(value: number | undefined, min: number, max: number, label: string): string[] {
+  if (value === undefined) return [];
+  return Number.isInteger(value) && value >= min && value <= max ? [] : [`${label} must be between ${min} and ${max} ms.`];
+}
+
+/**
+ * What would make the PC refuse this action. `keys`: the key names it knows (GET /input/keys), or
+ * null while they load.
+ */
+export function actionProblems(action: InputAction, keys: ReadonlySet<string> | null): string[] {
+  switch (action.kind) {
+    case "tap":
+      return [...comboProblems(action.keys, "Key", keys), ...between(action.durationMs, 0, LIMITS.maxTapMs, "Duration")];
+    case "hold":
+      return comboProblems(action.keys, "Key", keys);
+    case "longPress":
+      return [
+        ...comboProblems(action.tap, "Tap", keys),
+        ...comboProblems(action.long, "Long press", keys),
+        ...between(action.thresholdMs, LIMITS.minThresholdMs, LIMITS.maxThresholdMs, "Long press after"),
+      ];
+    case "sequence":
+      if (action.steps.length === 0) return ["A sequence needs at least one step."];
+      return [
+        ...(action.steps.length > LIMITS.maxSequenceSteps ? [`At most ${LIMITS.maxSequenceSteps} steps.`] : []),
+        ...action.steps.flatMap((s, i) => [
+          ...comboProblems(s.keys, `Step ${i + 1}`, keys),
+          ...between(s.delayMs, 0, LIMITS.maxStepDelayMs, `Step ${i + 1} delay`),
+        ]),
+      ];
+    case "scAction":
+      return ["Star Citizen actions come with keybind support in a later version; use a key for now."];
+  }
+}

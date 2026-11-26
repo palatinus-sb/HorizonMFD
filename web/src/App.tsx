@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { DebugPage } from "./debug/DebugPage";
 import { DevicesPage } from "./devices/DevicesPage";
@@ -6,6 +7,11 @@ import { HubProvider } from "./hub/HubProvider";
 import { SetupPage } from "./setup/SetupPage";
 import { LayoutsPage } from "./viewer/LayoutsPage";
 import { ViewerPage } from "./viewer/ViewerPage";
+
+// The editor is loaded when opened: phones that only view layouts never download it. Suspense goes
+// outside HubProvider, so the hub connects once the page is there to receive its first snapshot.
+const EditorListPage = lazy(() => import("./editor/EditorListPage").then((m) => ({ default: m.EditorListPage })));
+const EditorPage = lazy(() => import("./editor/EditorPage").then((m) => ({ default: m.EditorPage })));
 
 /** Client routes. The server answers every one of them with index.html. */
 export function App() {
@@ -30,6 +36,26 @@ export function App() {
             <HubProvider>
               <ViewerPage />
             </HubProvider>
+          }
+        />
+        <Route
+          path="/edit"
+          element={
+            <Suspense fallback={null}>
+              <HubProvider>
+                <EditorListPage />
+              </HubProvider>
+            </Suspense>
+          }
+        />
+        <Route
+          path="/edit/:id"
+          element={
+            <Suspense fallback={null}>
+              <HubProvider>
+                <EditorPage />
+              </HubProvider>
+            </Suspense>
           }
         />
         <Route path="*" element={<Navigate to="/debug/" replace />} />
