@@ -51,6 +51,24 @@ public sealed class SettingsStoreTests
     }
 
     [Fact]
+    public void Sending_when_not_focused_applies_at_once_and_raises_saved()
+    {
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        var saved = 0;
+        store.Saved += () => saved++;
+
+        var result = store.Save(Edit() with { SendWhenNotFocused = true });
+
+        Assert.Empty(result.RestartRequired);
+        Assert.True(store.ReadFile().SendWhenNotFocused);
+        Assert.True(store.Current.SendWhenNotFocused);
+        Assert.Equal(1, saved);
+        // A refused save raises nothing.
+        store.Save(Edit() with { HttpPort = 0 });
+        Assert.Equal(1, saved);
+    }
+
+    [Fact]
     public void Changing_a_setting_back_needs_no_restart()
     {
         var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
@@ -134,6 +152,7 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
         ["httpPort"] = port,
         ["bringGameToFront"] = false,
         ["checkForUpdates"] = true,
+        ["sendWhenNotFocused"] = false,
     };
 
     [Fact]

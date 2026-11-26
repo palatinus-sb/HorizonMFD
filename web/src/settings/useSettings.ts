@@ -12,6 +12,8 @@ export interface SettingsValues {
   httpPort: number;
   bringGameToFront: boolean;
   checkForUpdates: boolean;
+  /** Skip the focus check: presses go to whichever window is in front. */
+  sendWhenNotFocused: boolean;
 }
 
 export type SettingName = keyof SettingsValues;

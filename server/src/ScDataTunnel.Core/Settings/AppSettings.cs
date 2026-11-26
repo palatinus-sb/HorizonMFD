@@ -60,6 +60,13 @@ public sealed record AppSettings
     /// </summary>
     public bool BringGameToFront { get; init; }
 
+    /// <summary>
+    /// Send key presses even when Star Citizen isn't the active window: they go to whichever window
+    /// is in front. Off by default. Only the focus check is skipped; the game must still run, and
+    /// the administrator (UIPI) check still applies.
+    /// </summary>
+    public bool SendWhenNotFocused { get; init; }
+
     /// <summary>Check GitHub Releases for updates (installed copies only; dev builds never update).</summary>
     public bool CheckForUpdates { get; init; } = true;
 }

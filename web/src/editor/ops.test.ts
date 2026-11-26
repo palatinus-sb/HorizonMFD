@@ -79,8 +79,8 @@ describe("placeWidget", () => {
 
 describe("widget edits", () => {
   it("patches fields, and removes the ones set to undefined", () => {
-    const l = updateWidget(layout(), "gear", { text: undefined, icon: "⚙" });
-    expect(findWidget(l, "gear")).toEqual({ id: "gear", type: "button", position: { x: 0, y: 0, w: 2, h: 1 }, icon: "⚙" });
+    const l = updateWidget(layout(), "gear", { text: undefined, icon: { image: "gear.png" } });
+    expect(findWidget(l, "gear")).toEqual({ id: "gear", type: "button", position: { x: 0, y: 0, w: 2, h: 1 }, icon: { image: "gear.png" } });
     expect("text" in findWidget(l, "gear")!).toBe(false);
     expect(withPatch({ a: 1, b: 2 }, { b: undefined })).toEqual({ a: 1 });
   });

@@ -28,6 +28,12 @@ describe("inputProblem", () => {
     expect(inputProblem(status({ gameFocused: false }), true)).toMatch(/isn't the focused window/);
   });
 
+  it("says nothing about focus when the focus check is off", () => {
+    expect(inputProblem(status({ gameFocused: false, focusCheck: false }), true)).toBeNull();
+    expect(inputProblem(status({ gameFocused: false, focusCheck: true }), true)).toMatch(/isn't the focused window/);
+    expect(inputProblem(status({ gameFocused: false, gameElevated: true, focusCheck: false }), true)).toMatch(/administrator/);
+  });
+
   it("puts elevation before focus, since focusing the game won't help", () => {
     expect(inputProblem(status({ gameFocused: false, gameElevated: true }), true)).toMatch(/administrator/);
   });

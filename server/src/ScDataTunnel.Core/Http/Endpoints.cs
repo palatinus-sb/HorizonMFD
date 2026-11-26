@@ -54,6 +54,7 @@ public static class Endpoints
             if ((HttpMethods.IsPost(request.Method) && request.Path.StartsWithSegments(SetupFixesPrefix))
                 || PairingEndpoints.IsLocalWrite(request)
                 || LayoutEndpoints.IsLocalWrite(request)
+                || ImageEndpoints.IsLocalWrite(request)
                 || SettingsEndpoints.IsLocalWrite(request))
             {
                 if (LocalWriteGuard.Reject(ctx) is { } reason)
@@ -103,7 +104,7 @@ public static class Endpoints
                 {
                     DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
                     "/status", "/schema", InputKeysPath, "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
-                    "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, LayoutEndpoints.ViewPage, LayoutEndpoints.EditPage, ViewerHub.Path,
+                    "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, ImageEndpoints.ImagesPath, LayoutEndpoints.ViewPage, LayoutEndpoints.EditPage, ViewerHub.Path,
                     SettingsEndpoints.SettingsPage, SettingsEndpoints.ValuesPath,
                 }
                 .Concat(store.SectionNames.Select(n => $"/telemetry/{n.Replace('_', '-')}")),
@@ -188,6 +189,7 @@ public static class Endpoints
         app.MapGet(SetupPage, StaticFiles.ServeIndex);
         app.MapPairingEndpoints();
         app.MapLayoutEndpoints();
+        app.MapImageEndpoints();
         app.MapSettingsEndpoints();
         app.MapHub<ViewerHub>(ViewerHub.Path);
         app.MapGet(AssetsPrefix + "{**path}", (HttpContext ctx, string? path) =>

@@ -48,3 +48,47 @@ export async function deleteLayout(id: string): Promise<string | null> {
     return errorMessage(e);
   }
 }
+
+/** An image uploaded to the PC for widget icons (server/src/ScDataTunnel.Core/Http/ImageEndpoints.cs). */
+export interface ImageInfo {
+  name: string;
+  url: string;
+  size: number;
+  updatedAt: string;
+}
+
+/** The uploaded images. */
+export async function listImages(): Promise<ImageInfo[]> {
+  const res = await fetch("/images", { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return ((await res.json()) as { images: ImageInfo[] }).images;
+}
+
+/** Uploads an image; the PC picks its name (from the file's). Returns it, or the error. */
+export async function uploadImage(file: File): Promise<{ ok: true; image: ImageInfo } | { ok: false; error: string }> {
+  try {
+    const res = await fetch(`/images?name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      headers: { ...GUARD_HEADER, "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    const body = (await res.json().catch(() => ({}))) as Partial<ImageInfo> & { error?: string };
+    if (res.ok) return { ok: true, image: body as ImageInfo };
+    return { ok: false, error: res.status === 403 ? "Images can only be added on the gaming PC." : (body.error ?? `HTTP ${res.status}`) };
+  } catch (e) {
+    return { ok: false, error: errorMessage(e) };
+  }
+}
+
+/** Deletes an uploaded image. Null when deleted, else the error. */
+export async function deleteImage(name: string): Promise<string | null> {
+  try {
+    const res = await fetch(`/images/${encodeURIComponent(name)}`, { method: "DELETE", headers: GUARD_HEADER });
+    if (res.ok) return null;
+    if (res.status === 403) return "Images can only be removed on the gaming PC.";
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    return body.error ?? `HTTP ${res.status}`;
+  } catch (e) {
+    return errorMessage(e);
+  }
+}

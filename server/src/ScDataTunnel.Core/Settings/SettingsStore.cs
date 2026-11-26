@@ -11,10 +11,11 @@ public sealed record SettingsEdit(
     string HttpHost,
     int HttpPort,
     bool BringGameToFront,
-    bool CheckForUpdates)
+    bool CheckForUpdates,
+    bool SendWhenNotFocused = false)
 {
     public static SettingsEdit From(AppSettings s) =>
-        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates);
+        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused);
 }
 
 /// <param name="Errors">Setting name → what is wrong; null when saved.</param>
@@ -34,7 +35,7 @@ public sealed record SettingsSaveResult(
 public sealed partial class SettingsStore
 {
     /// <summary>Applied as soon as they are saved; everything else waits for a restart.</summary>
-    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront" };
+    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront", "sendWhenNotFocused" };
 
     private readonly Func<string, string?> _getEnv;
     private readonly Lock _gate = new();
@@ -50,6 +51,9 @@ public sealed partial class SettingsStore
     }
 
     public string FilePath { get; }
+
+    /// <summary>Raised after settings are saved, so live settings show in <c>/status</c> at once.</summary>
+    public event Action? Saved;
 
     /// <summary>What the app started with.</summary>
     public AppSettings Running { get; }
@@ -92,6 +96,7 @@ public sealed partial class SettingsStore
                 HttpPort = edit.HttpPort,
                 BringGameToFront = edit.BringGameToFront,
                 CheckForUpdates = edit.CheckForUpdates,
+                SendWhenNotFocused = edit.SendWhenNotFocused,
                 SettingsVersion = AppSettings.CurrentVersion,
             };
             try
@@ -103,6 +108,14 @@ public sealed partial class SettingsStore
                 throw new InvalidOperationException($"Could not write {FilePath}: {ex.Message}", ex);
             }
             Volatile.Write(ref _current, SettingsLoader.Validate(SettingsLoader.ApplyEnvironment(file, _getEnv), FilePath));
+        }
+        try
+        {
+            Saved?.Invoke();
+        }
+        catch (Exception)
+        {
+            // A listener failing doesn't undo the save.
         }
         return new SettingsSaveResult(null, RestartPending, warnings);
     }
@@ -167,6 +180,7 @@ public sealed partial class SettingsStore
         Compare("httpPort", a.HttpPort, b.HttpPort);
         Compare("bringGameToFront", a.BringGameToFront, b.BringGameToFront);
         Compare("checkForUpdates", a.CheckForUpdates, b.CheckForUpdates);
+        Compare("sendWhenNotFocused", a.SendWhenNotFocused, b.SendWhenNotFocused);
         return changed;
     }
 }

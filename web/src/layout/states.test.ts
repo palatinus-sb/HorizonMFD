@@ -38,6 +38,21 @@ describe("resolveWidget", () => {
     expect(resolveWidget({ ...gear, states: undefined }, ctx("UP")).text).toBe("GEAR");
   });
 
+  it("fills the subtitle like the text, and lets a state replace it", () => {
+    const withSub: Widget = { ...gear, subtitle: "gear {vehicle.gear}" };
+    expect(resolveWidget(withSub, ctx("UP")).subtitle).toBe("gear UP");
+    const states = { ...gear.states!, active: { ...gear.states!.active!, subtitle: "locked" } };
+    expect(resolveWidget({ ...withSub, states }, ctx("DOWN")).subtitle).toBe("locked");
+    expect(resolveWidget(gear, ctx("UP")).subtitle).toBeUndefined();
+  });
+
+  it("passes the icon through, the state's first", () => {
+    const states = { ...gear.states!, active: { ...gear.states!.active!, icon: { image: "down.png" } } };
+    const w: Widget = { ...gear, icon: { image: "up.png" }, states };
+    expect(resolveWidget(w, ctx("UP")).icon).toEqual({ image: "up.png" });
+    expect(resolveWidget(w, ctx("DOWN")).icon).toEqual({ image: "down.png" });
+  });
+
   it("is inert when disabled or in a disabled group", () => {
     expect(resolveWidget(gear, ctx("UP", false)).inert).toBe(true);
     const inGroup = resolveWidget(gear, ctx("UP"), undefined, true);

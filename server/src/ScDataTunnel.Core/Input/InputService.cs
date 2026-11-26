@@ -41,6 +41,8 @@ public sealed class InputService : IHostedService, IDisposable
     private readonly TelemetryStore? _store;
     /// <summary>Read on every press: the setting can change while the app runs (the settings page).</summary>
     private readonly Func<bool> _bringToFront;
+    /// <summary>Read on every press, like <see cref="_bringToFront"/>: send even when the game isn't focused.</summary>
+    private readonly Func<bool> _skipFocusCheck;
     private readonly TimeProvider _time;
     private readonly ILogger<InputService>? _logger;
     private readonly bool _selfElevated;
@@ -58,13 +60,15 @@ public sealed class InputService : IHostedService, IDisposable
         Func<bool>? bringToFront = null,
         TimeProvider? time = null,
         ILogger<InputService>? logger = null,
-        bool? selfElevated = null)
+        bool? selfElevated = null,
+        Func<bool>? skipFocusCheck = null)
     {
         _sink = sink;
         _focus = focus;
         _game = game;
         _store = store;
         _bringToFront = bringToFront ?? (() => false);
+        _skipFocusCheck = skipFocusCheck ?? (() => false);
         _time = time ?? TimeProvider.System;
         _logger = logger;
         _selfElevated = selfElevated ?? Environment.IsPrivilegedProcess;
@@ -167,6 +171,8 @@ public sealed class InputService : IHostedService, IDisposable
         if (_game.Current.Running is not { } game) return PressRejection.GameNotRunning;
         if (game.Elevated == true && !_selfElevated) return PressRejection.GameElevated;
         if (!_focus.IsSupported || _focus.ForegroundPid() == game.Pid) return null;
+        // The user chose to send to whichever window is in front (the settings page warns about it).
+        if (_skipFocusCheck()) return null;
         if (_bringToFront() && _focus.TryBringToFront(game.Pid)) return null;
         return PressRejection.NotFocused;
     }
@@ -314,6 +320,9 @@ public sealed class InputService : IHostedService, IDisposable
 
     private void OnGameChanged(GameState _) => PublishStatus();
 
+    /// <summary>Publishes the input status again, e.g. after a setting it shows changed.</summary>
+    public void RefreshStatus() => PublishStatus();
+
     private void PublishStatus()
     {
         if (_store is null) return;
@@ -323,6 +332,7 @@ public sealed class InputService : IHostedService, IDisposable
             Supported = _sink.IsSupported,
             GameFocused = game is not null && (!_focus.IsSupported || _focus.ForegroundPid() == game.Pid),
             GameElevated = game?.Elevated == true && !_selfElevated,
+            FocusCheck = !_skipFocusCheck(),
         });
     }
 

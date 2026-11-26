@@ -87,18 +87,24 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 - Add widgets from the palette (click, or drag onto the grid). Drag a widget to move it, and the
   handles of the selected one to resize it. Widgets can't overlap; a red outline shows where one
   can't go.
-- The side panel edits the selected widget: *Content* (text with `{value}` placeholders, the
-  telemetry field from a searchable field picker with live values, format, range and zones, display
-  options), *Look* (colors, text size) and *Action* (the key to press, with *Record key*). With
+- The side panel edits the selected widget: *Content* (text with `{value}` placeholders, a
+  smaller subtitle line, alignment, the icon, the telemetry field from a searchable field picker
+  with live values, format, range and zones, display options), *Look* (colors, text size) and *Action* (the key to press, with *Record key*). With
   nothing selected it edits the layout's name and grid.
 - *States* sets when a widget is *disabled*, *processing* or *active* (checked in that order), each
   with a condition over any telemetry fields (rules joined by *all* or *any*, each one negatable,
-  with a live ✓/✗) and its own text, icon, colors and animation, plus the *idle* look and the
+  with a live ✓/✗) and its own text, subtitle, icon, colors and animation, plus the *idle* look and the
   *pending* time after a press. *Preview* shows any state on the canvas without changing the layout.
 - Groups: drag over empty cells to draw one, or Ctrl/Shift-click widgets and choose *Group*. Click an
   empty spot inside a group to select it; dragging it moves its widgets along, its handles resize
   only the frame. Its panel sets the title, frame and colors, and *Dimmed when* (a condition that
   dims the group and ignores presses inside it). *Ungroup* (or Del) removes only the frame.
+- Icons are images (a symbol or emoji can go in the text instead): *Upload…* adds PNG, JPEG, GIF, WebP or SVG files (up
+  to 1 MB) to the PC, in `%APPDATA%\sc-data-tunnel\layouts\images\`, shared by all layouts. Layouts
+  refer to them by name (`"icon": { "image": "gear.png" }`). Uploading and removing work on this PC only.
+- Bars and gauge needles glide between values, and the numbers of bars, gauges and readouts change
+  at most about 5 times a second so they stay readable. *Smooth changes* turns this off per widget
+  (`"smooth": false` in `display`).
 - Pages: add, rename (double-click a tab), move and delete.
 - Undo and redo (Ctrl+Z, Ctrl+Y), Delete, Ctrl+D (duplicate), arrow keys (move; with Shift, resize).
 - **Save** (Ctrl+S) writes the layout to the PC. If it was changed elsewhere in the meantime
@@ -106,8 +112,8 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
   or overwrite it. Saving only works on this PC; a paired device can open the editor but not save.
 
 The settings page, `/settings` (tray → *Settings…*, this PC only), edits `settings.json`: the
-channel, game folder and telemetry address, LAN access and port, bringing the game to the front, and
-update checks. Most changes apply after a restart, which *Restart now* does from the page.
+channel, game folder and telemetry address, LAN access and port, bringing the game to the front,
+sending key presses when the game isn't focused, and update checks. Most changes apply after a restart, which *Restart now* does from the page.
 
 
 #### Key presses
@@ -121,6 +127,9 @@ Buttons press keys on the PC. An `action` names keys with Star Citizen's names (
   doesn't take focus away from the game; a browser on the same PC does. With
   *Bring the game to the front* on the settings page (`"bringGameToFront": true`) the app tries to bring the game to the front first,
   which Windows doesn't always allow.
+- *Send key presses even when Star Citizen isn't the active window* (`"sendWhenNotFocused": true`,
+  off by default) skips the focus check: presses go to whichever window is in front, so keys can
+  land in another app. The game must still be running, and the administrator check still applies.
 - If Star Citizen runs as administrator, Windows blocks key presses from a normal app. The viewer
   warns about it; run SC Data Tunnel as administrator too.
 - When a viewer disconnects (tab closed, Wi-Fi lost), every key it still held is released.
@@ -189,6 +198,7 @@ first run:
 | `protoCacheBuilds` | `3`        | Game builds kept per channel in the proto cache |
 | `checkForUpdates`  | `true`     | Check GitHub Releases for updates (installed copies only) |
 | `bringGameToFront` | `false`    | On a button press while another window has focus, try to bring Star Citizen to the front instead of dropping the press |
+| `sendWhenNotFocused` | `false`  | Send key presses even when Star Citizen isn't the active window (they go to whichever window is in front) |
 
 For development, the environment variables `GRPC_ADDRESS`, `GAME_CHANNEL`, `GAME_DIR`, `HTTP_HOST`,
 `HTTP_PORT`, `EVENTS_BUFFER`, `WEB_DIR` and `CHECK_FOR_UPDATES` override the file. Logs are written
@@ -200,7 +210,8 @@ and a `game` block: `running`, `pid`, `channel`, `dir`, and the installed build 
 give the running session's build from `Game.log`. `patchedSinceLaunch` is `true` when the installed
 build is newer than the running one. The proto cache then keeps serving the running session's
 protos, if it has them, until the game restarts. The `input` block says whether key presses can
-reach the game: `supported`, `gameFocused` and `gameElevated`.
+reach the game: `supported`, `gameFocused`, `gameElevated`, and `focusCheck` (`false` while
+`sendWhenNotFocused` is on).
 
 To run the extraction test against a real exe:
 `$env:SC_EXE='…\StarCitizen\LIVE\Bin64\StarCitizen.exe'; dotnet test server`.
@@ -250,12 +261,14 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `GET /layouts`         | `layouts`: `id`, `name`, `pages` (count), `updatedAt` |
 | `GET /layouts/<id>`    | The layout JSON, with an `ETag` (`If-None-Match` gives `304`) |
 | `PUT /layouts/<id>`, `DELETE /layouts/<id>` | Saves (JSON with matching `id`, a `name`, an integer `version` and a `pages` array, up to 1 MB) or deletes a layout. Only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1`. A save returns the new `ETag`. With `If-Match` it is refused (`412 { error, etag }`) unless the stored layout still has that ETag; with `If-None-Match: *`, unless there is none yet |
+| `GET /images`, `GET /images/<name>` | `images`: `name`, `url`, `size`, `updatedAt`; or the image itself, with an `ETag`. SVGs come with a sandboxing `Content-Security-Policy` |
+| `POST /images?name=<file name>`, `DELETE /images/<name>` | Uploads an image as the request body (PNG, JPEG, GIF, WebP or SVG, detected from the bytes; up to 1 MB) and returns `201 { name, url }`, or deletes one. The name comes from the file name; the same bytes again return the existing image. Only from this PC, same-origin, with `X-Sc-Data-Tunnel: 1` |
 | `/hub`                 | SignalR hub for the viewer, same-origin only, this PC and paired devices. Sends `snapshot`, `update` and `status` (as on `/telemetry/stream`) and `layoutChanged` (`id`, `etag`, `deleted`); accepts `ReportScreen` |
 | `GET /view`, `GET /view/<id>` | Layout list, viewer |
 | `GET /edit`, `GET /edit/<id>` | Layout list for editing, editor |
 | `GET /settings`        | Settings page (this PC) |
 | `GET /settings/values` | This PC only, same-origin: `file` (the edited settings as in `settings.json`), `running` (what the app runs on), `next` (what a restart would use), `envOverrides`, `restartPending`, `liveSettings`, `canRestart`, `path` |
-| `PUT /settings/values` | This PC only, with `X-Sc-Data-Tunnel: 1`: JSON `{ grpcAddress, channel, gameDir, httpHost, httpPort, bringGameToFront, checkForUpdates }`. Returns `{ restartRequired, warnings }`, or `400 { error, errors }` naming each bad setting. Other settings in the file are kept |
+| `PUT /settings/values` | This PC only, with `X-Sc-Data-Tunnel: 1`: JSON `{ grpcAddress, channel, gameDir, httpHost, httpPort, bringGameToFront, checkForUpdates, sendWhenNotFocused }`. Returns `{ restartRequired, warnings }`, or `400 { error, errors }` naming each bad setting. Other settings in the file are kept |
 | `POST /settings/restart` | This PC only, with `X-Sc-Data-Tunnel: 1`: restarts the tray app (`202`), or `409` when it can't (headless) |
 
 Sections keep their last received value when a frame omits them, and after the game disconnects.

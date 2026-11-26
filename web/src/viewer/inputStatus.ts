@@ -15,7 +15,8 @@ export function inputProblem(status: Status | null, layoutHasActions: boolean): 
   if (!layoutHasActions || !status?.input || !status.game?.running) return null;
   if (!status.input.supported) return "This PC can't send key presses.";
   if (status.input.gameElevated) return "Star Citizen runs as administrator, so Windows blocks key presses. Run SC Data Tunnel as administrator too.";
-  if (!status.input.gameFocused) return "Key presses are paused: Star Citizen isn't the focused window on the PC.";
+  // With the focus check off, presses go to whichever window is in front: nothing to report.
+  if (!status.input.gameFocused && status.input.focusCheck !== false) return "Key presses are paused: Star Citizen isn't the focused window on the PC.";
   return null;
 }
 

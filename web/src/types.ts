@@ -29,6 +29,8 @@ export interface InputStatus {
   gameFocused: boolean;
   /** The game runs as administrator and the app doesn't, so Windows blocks the presses. */
   gameElevated: boolean;
+  /** False when the user turned the focus check off (`sendWhenNotFocused`). Missing from older apps: on. */
+  focusCheck?: boolean;
 }
 
 export interface SnapshotMessage {

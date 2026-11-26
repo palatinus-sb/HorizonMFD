@@ -42,14 +42,22 @@ public static class CoreServices
         services.AddSingleton<IFocusProbe>(sp => OperatingSystem.IsWindows()
             ? new WindowsFocusProbe(sp.GetService<ILogger<WindowsFocusProbe>>())
             : new NoFocusProbe());
-        services.AddSingleton(sp => new InputService(
-            sp.GetRequiredService<IInputSink>(),
-            sp.GetRequiredService<IFocusProbe>(),
-            sp.GetRequiredService<GameMonitor>(),
-            sp.GetRequiredService<TelemetryStore>(),
-            () => sp.GetRequiredService<SettingsStore>().Current.BringGameToFront,
-            sp.GetService<TimeProvider>(),
-            sp.GetService<ILogger<InputService>>()));
+        services.AddSingleton(sp =>
+        {
+            var settingsStore = sp.GetRequiredService<SettingsStore>();
+            var input = new InputService(
+                sp.GetRequiredService<IInputSink>(),
+                sp.GetRequiredService<IFocusProbe>(),
+                sp.GetRequiredService<GameMonitor>(),
+                sp.GetRequiredService<TelemetryStore>(),
+                () => settingsStore.Current.BringGameToFront,
+                sp.GetService<TimeProvider>(),
+                sp.GetService<ILogger<InputService>>(),
+                skipFocusCheck: () => settingsStore.Current.SendWhenNotFocused);
+            // The status says whether the focus check is on, and that setting applies at once.
+            settingsStore.Saved += input.RefreshStatus;
+            return input;
+        });
         // Watches focus for the status and lifts every key on shutdown.
         services.AddHostedService(sp => sp.GetRequiredService<InputService>());
         services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
@@ -59,6 +67,7 @@ public static class CoreServices
         services.AddSingleton<GameLogScanner>();
         services.AddSingleton(sp => new DeviceStore(AppPaths.AppDataDir, sp.GetService<TimeProvider>(), sp.GetService<ILogger<DeviceStore>>()));
         services.AddSingleton(sp => new LayoutStore(AppPaths.AppDataDir, sp.GetService<ILogger<LayoutStore>>()));
+        services.AddSingleton(sp => new ImageStore(AppPaths.AppDataDir, sp.GetService<ILogger<ImageStore>>()));
         services.AddSingleton<ViewerConnections>();
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions = Json.Options);
         services.AddSingleton<TelemetryBroadcaster>();

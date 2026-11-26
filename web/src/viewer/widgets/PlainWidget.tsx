@@ -1,21 +1,31 @@
 import styled from "@emotion/styled";
-import type { BarOptions, GaugeOptions, ReadoutOptions } from "../../layout/types";
+import { useCallback, useState, type SyntheticEvent } from "react";
+import { iconImage, imageUrl } from "../../layout/icons";
+import type { BarOptions, GaugeOptions, IconRef, ReadoutOptions, TextAlign } from "../../layout/types";
 import type { WidgetRendererProps } from "./registry";
+import { useThrottled } from "./useThrottled";
 
 // The placeholder look for every widget type: what a widget shows, without any styling of its own.
 // The designed looks (docs/button-concepts/) replace these through the registry.
 
-const Body = styled.div`
+/** Bars and needles glide between values (telemetry arrives ~10 times a second). */
+const GLIDE_MS = 150;
+/** Numbers on display widgets change at most ~5 times a second, so the digits stay readable. */
+const NUMBER_INTERVAL_MS = 200;
+
+const FLEX_ALIGN: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
+
+const Body = styled.div<{ alignTo: TextAlign }>`
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: ${(p) => FLEX_ALIGN[p.alignTo]};
   justify-content: center;
   gap: 2px;
   width: 100%;
   height: 100%;
   padding: 4px 6px;
   overflow: hidden;
-  text-align: center;
+  text-align: ${(p) => p.alignTo};
   line-height: 1.2;
 `;
 
@@ -55,59 +65,159 @@ const Lamp = styled.span<{ on: boolean; color?: string }>`
   background: ${(p) => (p.on ? (p.color ?? "#3dd68c") : "transparent")};
 `;
 
+const IconImage = styled.img`
+  display: block;
+  max-width: 100%;
+  max-height: 45%;
+  min-height: 0;
+  object-fit: contain;
+  pointer-events: none;
+`;
+
+const Track = styled.div<{ vertical: boolean }>`
+  position: relative;
+  flex: none;
+  width: ${(p) => (p.vertical ? "8px" : "100%")};
+  height: ${(p) => (p.vertical ? "60%" : "6px")};
+  border-radius: 3px;
+  background: #2a313b;
+  overflow: hidden;
+`;
+
+const Fill = styled.div<{ smooth: boolean }>`
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  transition: ${(p) => (p.smooth ? `transform ${GLIDE_MS}ms linear` : "none")};
+`;
+
+const Dial = styled.div`
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 24px;
+  border: 1px solid #3a434f;
+  border-bottom: none;
+  border-radius: 24px 24px 0 0;
+  overflow: hidden;
+`;
+
+const Needle = styled.div<{ smooth: boolean }>`
+  position: absolute;
+  left: calc(50% - 1px);
+  bottom: 0;
+  width: 2px;
+  height: 22px;
+  background: currentColor;
+  transform-origin: 50% 100%;
+  transition: ${(p) => (p.smooth ? `transform ${GLIDE_MS}ms linear` : "none")};
+`;
+
 function percent(fraction: number | undefined): string | undefined {
   return fraction === undefined ? undefined : `${Math.round(fraction * 100)}%`;
+}
+
+/** The icon: an uploaded image (hidden when it can't be loaded, e.g. deleted). */
+function Icon({ icon }: { icon: IconRef | undefined }) {
+  const image = iconImage(icon);
+  const [failed, setFailed] = useState<string | null>(null);
+  const onError = useCallback((e: SyntheticEvent<HTMLImageElement>) => setFailed(e.currentTarget.dataset.image ?? null), []);
+  if (!image || failed === image) return null;
+  return <IconImage src={imageUrl(image)} data-image={image} alt="" draggable={false} onError={onError} />;
+}
+
+function BarFill({ fraction, options }: { fraction: number; options: Partial<BarOptions> }) {
+  const vertical = options.orientation === "vertical";
+  const reverse = options.reverse ?? false;
+  const origin = vertical ? (reverse ? "top" : "bottom") : reverse ? "right" : "left";
+  return (
+    <Track vertical={vertical} aria-hidden>
+      <Fill
+        smooth={options.smooth !== false}
+        style={{ transformOrigin: origin, transform: vertical ? `scaleY(${fraction})` : `scaleX(${fraction})` }}
+      />
+    </Track>
+  );
+}
+
+function GaugeNeedle({ fraction, options }: { fraction: number; options: Partial<GaugeOptions> }) {
+  return (
+    <Dial aria-hidden>
+      <Needle smooth={options.smooth !== false} style={{ transform: `rotate(${-90 + fraction * 180}deg)` }} />
+    </Dial>
+  );
 }
 
 export function PlainWidget({ widget, resolved }: WidgetRendererProps) {
   const badge = widget.type === "label" ? null : <Badge>{resolved.state}</Badge>;
   const text = resolved.text;
+  const align = widget.align ?? "center";
+  const display = widget.display as { look?: string; smooth?: boolean } | undefined;
+  const isDisplay = widget.type === "readout" || widget.type === "bar" || widget.type === "gauge";
+  // Hooks run for every type; only display widgets calm their numbers.
+  const value = useThrottled(resolved.value, isDisplay && display?.smooth !== false ? NUMBER_INTERVAL_MS : 0);
+  const icon = <Icon icon={resolved.icon} />;
+  const subtitle = resolved.subtitle ? <Sub>{resolved.subtitle}</Sub> : null;
 
   switch (widget.type) {
     case "label":
       return (
-        <Body>
+        <Body alignTo={align}>
+          {icon}
           <Main>{text}</Main>
+          {subtitle}
         </Body>
       );
-    case "readout": {
-      const display = widget.display as ReadoutOptions | undefined;
+    case "readout":
       return (
-        <Body>
+        <Body alignTo={align}>
           {badge}
-          <Sub>{display?.label ?? text}</Sub>
-          <Value>{resolved.value}</Value>
+          {icon}
+          <Sub>{(display as Partial<ReadoutOptions> | undefined)?.label ?? text}</Sub>
+          <Value>{value}</Value>
+          {subtitle}
         </Body>
       );
-    }
     case "bar":
     case "gauge": {
-      const display = widget.display as BarOptions | GaugeOptions | undefined;
+      const fraction = resolved.fraction;
       return (
-        <Body>
+        <Body alignTo={align}>
           {badge}
+          {icon}
           <Sub>
             {text ?? widget.type} · {display?.look ?? ""}
           </Sub>
-          <Value>{resolved.value}</Value>
-          <Sub>{percent(resolved.fraction) ?? (widget.binding?.range ? "—" : "no range")}</Sub>
+          {fraction !== undefined &&
+            (widget.type === "bar" ? (
+              <BarFill fraction={fraction} options={(widget.display ?? {}) as Partial<BarOptions>} />
+            ) : (
+              <GaugeNeedle fraction={fraction} options={(widget.display ?? {}) as Partial<GaugeOptions>} />
+            ))}
+          <Value>{value}</Value>
+          <Sub>{percent(fraction) ?? (widget.binding?.range ? "—" : "no range")}</Sub>
+          {subtitle}
         </Body>
       );
     }
     case "indicator":
       return (
-        <Body>
+        <Body alignTo={align}>
           {badge}
           <Lamp on={resolved.state === "active" || resolved.state === "processing"} color={resolved.style.foreground} />
+          {icon}
           <Main>{text}</Main>
+          {subtitle}
           {resolved.value !== undefined && <Sub>{resolved.value}</Sub>}
         </Body>
       );
     default:
       return (
-        <Body>
+        <Body alignTo={align}>
           {badge}
-          <Main>{text ?? widget.id}</Main>
+          {icon}
+          <Main>{text ?? (resolved.icon ? undefined : widget.id)}</Main>
+          {subtitle}
           {resolved.value !== undefined && <Sub>{resolved.value}</Sub>}
           {!widget.action && <Sub>no action</Sub>}
         </Body>

@@ -1,10 +1,11 @@
 import styled from "@emotion/styled";
 import { useCallback, type MouseEvent } from "react";
 import { resolveWidget } from "../layout/states";
-import { INTERACTIVE_TYPES, type Animation, type Condition, type StateLook, type Widget, type WidgetState, type WidgetStates, type WidgetStyle } from "../layout/types";
+import { INTERACTIVE_TYPES, type Animation, type Condition, type IconRef, type StateLook, type Widget, type WidgetState, type WidgetStates, type WidgetStyle } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
+import { IconField } from "./IconField";
 import type { WidgetPatch } from "./ContentPanel";
 import { Hint, Inline, NumberField, PanelSection, Row, SelectField, SmallButton, TextField, type Option } from "./controls";
 import { withPatch } from "./ops";
@@ -179,8 +180,8 @@ function RuleSection({ state, title, hint, states, ctx, theme, setStates }: Rule
 /** Only the look's own fields: a rule's `when` is kept by the caller. */
 function lookOf(look: StateLook | undefined): StateLook {
   if (!look) return {};
-  const { text, icon, style, animation } = look;
-  return withPatch({} as StateLook, { text, icon, style, animation });
+  const { text, subtitle, icon, style, animation } = look;
+  return withPatch({} as StateLook, { text, subtitle, icon, style, animation });
 }
 
 interface LookProps {
@@ -209,7 +210,8 @@ function LookFields({ look, onChange, theme }: LookProps) {
     [style, set],
   );
   const onText = useCallback((text: string | undefined) => set({ text }), [set]);
-  const onIcon = useCallback((icon: string | undefined) => set({ icon }), [set]);
+  const onSubtitle = useCallback((subtitle: string | undefined) => set({ subtitle }), [set]);
+  const onIcon = useCallback((icon: IconRef | undefined) => set({ icon }), [set]);
   const onAnimation = useCallback((animation: Animation | "") => set({ animation: animation || undefined }), [set]);
   const onBackground = useCallback((background: string | undefined) => setStyle({ background }), [setStyle]);
   const onForeground = useCallback((foreground: string | undefined) => setStyle({ foreground }), [setStyle]);
@@ -219,7 +221,8 @@ function LookFields({ look, onChange, theme }: LookProps) {
   return (
     <>
       <Row label="Text">{(id) => <TextField id={id} value={current.text} onChange={onText} placeholder="as in Content" />}</Row>
-      <Row label="Icon">{(id) => <TextField id={id} value={current.icon} onChange={onIcon} placeholder="as in Content" maxLength={16} />}</Row>
+      <Row label="Subtitle">{(id) => <TextField id={id} value={current.subtitle} onChange={onSubtitle} placeholder="as in Content" />}</Row>
+      <IconField value={current.icon} onChange={onIcon} noneLabel="As in Content" />
       <Row label="Background">{(id) => <ColorField id={id} value={style.background} onChange={onBackground} theme={theme} placeholder="as in Look" />}</Row>
       <Row label="Text and icon">{(id) => <ColorField id={id} value={style.foreground} onChange={onForeground} theme={theme} placeholder="as in Look" />}</Row>
       <Row label="Border">{(id) => <ColorField id={id} value={style.border} onChange={onBorder} theme={theme} placeholder="as in Look" />}</Row>

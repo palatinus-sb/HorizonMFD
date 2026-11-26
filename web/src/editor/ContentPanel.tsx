@@ -1,9 +1,10 @@
 import styled from "@emotion/styled";
 import { useCallback, useMemo, type ChangeEvent, type MouseEvent } from "react";
 import { renderTemplate } from "../layout/template";
-import type { BarOptions, DataBinding, GaugeOptions, ReadoutOptions, ValueFormat, ValueRef, Widget, WidgetType, Zone } from "../layout/types";
+import type { BarOptions, DataBinding, GaugeOptions, IconRef, ReadoutOptions, TextAlign, ValueFormat, ValueRef, Widget, WidgetType, Zone } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
+import { IconField } from "./IconField";
 import { CheckField, Hint, Inline, Input, NumberField, PanelSection, Row, SelectField, SmallButton, TextField, type Option } from "./controls";
 import { withDefaultRange, withPatch } from "./ops";
 import { fieldAt, suggestType, typesFor, type FieldNode, type ValueKind } from "./schema";
@@ -50,6 +51,12 @@ const ZoneRow = styled.div`
 
 const isNumber = (kind: ValueKind) => kind === "number";
 
+const ALIGNMENTS: Option<TextAlign>[] = [
+  { value: "left", label: "Left" },
+  { value: "center", label: "Center" },
+  { value: "right", label: "Right" },
+];
+
 /** Text, binding, format, range and zones, and the per-type display options. */
 export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: PanelProps) {
   const { data: schema } = useSchema();
@@ -64,7 +71,9 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
   }, [kind]);
 
   const onText = useCallback((text: string | undefined) => onPatch({ text }, "text"), [onPatch]);
-  const onIcon = useCallback((icon: string | undefined) => onPatch({ icon }, "icon"), [onPatch]);
+  const onSubtitle = useCallback((subtitle: string | undefined) => onPatch({ subtitle }, "subtitle"), [onPatch]);
+  const onAlign = useCallback((align: TextAlign) => onPatch({ align: align === "center" ? undefined : align }, "align"), [onPatch]);
+  const onIcon = useCallback((icon: IconRef | undefined) => onPatch({ icon }, "icon"), [onPatch]);
   const onBinding = useCallback(
     (ref: ValueRef | undefined, node?: FieldNode) => {
       if (!ref) {
@@ -84,6 +93,7 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
   );
 
   const preview = widget.text ? renderTemplate(widget.text, ctx, binding) : "";
+  const subtitlePreview = widget.subtitle ? renderTemplate(widget.subtitle, ctx, binding) : "";
   const suggestion = kind && suggestType(kind.kind) !== widget.type && !typesFor(kind.kind).includes(widget.type) ? suggestType(kind.kind) : null;
   const useSuggestion = useCallback(() => suggestion && onChangeType(suggestion), [suggestion, onChangeType]);
 
@@ -105,7 +115,10 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
           <code>{"{value}"}</code> is the bound value, <code>{"{vehicle.some.field:1}"}</code> any field with 1 decimal. A line break: <code>\n</code>.
         </Hint>
         {widget.text && preview !== widget.text && <Preview aria-label="Text preview">{preview}</Preview>}
-        <Row label="Icon">{(id) => <TextField id={id} value={widget.icon} onChange={onIcon} placeholder="a symbol or emoji" maxLength={16} />}</Row>
+        <Row label="Subtitle">{(id) => <TextField id={id} value={widget.subtitle} onChange={onSubtitle} placeholder="a smaller second line" />}</Row>
+        {widget.subtitle && subtitlePreview !== widget.subtitle && <Preview aria-label="Subtitle preview">{subtitlePreview}</Preview>}
+        <Row label="Align">{(id) => <SelectField id={id} value={widget.align ?? "center"} options={ALIGNMENTS} onChange={onAlign} />}</Row>
+        <IconField value={widget.icon} onChange={onIcon} />
       </PanelSection>
 
       <PanelSection>
@@ -249,6 +262,11 @@ function useDisplay<T extends object>(options: Partial<T>, onPatch: DisplayPatch
   return useCallback((patch: Partial<T>, field: string) => onPatch({ display: withPatch(options, patch) as unknown as Widget["display"] }, `display.${field}`), [options, onPatch]);
 }
 
+/** The "Smooth changes" checkbox: on by default, so only `false` is stored. */
+function useSmooth<T extends { smooth?: boolean }>(set: (patch: Partial<T>, field: string) => void) {
+  return useCallback((on: boolean) => set({ smooth: on ? undefined : false } as Partial<T>, "smooth"), [set]);
+}
+
 /** A memoized change handler for one option: `false` checkboxes are left out of the layout. */
 function useSetter<T extends object, K extends keyof T & string>(set: (patch: Partial<T>, field: string) => void, key: K) {
   return useCallback((value: T[K] | undefined) => set({ [key]: value === false ? undefined : value } as Partial<T>, key), [set, key]);
@@ -275,6 +293,7 @@ function BarFields({ options, onPatch }: { options: Partial<BarOptions>; onPatch
   const onSegments = useSetter(set, "segments");
   const onShowValue = useSetter(set, "showValue");
   const onReverse = useSetter(set, "reverse");
+  const onSmooth = useSmooth(set);
   return (
     <PanelSection>
       <h3>Bar</h3>
@@ -285,6 +304,7 @@ function BarFields({ options, onPatch }: { options: Partial<BarOptions>; onPatch
       )}
       <Row label="Number">{(id) => <SelectField id={id} value={options.showValue ?? "none"} options={BAR_VALUES} onChange={onShowValue} />}</Row>
       <CheckField checked={options.reverse ?? false} onChange={onReverse} label="Fill from the other end" />
+      <CheckField checked={options.smooth !== false} onChange={onSmooth} label="Smooth changes (glide between values, calm the number)" />
     </PanelSection>
   );
 }
@@ -313,6 +333,7 @@ function GaugeFields({ options, onPatch }: { options: Partial<GaugeOptions>; onP
   const onMajor = useSetter<Ticks, "major">(setTicks, "major");
   const onMinor = useSetter<Ticks, "minor">(setTicks, "minor");
   const onLabels = useSetter<Ticks, "labels">(setTicks, "labels");
+  const onSmooth = useSmooth(set);
   return (
     <PanelSection>
       <h3>Gauge</h3>
@@ -326,6 +347,7 @@ function GaugeFields({ options, onPatch }: { options: Partial<GaugeOptions>; onP
         </>
       ) : null}
       <CheckField checked={options.showValue ?? false} onChange={onShowValue} label="Number in the middle" />
+      <CheckField checked={options.smooth !== false} onChange={onSmooth} label="Smooth changes (move the needle smoothly, calm the number)" />
     </PanelSection>
   );
 }
@@ -348,6 +370,7 @@ function ReadoutFields({ options, onPatch }: { options: Partial<ReadoutOptions>;
   const onScreen = useSetter(set, "screen");
   const onDigits = useSetter(set, "digits");
   const onShowUnit = useSetter(set, "showUnit");
+  const onSmooth = useSmooth(set);
   return (
     <PanelSection>
       <h3>Readout</h3>
@@ -356,6 +379,7 @@ function ReadoutFields({ options, onPatch }: { options: Partial<ReadoutOptions>;
       <Row label="Screen">{(id) => <SelectField id={id} value={options.screen ?? "lcd"} options={READOUT_SCREENS} onChange={onScreen} />}</Row>
       <Row label="Digits">{(id) => <NumberField id={id} value={options.digits} onChange={onDigits} min={1} max={12} integer placeholder="as needed" />}</Row>
       <CheckField checked={options.showUnit ?? false} onChange={onShowUnit} label="Show the unit" />
+      <CheckField checked={options.smooth !== false} onChange={onSmooth} label="Smooth changes (update the digits at most 5 times a second)" />
     </PanelSection>
   );
 }

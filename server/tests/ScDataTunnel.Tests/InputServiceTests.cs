@@ -78,8 +78,8 @@ public sealed class InputServiceTests
         _game.Refresh(rescanInstalls: true);
     }
 
-    private InputService Service(bool bringToFront = false, bool selfElevated = false, IInputSink? sink = null, TelemetryStore? store = null) =>
-        new(sink ?? _sink, _focus, _game, store, () => bringToFront, selfElevated: selfElevated);
+    private InputService Service(bool bringToFront = false, bool selfElevated = false, IInputSink? sink = null, TelemetryStore? store = null, Func<bool>? skipFocusCheck = null) =>
+        new(sink ?? _sink, _focus, _game, store, () => bringToFront, selfElevated: selfElevated, skipFocusCheck: skipFocusCheck);
 
     private static KeyCombo Keys(string key, params string[] modifiers) => new(modifiers, key);
 
@@ -231,6 +231,50 @@ public sealed class InputServiceTests
         _focus.BringToFrontWorks = true;
         Assert.True(Service(bringToFront: true).Press(Owner, "p", new TapAction(Keys("n"))).Ok);
         Assert.Equal(1, _focus.BringToFrontCalls);
+    }
+
+    [Fact]
+    public async Task Sends_to_the_front_window_when_the_focus_check_is_off()
+    {
+        _focus.Foreground = 1;
+        var skip = true;
+        var service = Service(bringToFront: true, skipFocusCheck: () => skip);
+        Assert.True(service.Press(Owner, "p", new TapAction(Keys("n"))).Ok);
+        await Eventually(() => _sink.Events.Length == 2);
+        // Nothing is brought to the front: the keys go wherever the user is.
+        Assert.Equal(0, _focus.BringToFrontCalls);
+
+        // Read on each press: turning it back on applies at once.
+        skip = false;
+        _focus.BringToFrontWorks = false;
+        Assert.Equal(PressRejection.NotFocused, service.Press(Owner, "q", new TapAction(Keys("n"))).Reason);
+    }
+
+    [Fact]
+    public void Skipping_the_focus_check_keeps_the_other_checks()
+    {
+        _locator.Running = [new RunningGame(GamePid, null, "LIVE", Elevated: true)];
+        _game.Refresh(rescanInstalls: false);
+        Assert.Equal(PressRejection.GameElevated, Service(skipFocusCheck: () => true).Press(Owner, "p", new TapAction(Keys("n"))).Reason);
+
+        _locator.Running = [];
+        _game.Refresh(rescanInstalls: false);
+        Assert.Equal(PressRejection.GameNotRunning, Service(skipFocusCheck: () => true).Press(Owner, "q", new TapAction(Keys("n"))).Reason);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public async Task Status_says_whether_the_focus_check_is_on()
+    {
+        var store = new TelemetryStore(["vehicle"], "127.0.0.1:2942", "bundled", 10);
+        var skip = false;
+        var service = Service(store: store, skipFocusCheck: () => skip);
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        Assert.True(store.Status.Input.FocusCheck);
+
+        skip = true;
+        service.RefreshStatus();
+        Assert.False(store.Status.Input.FocusCheck);
     }
 
     [Fact]

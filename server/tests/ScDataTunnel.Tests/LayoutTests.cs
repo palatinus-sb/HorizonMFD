@@ -45,6 +45,7 @@ internal sealed class TestApp : IAsyncDisposable
     public TestServer Server => App.GetTestServer();
     public TelemetryStore Telemetry => App.Services.GetRequiredService<TelemetryStore>();
     public LayoutStore Layouts => App.Services.GetRequiredService<LayoutStore>();
+    public ImageStore Images => App.Services.GetRequiredService<ImageStore>();
     public DeviceStore Devices => App.Services.GetRequiredService<DeviceStore>();
     public SettingsStore Settings => App.Services.GetRequiredService<SettingsStore>();
     public FakeAppControl Control => (FakeAppControl)App.Services.GetRequiredService<IAppControl>();
@@ -75,6 +76,7 @@ internal sealed class TestApp : IAsyncDisposable
         builder.Services.AddScDataTunnelCore(settings, startBackgroundServices: false);
         builder.Services.AddSingleton(new DeviceStore(dataDir));
         builder.Services.AddSingleton(new LayoutStore(dataDir));
+        builder.Services.AddSingleton(new ImageStore(dataDir));
         builder.Services.AddSingleton(new SettingsStore(dataDir, settings, getEnv: _ => null));
         builder.Services.AddSingleton<IAppControl>(new FakeAppControl());
         var locator = new FakeLocator();

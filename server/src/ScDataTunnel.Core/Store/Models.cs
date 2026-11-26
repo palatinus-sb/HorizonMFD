@@ -53,6 +53,12 @@ public sealed record InputStatus
 
     /// <summary>The game runs as administrator and this app doesn't, so Windows blocks the presses (UIPI).</summary>
     public bool GameElevated { get; init; }
+
+    /// <summary>
+    /// Presses wait for the game to be focused. False when the user turned the check off
+    /// (<c>sendWhenNotFocused</c>): presses then go to whichever window is in front.
+    /// </summary>
+    public bool FocusCheck { get; init; } = true;
 }
 
 /// <summary>What one store update changed.</summary>

@@ -2,7 +2,7 @@ import { evaluate } from "./conditions";
 import { formatValue } from "./format";
 import { fraction, zoneColor } from "./range";
 import { renderTemplate } from "./template";
-import type { Animation, StateLook, Widget, WidgetState, WidgetStyle } from "./types";
+import type { Animation, IconRef, StateLook, Widget, WidgetState, WidgetStyle } from "./types";
 import { readValue, toNumber, type ValueContext } from "./values";
 
 /** A press waiting for the game to react (docs/PLAN.md 2.5.3, "Pending after press"). */
@@ -18,7 +18,9 @@ export interface ResolvedWidget {
   state: WidgetState;
   /** The text with placeholders filled, or undefined. */
   text?: string;
-  icon?: string;
+  /** The subtitle with placeholders filled, or undefined. */
+  subtitle?: string;
+  icon?: IconRef;
   style: WidgetStyle;
   animation: Animation;
   /** The binding's formatted value, `—` when missing; undefined without a binding. */
@@ -78,6 +80,7 @@ export function resolveWidget(
   const state = forced ?? pickState(widget, ctx, pending, groupDisabled);
   const look = lookFor(widget, state);
   const template = look?.text ?? widget.text;
+  const subtitle = look?.subtitle ?? widget.subtitle;
   const binding = widget.binding;
   const raw = binding ? readValue(ctx, binding) : undefined;
   const color = binding ? zoneColor(binding.zones, toNumber(raw?.value)) : undefined;
@@ -85,6 +88,7 @@ export function resolveWidget(
   return {
     state,
     text: template === undefined ? undefined : renderTemplate(template, ctx, binding),
+    subtitle: subtitle === undefined ? undefined : renderTemplate(subtitle, ctx, binding),
     icon: look?.icon ?? widget.icon,
     style,
     animation: look?.animation ?? "none",

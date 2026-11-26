@@ -67,7 +67,11 @@ export interface Widget {
   position: Cell;
   /** Template, see template.ts. */
   text?: string;
-  icon?: string;
+  /** A second, smaller line under the text (a template too). */
+  subtitle?: string;
+  /** How the text lines up in the widget. Default: centered. */
+  align?: TextAlign;
+  icon?: IconRef;
   /** The main value: bars, gauges, readouts, and `{value}` in text. */
   binding?: DataBinding;
   /** Omitted = fire-and-forget or static. */
@@ -77,6 +81,14 @@ export interface Widget {
   display?: BarOptions | GaugeOptions | ReadoutOptions;
   style?: WidgetStyle;
 }
+
+export type TextAlign = "left" | "center" | "right";
+
+/**
+ * A widget icon: an image uploaded to the PC, by name
+ * (server/src/ScDataTunnel.Core/Layouts/ImageStore.cs). Symbols and emoji go in the text. See icons.ts.
+ */
+export type IconRef = { image: string };
 
 /** A value read from telemetry. */
 export interface ValueRef {
@@ -128,7 +140,8 @@ export type Animation = "none" | "pulse" | "blink";
 
 export interface StateLook {
   text?: string;
-  icon?: string;
+  subtitle?: string;
+  icon?: IconRef;
   style?: Partial<WidgetStyle>;
   animation?: Animation;
 }
@@ -176,6 +189,8 @@ export interface BarOptions {
   segments?: number;
   showValue?: "none" | "inside" | "end";
   reverse?: boolean;
+  /** Animate the fill between values and calm the number. Default on; stored only as `false`. */
+  smooth?: boolean;
 }
 
 export interface GaugeOptions {
@@ -183,6 +198,8 @@ export interface GaugeOptions {
   sweep?: number;
   ticks?: { major: number; minor?: number; labels?: boolean };
   showValue?: boolean;
+  /** Move the needle smoothly and calm the number. Default on; stored only as `false`. */
+  smooth?: boolean;
 }
 
 export interface ReadoutOptions {
@@ -191,6 +208,8 @@ export interface ReadoutOptions {
   screen: "lcd" | "segment" | "plain";
   digits?: number;
   showUnit?: boolean;
+  /** Update the digits at most ~5 times a second. Default on; stored only as `false`. */
+  smooth?: boolean;
 }
 
 // Key simulation (docs/PLAN.md 2.7, phase 5). Stored now so layouts don't change shape later.

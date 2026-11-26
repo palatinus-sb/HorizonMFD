@@ -59,6 +59,7 @@ const LABELS: Record<SettingName, string> = {
   httpPort: "Port",
   bringGameToFront: "Bring the game to the front",
   checkForUpdates: "Check for updates",
+  sendWhenNotFocused: "Send key presses when the game isn't the active window",
 };
 
 const KNOWN_CHANNELS = ["auto", "LIVE", "PTU", "EPTU", "TECH-PREVIEW"];
@@ -108,6 +109,7 @@ export function SettingsPage() {
   const onPort = useCallback((v: number | undefined) => set("httpPort", v ?? 0), [set]);
   const onFront = useCallback((v: boolean) => set("bringGameToFront", v), [set]);
   const onUpdates = useCallback((v: boolean) => set("checkForUpdates", v), [set]);
+  const onUnfocused = useCallback((v: boolean) => set("sendWhenNotFocused", v), [set]);
 
   const dirty = info && draft ? !same(info.file, draft) : false;
   const reset = useCallback(() => {
@@ -261,6 +263,11 @@ export function SettingsPage() {
               <Fields>
                 <CheckField checked={draft.bringGameToFront} onChange={onFront} label="Bring Star Citizen to the front when a button is pressed while another window has focus" />
                 <Hint>Off: such presses are dropped and the viewer says why. Windows often refuses to switch windows anyway. Applies at once.</Hint>
+                <CheckField checked={draft.sendWhenNotFocused} onChange={onUnfocused} label="Send key presses even when Star Citizen isn't the active window" />
+                <Hint>
+                  Presses then go to whichever window is in front, so keys can land in another app, such as a chat window or the browser. The game must still be running. Applies at once.
+                  {draft.sendWhenNotFocused && draft.bringGameToFront && " The game isn't brought to the front while this is on."}
+                </Hint>
               </Fields>
             </Panel>
 
