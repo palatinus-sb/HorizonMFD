@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import { useState } from "react";
 import type { ValueRef } from "../layout/types";
 import type { SectionState } from "../types";
-import { Hint, Inline, SmallButton } from "./controls";
+import { Hint, Inline, PanelButton } from "./controls";
 import { FieldPicker } from "./FieldPicker";
 import { fieldAt, isBindable, type FieldNode, type ValueKind } from "./schema";
 import { useSchema } from "./useServerData";
@@ -11,16 +11,16 @@ const Current = styled.code`
   flex: 1;
   min-width: 0;
   overflow: hidden;
-  color: #c9d1d9;
+  color: var(--ant-color-text);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   &[data-unknown="true"] {
-    color: #e3b341;
+    color: var(--ant-color-warning-text);
   }
   &[data-empty="true"] {
-    color: #7d8590;
+    color: var(--ant-color-text-tertiary);
     font-family: inherit;
   }
 `;
@@ -52,13 +52,13 @@ export function ValueRefField({ value, onChange, sections, accept = isBindable, 
         <Current data-unknown={unknown || undefined} data-empty={!value || undefined} title={value ? `${value.section}.${value.path}` : undefined}>
           {value ? `${value.section}.${value.path}` : emptyText}
         </Current>
-        <SmallButton type="button" onClick={toggle} aria-expanded={picking}>
+        <PanelButton type="button" onClick={toggle} aria-expanded={picking}>
           {picking ? "Close" : value ? "Change…" : "Choose…"}
-        </SmallButton>
+        </PanelButton>
         {value && (
-          <SmallButton type="button" onClick={clear} aria-label="Remove the field">
+          <PanelButton type="button" onClick={clear} aria-label="Remove the field">
             ×
-          </SmallButton>
+          </PanelButton>
         )}
       </Inline>
       {unknown && <Hint>This game build has no such field; it will show as missing.</Hint>}

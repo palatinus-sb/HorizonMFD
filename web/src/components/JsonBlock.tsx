@@ -9,13 +9,13 @@ export const JsonBlock = styled.div<{ fullscreen?: boolean }>`
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   font-size: ${(p) => (p.fullscreen ? "14px" : "12px")};
   line-height: 1.45;
-  color: #c9d1d9;
-  background: #0b0e12;
+  color: var(--ant-color-text);
+  background: var(--ant-color-bg-layout);
   white-space: pre;
 `;
 
 export const Muted = styled.div`
   padding: 10px 12px;
-  color: #6e7681;
+  color: var(--ant-color-text-tertiary);
   font-style: italic;
 `;

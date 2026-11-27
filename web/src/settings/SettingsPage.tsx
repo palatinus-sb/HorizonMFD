@@ -1,22 +1,27 @@
 import styled from "@emotion/styled";
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
-import { Banner, Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
-import { CheckField, Hint, NumberField, Row, SelectField, TextField, type Option } from "../editor/controls";
+import { App, Button, Card, Checkbox, Flex, Form, Input, InputNumber, Result, Select, Spin, Typography } from "antd";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { AppShell, Intro } from "../ui/AppShell";
+import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { BackupsPanel } from "./BackupsPanel";
-import { Button, FieldError, Fields } from "./parts";
 import { ProtosPanel } from "./ProtosPanel";
 import { addressAfterRestart, useSettings, waitForApp, type SettingName, type SettingsValues } from "./useSettings";
 
 const Actions = styled.div`
   position: sticky;
   bottom: 0;
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px 0;
-  background: #0b0e12;
+  background: var(--ant-color-bg-layout);
+`;
+
+const Fields = styled(Form)`
+  max-width: 560px;
 `;
 
 const LABELS: Record<SettingName, string> = {
@@ -32,7 +37,7 @@ const LABELS: Record<SettingName, string> = {
 
 const KNOWN_CHANNELS = ["auto", "LIVE", "PTU", "EPTU", "TECH-PREVIEW"];
 
-const GRPC_MODES: Option<"auto" | "custom">[] = [
+const GRPC_MODES = [
   { value: "auto", label: "Automatic (from the channel's user.cfg)" },
   { value: "custom", label: "This address:" },
 ];
@@ -68,16 +73,7 @@ export function SettingsPage() {
   );
 
   const set = <K extends SettingName>(name: K, value: SettingsValues[K]) => setDraft((d) => (d ? { ...d, [name]: value } : d));
-  const onChannel = (v: string) => set("channel", v);
-  const onGameDir = (v: string | undefined) => set("gameDir", v ?? null);
-  const onGrpcMode = (v: "auto" | "custom") => set("grpcAddress", v === "auto" ? "auto" : "127.0.0.1:2942");
-  const onGrpc = (v: string | undefined) => set("grpcAddress", v ?? "");
-  const onLan = (on: boolean) => set("httpHost", on ? LAN_HOST : LOCAL_HOST);
-  const onHost = (v: string | undefined) => set("httpHost", v ?? "");
-  const onPort = (v: number | undefined) => set("httpPort", v ?? 0);
-  const onFront = (v: boolean) => set("bringGameToFront", v);
-  const onUpdates = (v: boolean) => set("checkForUpdates", v);
-  const onUnfocused = (v: boolean) => set("sendWhenNotFocused", v);
+  const text = (value: string) => (value === "" ? undefined : value);
 
   const dirty = info && draft ? !same(info.file, draft) : false;
   const reset = () => {
@@ -94,8 +90,7 @@ export function SettingsPage() {
     setSaveError(null);
   };
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
     if (!draft) return;
     setSaving(true);
     const result = await save(draft);
@@ -127,150 +122,204 @@ export function SettingsPage() {
   };
 
   const channelList = draft && !KNOWN_CHANNELS.includes(draft.channel) ? [...KNOWN_CHANNELS, draft.channel] : KNOWN_CHANNELS;
-  const channels: Option<string>[] = channelList.map((c) => ({ value: c, label: c === "auto" ? "Automatic (the running game's, else LIVE)" : c }));
+  const channels = channelList.map((c) => ({ value: c, label: c === "auto" ? "Automatic (the running game's, else LIVE)" : c }));
+
+  const { notification } = App.useApp();
+  const pending = info?.restartPending ?? [];
+  useNotice(notification, "settings-load", error ? { tone: "error", title: `Could not load the settings: ${error}` } : null);
+  useNotice(
+    notification,
+    "settings-restart",
+    restartState.kind === "waiting"
+      ? { tone: "info", title: "Restarting…", description: `This page reloads at ${restartState.address} once sc-data-tunnel is back.` }
+      : restartState.kind === "failed"
+        ? { tone: "error", title: "Not restarted", description: restartState.message }
+        : pending.length > 0
+          ? {
+              tone: "success",
+              title: "Saved",
+              description: `${pending.map((p) => LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart sc-data-tunnel from its tray icon's menu."}`,
+              actions: info?.canRestart && (
+                <Button type="primary" onClick={restartNow}>
+                  Restart now
+                </Button>
+              ),
+              sig: `restart|${pending.join(",")}|${info?.canRestart}`,
+            }
+          : null,
+  );
+  useNotice(
+    notification,
+    "settings-warnings",
+    warnings.length > 0
+      ? {
+          tone: "warning",
+          title: warnings.length === 1 ? warnings[0] : `${warnings.length} warnings`,
+          description:
+            warnings.length > 1 ? (
+              <ul style={{ margin: 0, paddingLeft: 18 }}>
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            ) : undefined,
+          sig: warnings.join("|"),
+        }
+      : null,
+  );
 
   if (forbidden) {
     return (
-      <>
-        <Bar>
-          <h1>Settings</h1>
-        </Bar>
-        <Main>
-          <Notice>Settings can only be changed on the gaming PC. Open this page there, from the tray icon's menu.</Notice>
-        </Main>
-      </>
+      <AppShell title="Settings">
+        <Result status="warning" title="Settings can only be changed on the gaming PC." subTitle="Open this page there, from the tray icon's menu." />
+      </AppShell>
     );
   }
 
   const env = info?.envOverrides ?? {};
-  const fromEnv = (name: SettingName) => (env[name] ? <Hint>Set by the environment variable {env[name]}; the file's value is used without it.</Hint> : null);
-  const fieldError = (name: SettingName) => (fieldErrors[name] ? <FieldError role="alert">{fieldErrors[name]}</FieldError> : null);
-  const pending = info?.restartPending ?? [];
+  /** A field's help line: the error the server gave, else the hints (and the environment variable that overrides it). */
+  const item = (name: SettingName | null, hint?: ReactNode) => {
+    const err = name ? fieldErrors[name] : undefined;
+    const envHint = name && env[name] ? `Set by the environment variable ${env[name]}; the file's value is used without it.` : null;
+    return {
+      validateStatus: err ? ("error" as const) : undefined,
+      help: err,
+      extra:
+        hint || envHint ? (
+          <>
+            {hint}
+            {hint && envHint && " "}
+            {envHint}
+          </>
+        ) : undefined,
+    };
+  };
   const grpcAuto = draft?.grpcAddress.toLowerCase() === "auto";
   const hostIsSimple = draft ? draft.httpHost === LAN_HOST || draft.httpHost === LOCAL_HOST : true;
 
   return (
-    <>
-      <Bar>
-        <h1>Settings</h1>
-        <nav>
-          <Link to="/edit">Editor</Link>
-          <Link to="/devices">Devices</Link>
-          <Link to="/setup">Setup</Link>
-        </nav>
-      </Bar>
-      <Main>
-        <Intro>
-          Saved to <code>{info?.path ?? "settings.json"}</code> on this PC. Comments written into that file by hand aren't kept.
-        </Intro>
-        {error && <Banner ok={false}><span>Could not load the settings: {error}</span></Banner>}
+    <AppShell title="Settings">
+      <Intro>
+        Saved to <Typography.Text code>{info?.path ?? "settings.json"}</Typography.Text> on this PC. Comments written into that file by hand aren't kept.
+      </Intro>
 
-        {pending.length > 0 && restartState.kind === "idle" && (
-          <Banner ok>
-            <span>
-              Saved. {pending.map((p) => LABELS[p]).join(", ")} {pending.length === 1 ? "applies" : "apply"} after a restart.
-              {!info?.canRestart && " Restart sc-data-tunnel from its tray icon's menu."}
-            </span>
-            {info?.canRestart && (
-              <Button type="button" data-primary onClick={restartNow}>
-                Restart now
-              </Button>
-            )}
-          </Banner>
-        )}
-        {restartState.kind === "waiting" && <Notice role="status">Restarting… this page reloads at {restartState.address} once sc-data-tunnel is back.</Notice>}
-        {restartState.kind === "failed" && <Banner ok={false}><span>{restartState.message}</span></Banner>}
-        {warnings.map((w) => (
-          <Notice key={w}>{w}</Notice>
-        ))}
-
-        {draft && (
-          <form onSubmit={submit}>
-            <Panel>
-              <h2>Game</h2>
-              <Fields>
-                <Row label={LABELS.channel}>{(id) => <SelectField id={id} value={draft.channel} options={channels} onChange={onChannel} />}</Row>
-                {fromEnv("channel")}
-                {fieldError("channel")}
-                <Row label={LABELS.gameDir}>{(id) => <TextField id={id} value={draft.gameDir ?? undefined} onChange={onGameDir} placeholder="found automatically" maxLength={400} />}</Row>
-                <Hint>The StarCitizen folder holding LIVE, PTU and so on. Leave empty unless setup can't find the game.</Hint>
-                {fromEnv("gameDir")}
-                {fieldError("gameDir")}
-                <Row label={LABELS.grpcAddress}>
-                  {(id) => (
-                    <SelectField
-                      id={id}
-                      value={grpcAuto ? "auto" : "custom"}
-                      options={GRPC_MODES}
-                      onChange={onGrpcMode}
+      {draft && (
+        <Fields layout="vertical" onFinish={submit}>
+          <Flex vertical gap={16}>
+            <Card title="Game">
+              <Form.Item label={LABELS.channel} {...item("channel")}>
+                <Select value={draft.channel} options={channels} onChange={(v: string) => set("channel", v)} />
+              </Form.Item>
+              <Form.Item
+                label={LABELS.gameDir}
+                {...item("gameDir", "The StarCitizen folder holding LIVE, PTU and so on. Leave empty unless setup can't find the game.")}
+              >
+                <Input
+                  value={draft.gameDir ?? ""}
+                  onChange={(e) => set("gameDir", text(e.target.value) ?? null)}
+                  placeholder="found automatically"
+                  maxLength={400}
+                />
+              </Form.Item>
+              <Form.Item label={LABELS.grpcAddress} {...item("grpcAddress")} style={{ marginBottom: 0 }}>
+                <Flex vertical gap={8}>
+                  <Select
+                    value={grpcAuto ? "auto" : "custom"}
+                    options={GRPC_MODES}
+                    onChange={(v: string) => set("grpcAddress", v === "auto" ? "auto" : "127.0.0.1:2942")}
+                  />
+                  {!grpcAuto && (
+                    <Input
+                      aria-label="Telemetry address"
+                      value={draft.grpcAddress}
+                      onChange={(e) => set("grpcAddress", e.target.value)}
+                      placeholder="127.0.0.1:2942"
+                      maxLength={200}
+                      status={fieldErrors.grpcAddress ? "error" : undefined}
                     />
                   )}
-                </Row>
-                {!grpcAuto && <Row label="">{(id) => <TextField id={id} value={draft.grpcAddress} onChange={onGrpc} placeholder="127.0.0.1:2942" maxLength={200} invalid={!!fieldErrors.grpcAddress} />}</Row>}
-                {fromEnv("grpcAddress")}
-                {fieldError("grpcAddress")}
-              </Fields>
-            </Panel>
+                </Flex>
+              </Form.Item>
+            </Card>
 
-            <Panel>
-              <h2>Network</h2>
-              <Fields>
-                {hostIsSimple ? (
-                  <CheckField checked={draft.httpHost === LAN_HOST} onChange={onLan} label="Phones and tablets on this network can connect (after pairing)" />
-                ) : (
-                  <Row label="Listen on">{(id) => <TextField id={id} value={draft.httpHost} onChange={onHost} maxLength={64} invalid={!!fieldErrors.httpHost} />}</Row>
+            <Card title="Network">
+              {hostIsSimple ? (
+                <Form.Item {...item("httpHost")}>
+                  <Checkbox checked={draft.httpHost === LAN_HOST} onChange={(e) => set("httpHost", e.target.checked ? LAN_HOST : LOCAL_HOST)}>
+                    Phones and tablets on this network can connect (after pairing)
+                  </Checkbox>
+                </Form.Item>
+              ) : (
+                <Form.Item label="Listen on" {...item("httpHost")}>
+                  <Input value={draft.httpHost} onChange={(e) => set("httpHost", e.target.value)} maxLength={64} />
+                </Form.Item>
+              )}
+              <Form.Item
+                label={LABELS.httpPort}
+                style={{ marginBottom: 0 }}
+                {...item("httpPort", "Paired devices use this address too: after changing the port, open the new address on them.")}
+              >
+                <InputNumber value={draft.httpPort} onChange={(v) => set("httpPort", v ?? 0)} min={1} max={65535} precision={0} />
+              </Form.Item>
+            </Card>
+
+            <Card title="Buttons">
+              <Form.Item
+                {...item(null, "Off: such presses are dropped and the viewer says why. Windows often refuses to switch windows anyway. Applies at once.")}
+              >
+                <Checkbox checked={draft.bringGameToFront} onChange={(e) => set("bringGameToFront", e.target.checked)}>
+                  Bring Star Citizen to the front when a button is pressed while another window has focus
+                </Checkbox>
+              </Form.Item>
+              <Form.Item
+                style={{ marginBottom: 0 }}
+                {...item(
+                  null,
+                  <>
+                    Presses then go to whichever window is in front, so keys can land in another app, such as a chat window or the browser. The game must still be running.
+                    Applies at once.
+                    {draft.sendWhenNotFocused && draft.bringGameToFront && " The game isn't brought to the front while this is on."}
+                  </>,
                 )}
-                {fromEnv("httpHost")}
-                {fieldError("httpHost")}
-                <Row label={LABELS.httpPort}>{(id) => <NumberField id={id} value={draft.httpPort} onChange={onPort} min={1} max={65535} integer />}</Row>
-                <Hint>Paired devices use this address too: after changing the port, open the new address on them.</Hint>
-                {fromEnv("httpPort")}
-                {fieldError("httpPort")}
-              </Fields>
-            </Panel>
+              >
+                <Checkbox checked={draft.sendWhenNotFocused} onChange={(e) => set("sendWhenNotFocused", e.target.checked)}>
+                  Send key presses even when Star Citizen isn't the active window
+                </Checkbox>
+              </Form.Item>
+            </Card>
 
-            <Panel>
-              <h2>Buttons</h2>
-              <Fields>
-                <CheckField checked={draft.bringGameToFront} onChange={onFront} label="Bring Star Citizen to the front when a button is pressed while another window has focus" />
-                <Hint>Off: such presses are dropped and the viewer says why. Windows often refuses to switch windows anyway. Applies at once.</Hint>
-                <CheckField checked={draft.sendWhenNotFocused} onChange={onUnfocused} label="Send key presses even when Star Citizen isn't the active window" />
-                <Hint>
-                  Presses then go to whichever window is in front, so keys can land in another app, such as a chat window or the browser. The game must still be running. Applies at once.
-                  {draft.sendWhenNotFocused && draft.bringGameToFront && " The game isn't brought to the front while this is on."}
-                </Hint>
-              </Fields>
-            </Panel>
+            <Card title="Updates">
+              <Form.Item style={{ marginBottom: 0 }} {...item("checkForUpdates")}>
+                <Checkbox checked={draft.checkForUpdates} onChange={(e) => set("checkForUpdates", e.target.checked)}>
+                  Check GitHub for new versions (installed copies only)
+                </Checkbox>
+              </Form.Item>
+            </Card>
+          </Flex>
 
-            <Panel>
-              <h2>Updates</h2>
-              <Fields>
-                <CheckField checked={draft.checkForUpdates} onChange={onUpdates} label="Check GitHub for new versions (installed copies only)" />
-                {fromEnv("checkForUpdates")}
-              </Fields>
-            </Panel>
-
-            <Actions>
-              <Button type="submit" data-primary disabled={!dirty || saving}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-              <Button type="button" onClick={reset} disabled={!dirty || saving}>
-                Undo changes
-              </Button>
-              {saveError && <FieldError role="alert">{saveError}</FieldError>}
-              {!dirty && !saveError && <Muted>No unsaved changes.</Muted>}
-            </Actions>
-          </form>
-        )}
-        {!draft && !error && <Muted>Loading…</Muted>}
-        {info && (
-          <>
-            <ProtosPanel />
-            <BackupsPanel onRestored={onRestored} />
-          </>
-        )}
-      </Main>
-    </>
+          <Actions>
+            <Button type="primary" htmlType="submit" loading={saving} disabled={!dirty}>
+              {saving ? "Saving…" : "Save"}
+            </Button>
+            <Button onClick={reset} disabled={!dirty || saving}>
+              Undo changes
+            </Button>
+            {saveError && (
+              <Typography.Text type="danger" role="alert">
+                {saveError}
+              </Typography.Text>
+            )}
+            {!dirty && !saveError && <Typography.Text type="secondary">No unsaved changes.</Typography.Text>}
+          </Actions>
+        </Fields>
+      )}
+      {!draft && !error && <Spin />}
+      {info && (
+        <Flex vertical gap={16} style={{ marginTop: 16 }}>
+          <ProtosPanel />
+          <BackupsPanel onRestored={onRestored} />
+        </Flex>
+      )}
+    </AppShell>
   );
 }
-

@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type MouseEvent } from "react";
 import { HexAlphaColorPicker } from "react-colorful";
 import { colorInputText, fullTheme, parseColorInput, resolveColor, themeRef } from "../layout/theme";
-import { Inline, Input, SmallButton } from "./controls";
+import { Inline, Input, PanelButton } from "./controls";
 
 // A color: any CSS color typed in, or picked (hex with alpha), with swatches from the layout's theme
 // and the colors used recently (kept in this browser), so a layout stays consistent. A theme swatch
@@ -34,19 +34,19 @@ function rememberColor(color: string) {
 
 const Swatch = styled.button`
   flex: none;
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 1px solid #3a434f;
+  border: 1px solid var(--ant-color-border);
   border-radius: 4px;
   /* A checkerboard under the color shows its transparency. */
   background:
     linear-gradient(var(--color), var(--color)),
-    repeating-conic-gradient(#3a434f 0 25%, #161b22 0 50%) 0 0 / 8px 8px;
+    repeating-conic-gradient(var(--ant-color-border) 0 25%, var(--ant-color-bg-elevated) 0 50%) 0 0 / 8px 8px;
   cursor: pointer;
 
   &[aria-pressed="true"] {
-    outline: 2px solid #58a6ff;
+    outline: 2px solid var(--ant-color-primary);
     outline-offset: 1px;
   }
 `;
@@ -56,9 +56,9 @@ const Popover = styled.div`
   flex-direction: column;
   gap: 8px;
   padding: 10px;
-  border: 1px solid #3a434f;
-  border-radius: 8px;
-  background: #161b22;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-elevated);
 
   & .react-colorful {
     width: 100%;
@@ -127,9 +127,9 @@ export function ColorField({ id, value, onChange, theme, themeSwatches = true, p
         <Swatch type="button" style={{ "--color": shown ?? "transparent" } as CSSProperties} onClick={toggle} aria-label="Pick a color" aria-expanded={open} />
         <Input id={id} type="text" value={colorInputText(value)} onChange={type} placeholder={placeholder} spellCheck={false} />
         {clearable && value !== undefined && (
-          <SmallButton type="button" onClick={clear} aria-label="Clear the color">
+          <PanelButton type="button" onClick={clear} aria-label="Clear the color">
             ×
-          </SmallButton>
+          </PanelButton>
         )}
       </Inline>
       {open && (
@@ -151,9 +151,9 @@ export function ColorField({ id, value, onChange, theme, themeSwatches = true, p
               ))}
             </Swatches>
           )}
-          <SmallButton type="button" onClick={toggle}>
+          <PanelButton type="button" onClick={toggle}>
             Done
-          </SmallButton>
+          </PanelButton>
         </Popover>
       )}
     </div>

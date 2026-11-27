@@ -5,7 +5,7 @@ import type { BarOptions, DataBinding, GaugeOptions, IconRef, ReadoutOptions, Te
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
 import { IconField } from "./IconField";
-import { CheckField, Hint, Inline, Input, NumberField, PanelSection, Row, SelectField, SmallButton, TextField, type Option } from "./controls";
+import { CheckField, Hint, Inline, Input, NumberField, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
 import { withDefaultRange, withPatch } from "./ops";
 import { fieldAt, suggestType, typesFor, type FieldNode, type ValueKind } from "./schema";
 import { useSchema } from "./useServerData";
@@ -34,9 +34,9 @@ const TYPE_LABELS: Record<WidgetType, string> = {
 
 const Preview = styled.output`
   padding: 4px 8px;
-  border-radius: 5px;
-  background: #0f1216;
-  color: #3dd68c;
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-layout);
+  color: var(--ant-color-success);
   font-family: ui-monospace, monospace;
   font-size: 12px;
   white-space: pre-wrap;
@@ -97,9 +97,9 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
         {suggestion && (
           <Hint>
             A {TYPE_LABELS[widget.type].toLowerCase()} can't show this field.{" "}
-            <SmallButton type="button" onClick={useSuggestion}>
+            <PanelButton type="button" onClick={useSuggestion}>
               Make it a {TYPE_LABELS[suggestion].toLowerCase()}
-            </SmallButton>
+            </PanelButton>
           </Hint>
         )}
         <Row label="Text">{(id) => <TextField id={id} value={widget.text} onChange={onText} placeholder="e.g. GEAR or {value}" />}</Row>
@@ -207,9 +207,9 @@ function RangeFields({ binding, ctx, theme, onPatch }: RangeProps) {
         <ZoneEditor key={i} index={i} zone={zone} zones={zones} theme={theme} onChange={setZones} />
       ))}
       <Inline>
-        <SmallButton type="button" onClick={addZone}>
+        <PanelButton type="button" onClick={addZone}>
           Add a zone
-        </SmallButton>
+        </PanelButton>
       </Inline>
     </>
   );
@@ -229,9 +229,9 @@ function ZoneEditor({ index, zone, zones, theme, onChange }: { index: number; zo
       <NumberField value={zone.from} onChange={onFrom} placeholder="from" />
       <NumberField value={zone.to} onChange={onTo} placeholder="to" />
       <ColorField value={zone.color} onChange={onColor} theme={theme} clearable={false} />
-      <SmallButton type="button" onClick={remove} aria-label={`Remove zone ${index + 1}`}>
+      <PanelButton type="button" onClick={remove} aria-label={`Remove zone ${index + 1}`}>
         ×
-      </SmallButton>
+      </PanelButton>
     </ZoneRow>
   );
 }

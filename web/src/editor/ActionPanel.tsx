@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import type { InputAction, KeyCombo } from "../layout/types";
 import { ACTION_KINDS, actionOfKind, actionProblems, EMPTY_COMBO, LIMITS, type ActionKind } from "./actions";
 import type { PanelProps } from "./ContentPanel";
-import { Hint, Inline, NumberField, PanelSection, Problems, Row, SelectField, SmallButton, type Option } from "./controls";
+import { Hint, Inline, NumberField, PanelSection, Problems, Row, SelectField, PanelButton, type Option } from "./controls";
 import { KeyComboField } from "./KeyComboField";
 import { useKeyNames } from "./useServerData";
 
@@ -13,14 +13,14 @@ const Step = styled.div`
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  border: 1px solid #2a313b;
-  border-radius: 6px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
 
   & > header {
     display: flex;
     align-items: center;
     gap: 6px;
-    color: #9aa5b1;
+    color: var(--ant-color-text-secondary);
     font-size: 12px;
   }
   & > header > span {
@@ -122,9 +122,9 @@ function SequenceFields({ action, keys, onChange }: FieldsProps<Sequence>) {
         <StepFields key={i} index={i} steps={action.steps} keys={keys} onChange={setSteps} />
       ))}
       <Inline>
-        <SmallButton type="button" onClick={add} disabled={action.steps.length >= LIMITS.maxSequenceSteps}>
+        <PanelButton type="button" onClick={add} disabled={action.steps.length >= LIMITS.maxSequenceSteps}>
           Add a step
-        </SmallButton>
+        </PanelButton>
       </Inline>
     </>
   );
@@ -154,15 +154,15 @@ function StepFields({ index, steps, keys, onChange }: StepProps) {
     <Step>
       <header>
         <span>Step {index + 1}</span>
-        <SmallButton type="button" onClick={up} disabled={index === 0} aria-label="Move up">
+        <PanelButton type="button" onClick={up} disabled={index === 0} aria-label="Move up">
           ↑
-        </SmallButton>
-        <SmallButton type="button" onClick={down} disabled={index === steps.length - 1} aria-label="Move down">
+        </PanelButton>
+        <PanelButton type="button" onClick={down} disabled={index === steps.length - 1} aria-label="Move down">
           ↓
-        </SmallButton>
-        <SmallButton type="button" onClick={remove} disabled={steps.length === 1} aria-label={`Remove step ${index + 1}`}>
+        </PanelButton>
+        <PanelButton type="button" onClick={remove} disabled={steps.length === 1} aria-label={`Remove step ${index + 1}`}>
           ×
-        </SmallButton>
+        </PanelButton>
       </header>
       <Row label="Wait (ms)">{(id) => <NumberField id={id} value={step.delayMs} onChange={onDelay} min={0} max={LIMITS.maxStepDelayMs} integer />}</Row>
       <KeyComboField value={step.keys} onChange={onKeys} keys={keys} label={`Step ${index + 1} key`} />

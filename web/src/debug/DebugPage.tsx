@@ -3,22 +3,23 @@ import { useEffect, useState } from "react";
 import { EventsPanel } from "../components/EventsPanel";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBar } from "../components/StatusBar";
+import { AppShell } from "../ui/AppShell";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow, useTelemetry } from "../useTelemetry";
 
 const EVENTS = "events";
 
-const Main = styled.main<{ fullscreen: boolean }>`
+const Main = styled.div<{ fullscreen: boolean }>`
   display: grid;
   grid-template-columns: ${(p) => (p.fullscreen ? "1fr" : "repeat(auto-fill, minmax(360px, 1fr))")};
   align-items: start;
   gap: 12px;
-  padding: 12px 16px ${(p) => (p.fullscreen ? "12px" : "24px")};
+  padding: 0;
 `;
 
 const Empty = styled.p`
   grid-column: 1 / -1;
-  color: #6e7681;
+  color: var(--ant-color-text-tertiary);
 `;
 
 function readHash(): string | null {
@@ -78,8 +79,10 @@ export function DebugPage() {
   const showEvents = status !== null && (active === null || active === EVENTS);
 
   return (
-    <>
-      <StatusBar status={status} streamState={streamState} paused={paused} onTogglePause={togglePause} now={now} />
+    <AppShell
+      wide
+      subheader={<StatusBar status={status} streamState={streamState} paused={paused} onTogglePause={togglePause} now={now} />}
+    >
       <Main fullscreen={active !== null}>
         {status === null && <Empty>Connecting to the server…</Empty>}
         {visibleSections.map((name) => (
@@ -101,6 +104,6 @@ export function DebugPage() {
           />
         )}
       </Main>
-    </>
+    </AppShell>
   );
 }

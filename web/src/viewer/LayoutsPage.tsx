@@ -1,53 +1,15 @@
-import styled from "@emotion/styled";
+import { EditOutlined } from "@ant-design/icons";
+import { App, Card, Empty, Flex, List, Spin, Typography } from "antd";
 import { Link } from "react-router";
-import { Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
 import { useHub } from "../hub/HubProvider";
 import { useScreenReport } from "../hub/useScreenReport";
+import { AppShell, Intro } from "../ui/AppShell";
+import { LinkButton } from "../ui/LinkButton";
+import { LinkRow, RowLink } from "../ui/LinkRow";
+import { useNotice } from "../ui/notices";
+import { useClientKind } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLayouts } from "./useLayouts";
-
-const List = styled.ul`
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  & > li {
-    display: flex;
-    gap: 6px;
-  }
-  & a {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid #2a313b;
-    border-radius: 8px;
-    background: #0f1216;
-    color: #e6edf3;
-    font-size: 17px;
-    text-decoration: none;
-  }
-  & a:first-of-type {
-    flex: 1;
-  }
-  & a:hover {
-    border-color: #58a6ff;
-  }
-  & span {
-    margin-left: auto;
-    color: #9aa5b1;
-    font-size: 13px;
-  }
-  /* "Edit": smaller, beside the layout. */
-  & a + a {
-    align-items: center;
-    color: #9aa5b1;
-    font-size: 13px;
-  }
-`;
 
 /** The layouts on the PC, to pick one to view. */
 export function LayoutsPage() {
@@ -55,52 +17,74 @@ export function LayoutsPage() {
   useScreenReport();
   const { state } = useHub();
   const { layouts, error } = useLayouts();
+  const local = useClientKind() === "local";
+  const { notification } = App.useApp();
+  useNotice(
+    notification,
+    "layouts-unpaired",
+    state === "unpaired"
+      ? {
+          tone: "warning",
+          title: "This device is not paired with the PC.",
+          actions: (
+            <LinkButton type="primary" to="/pair">
+              Pair it
+            </LinkButton>
+          ),
+        }
+      : null,
+  );
+  useNotice(notification, "layouts-error", error ? { tone: "warning", title: `Can't load the layouts (${error}).` } : null);
 
   return (
-    <>
-      <Bar>
-        <h1>Layouts</h1>
-        <nav>
-          <Link to="/edit">Edit layouts</Link>
-        </nav>
-      </Bar>
-      <Main>
-        <Intro>
-          Pick a layout to use on this device. Layouts are stored on the PC, in <code>%APPDATA%\sc-data-tunnel\layouts</code>
-          ; changes to them show up here straight away.
-        </Intro>
-        {state === "unpaired" && (
-          <Notice>
-            This device is not paired with the PC. <a href="/pair">Pair it</a>
-          </Notice>
-        )}
-        {error && <Notice>Can't load the layouts ({error}).</Notice>}
-        <Panel>
+    <AppShell title="Layouts" extra={local && <LinkButton to="/edit">Edit layouts</LinkButton>}>
+      <Intro>
+        Pick a layout to use on this device. Layouts are stored on the PC, in{" "}
+        <Typography.Text code>%APPDATA%\sc-data-tunnel\layouts</Typography.Text>; changes to them show up here straight away.
+      </Intro>
+      <Flex vertical gap={16}>
+        <Card>
           {layouts === null ? (
-            <Muted>Loading…</Muted>
+            <Spin />
           ) : layouts.length === 0 ? (
-            <Muted>
-              No layouts yet. Create one in the <Link to="/edit">editor</Link>, or for a device on the PC's devices page.
-            </Muted>
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={
+                local ? (
+                  <>
+                    No layouts yet. Create one in the <Link to="/edit">editor</Link>, or for a device on the <Link to="/devices">devices page</Link>.
+                  </>
+                ) : (
+                  "No layouts yet. Create one on the PC."
+                )
+              }
+            />
           ) : (
-            <List>
-              {layouts.map((l) => (
-                <li key={l.id}>
-                  <Link to={`/view/${encodeURIComponent(l.id)}`}>
+            <List
+              dataSource={layouts}
+              rowKey="id"
+              renderItem={(l) => (
+                <LinkRow
+                  actions={[
+                    local && (
+                      <LinkButton key="edit" icon={<EditOutlined />} to={`/edit/${encodeURIComponent(l.id)}`} aria-label={`Edit ${l.name}`}>
+                        Edit
+                      </LinkButton>
+                    ),
+                  ].filter(Boolean)}
+                >
+                  <RowLink className="row-link" to={`/view/${encodeURIComponent(l.id)}`}>
                     {l.name}
-                    <span>
-                      {l.pages} page{l.pages === 1 ? "" : "s"}
-                    </span>
-                  </Link>
-                  <Link to={`/edit/${encodeURIComponent(l.id)}`} aria-label={`Edit ${l.name}`}>
-                    Edit
-                  </Link>
-                </li>
-              ))}
-            </List>
+                  </RowLink>
+                  <Typography.Text type="secondary">
+                    {l.pages} page{l.pages === 1 ? "" : "s"}
+                  </Typography.Text>
+                </LinkRow>
+              )}
+            />
           )}
-        </Panel>
-      </Main>
-    </>
+        </Card>
+      </Flex>
+    </AppShell>
   );
 }

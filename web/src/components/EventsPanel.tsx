@@ -13,7 +13,7 @@ const List = styled.ol<{ fullscreen: boolean }>`
 `;
 
 const Row = styled.li`
-  border-bottom: 1px solid #21262d;
+  border-bottom: 1px solid var(--ant-color-split);
 
   &:last-child {
     border-bottom: none;
@@ -23,7 +23,7 @@ const Row = styled.li`
 const Time = styled.div`
   padding: 6px 12px 0;
   font-size: 11px;
-  color: #6e7681;
+  color: var(--ant-color-text-tertiary);
 `;
 
 const EventJson = styled(JsonBlock)`

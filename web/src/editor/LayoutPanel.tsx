@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fitGrid } from "../layout/fit";
 import type { GridSize, Layout } from "../layout/types";
-import { Hint, Inline, NumberField, PanelSection, Problems, Row, SmallButton, TextField } from "./controls";
+import { Hint, Inline, NumberField, PanelSection, Problems, Row, PanelButton, TextField } from "./controls";
 import { outsideGrid, setGrid, setName } from "./ops";
 import { ThemeSection } from "./ThemeSection";
 
@@ -56,9 +56,9 @@ export function LayoutPanel({ layout, apply }: Props) {
               Made for {target.deviceName ?? "a screen"} in {target.orientation}, {target.width}×{target.height} px.
             </Hint>
             <Inline>
-              <SmallButton type="button" onClick={fit}>
+              <PanelButton type="button" onClick={fit}>
                 Fit the grid to that screen
-              </SmallButton>
+              </PanelButton>
             </Inline>
           </>
         )}

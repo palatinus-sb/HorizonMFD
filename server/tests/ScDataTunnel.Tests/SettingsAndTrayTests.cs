@@ -241,9 +241,9 @@ public class TrayStatusTests
         static SetupReport Report(params string[] statuses) =>
             new(statuses.Select((s, i) => new SetupCheck($"c{i}", s, "t", "d", [])).ToArray(), null, true);
 
-        Assert.Equal("/edit", TrayStatus.OpenTarget(null));
+        Assert.Equal("/", TrayStatus.OpenTarget(null));
         Assert.Equal("/setup", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Failed, CheckStatus.Skipped)));
-        Assert.Equal("/edit", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Waiting, CheckStatus.Skipped)));
+        Assert.Equal("/", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Waiting, CheckStatus.Skipped)));
     }
 }
 

@@ -1,11 +1,12 @@
 import styled from "@emotion/styled";
-import { useState, type MouseEvent } from "react";
+import { Tabs as AntTabs } from "antd";
+import { useState } from "react";
 import { groupOf, isGroupDisabled } from "../layout/groups";
 import { INTERACTIVE_TYPES, type Layout, type Page, type WidgetType } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ActionPanel } from "./ActionPanel";
 import { ContentPanel, type WidgetPatch } from "./ContentPanel";
-import { SmallButton } from "./controls";
+import { PanelButton } from "./controls";
 import { GroupPanel, MultiPanel } from "./GroupPanel";
 import { LayoutPanel } from "./LayoutPanel";
 import { LookPanel } from "./LookPanel";
@@ -18,8 +19,8 @@ const Aside = styled.aside`
   flex-direction: column;
   min-height: 0;
   overflow-y: auto;
-  border-left: 1px solid #1c2128;
-  background: #0f1216;
+  border-left: 1px solid var(--ant-color-border);
+  background: var(--ant-color-bg-container);
 `;
 
 const Header = styled.header`
@@ -27,7 +28,7 @@ const Header = styled.header`
   align-items: center;
   gap: 6px;
   padding: 10px 12px;
-  border-bottom: 1px solid #1c2128;
+  border-bottom: 1px solid var(--ant-color-split);
 
   & > strong {
     flex: 1;
@@ -38,29 +39,16 @@ const Header = styled.header`
     white-space: nowrap;
   }
   & > strong > small {
-    color: #7d8590;
+    color: var(--ant-color-text-tertiary);
     font-weight: normal;
   }
 `;
 
-const Tabs = styled.nav`
-  display: flex;
-  border-bottom: 1px solid #1c2128;
+const Tabs = styled(AntTabs)`
+  flex: none;
 
-  & > button {
-    flex: 1;
-    padding: 7px 4px;
-    border: none;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: #9aa5b1;
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
-  }
-  & > button[aria-selected="true"] {
-    border-bottom-color: #58a6ff;
-    color: #e6edf3;
+  & .ant-tabs-nav {
+    margin: 0;
   }
 `;
 
@@ -84,7 +72,7 @@ export function Inspector({ layout, page, ctx }: Props) {
   const select = useEditor((s) => s.select);
   const [tab, setTab] = useState<Tab>("content");
 
-  const onTab = (e: MouseEvent<HTMLButtonElement>) => setTab(e.currentTarget.dataset.tab as Tab);
+  const onTab = (key: string) => setTab(key as Tab);
   const id = widget?.id;
   const onPatch = (patch: WidgetPatch, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`);
   const onChangeType = (type: WidgetType) => id && apply((l) => changeType(l, id, type));
@@ -112,9 +100,9 @@ export function Inspector({ layout, page, ctx }: Props) {
           <strong>
             {group.title || group.id} <small>group</small>
           </strong>
-          <SmallButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
+          <PanelButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
             ×
-          </SmallButton>
+          </PanelButton>
         </Header>
         <GroupPanel layout={layout} page={page} group={group} ctx={ctx} />
       </Aside>
@@ -146,32 +134,27 @@ export function Inspector({ layout, page, ctx }: Props) {
         <strong>
           {widget.text?.split("\n")[0] || widget.id} <small>{widget.type}</small>
         </strong>
-        <SmallButton type="button" onClick={duplicate} title="Duplicate (Ctrl+D)">
+        <PanelButton type="button" onClick={duplicate} title="Duplicate (Ctrl+D)">
           Duplicate
-        </SmallButton>
-        <SmallButton type="button" onClick={remove} title="Delete (Del)">
+        </PanelButton>
+        <PanelButton type="button" onClick={remove} title="Delete (Del)">
           Delete
-        </SmallButton>
-        <SmallButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
+        </PanelButton>
+        <PanelButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
           ×
-        </SmallButton>
+        </PanelButton>
       </Header>
-      <Tabs role="tablist">
-        <button type="button" role="tab" data-tab="content" aria-selected={shown === "content"} onClick={onTab}>
-          Content
-        </button>
-        <button type="button" role="tab" data-tab="look" aria-selected={shown === "look"} onClick={onTab}>
-          Look
-        </button>
-        {interactive && (
-          <button type="button" role="tab" data-tab="action" aria-selected={shown === "action"} onClick={onTab}>
-            Action
-          </button>
-        )}
-        <button type="button" role="tab" data-tab="states" aria-selected={shown === "states"} onClick={onTab}>
-          States
-        </button>
-      </Tabs>
+      <Tabs
+        centered
+        activeKey={shown}
+        onChange={onTab}
+        items={[
+          { key: "content", label: "Content" },
+          { key: "look", label: "Look" },
+          ...(interactive ? [{ key: "action", label: "Action" }] : []),
+          { key: "states", label: "States" },
+        ]}
+      />
       {shown === "content" && <ContentPanel widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} onChangeType={onChangeType} />}
       {shown === "look" && <LookPanel widget={widget} theme={layout.theme} onPatch={onPatch} />}
       {shown === "action" && <ActionPanel widget={widget} onPatch={onPatch} />}

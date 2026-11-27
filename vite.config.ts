@@ -49,7 +49,7 @@ export default defineConfig({
     sourcemap: true,
   },
   server: {
-    open: "/debug/",
+    open: "/",
     proxy: {
       "/status": apiTarget,
       "/telemetry": apiTarget,

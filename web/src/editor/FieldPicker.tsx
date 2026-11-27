@@ -17,9 +17,9 @@ const Tree = styled.ul`
   padding: 4px 0;
   overflow-x: hidden;
   overflow-y: auto;
-  border: 1px solid #2a313b;
-  border-radius: 6px;
-  background: #0f1216;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-layout);
   list-style: none;
   font-size: 12px;
 
@@ -38,26 +38,26 @@ const NodeButton = styled.button`
   padding: 2px 8px;
   border: none;
   background: transparent;
-  color: #e6edf3;
+  color: var(--ant-color-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    background: #1c2128;
+    background: var(--ant-color-fill-tertiary);
   }
   &:disabled {
-    color: #6e7681;
+    color: var(--ant-color-text-tertiary);
     cursor: default;
   }
   &[aria-current="true"] {
-    background: #11202f;
-    color: #58a6ff;
+    background: var(--ant-color-primary-bg);
+    color: var(--ant-color-primary);
   }
   & > i {
     flex: none;
     width: 10px;
-    color: #6e7681;
+    color: var(--ant-color-text-tertiary);
     font-style: normal;
   }
   /* Long paths (search results) are cut at the start, where they repeat the section. */
@@ -73,12 +73,12 @@ const NodeButton = styled.button`
   }
   & > small {
     flex: none;
-    color: #7d8590;
+    color: var(--ant-color-text-tertiary);
   }
   & > output {
     margin-left: auto;
     overflow: hidden;
-    color: #3dd68c;
+    color: var(--ant-color-success);
     font-family: ui-monospace, monospace;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -88,7 +88,7 @@ const NodeButton = styled.button`
 
 const Empty = styled.li`
   padding: 4px 8px;
-  color: #7d8590;
+  color: var(--ant-color-text-tertiary);
 `;
 
 const KIND_LABEL: Record<ValueKind, string> = {

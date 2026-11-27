@@ -1,9 +1,10 @@
 import styled from "@emotion/styled";
+import { App } from "antd";
 import { useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { customColors, DEFAULT_THEME, ROLE_LABELS, THEME_KEY, THEME_PRESETS, THEME_ROLES, type ThemePreset, type ThemeRole } from "../layout/theme";
 import type { Layout } from "../layout/types";
 import { ColorField } from "./ColorField";
-import { Hint, Inline, Input, PanelSection, Row, SmallButton } from "./controls";
+import { Hint, Inline, Input, PanelSection, Row, PanelButton } from "./controls";
 import { applyPreset, newThemeColorName, removeThemeColor, renameThemeColor, setThemeColor, themeColorUses } from "./ops";
 
 const Named = styled.div`
@@ -43,9 +44,9 @@ export function ThemeSection({ layout, apply }: Props) {
         <NamedColor key={key} name={key} color={color} layout={layout} apply={apply} />
       ))}
       <Inline>
-        <SmallButton type="button" onClick={add}>
+        <PanelButton type="button" onClick={add}>
           Add color
-        </SmallButton>
+        </PanelButton>
       </Inline>
       <Hint>Pick a theme color in any color field (the first swatches) and the widget follows the theme when the color changes.</Hint>
     </PanelSection>
@@ -55,9 +56,9 @@ export function ThemeSection({ layout, apply }: Props) {
 function PresetButton({ preset, onPick }: { preset: ThemePreset; onPick: (preset: ThemePreset) => void }) {
   const pick = () => onPick(preset);
   return (
-    <SmallButton type="button" onClick={pick} title={`Use the ${preset.name} colors`}>
+    <PanelButton type="button" onClick={pick} title={`Use the ${preset.name} colors`}>
       {preset.name}
-    </SmallButton>
+    </PanelButton>
   );
 }
 
@@ -73,6 +74,7 @@ function RoleRow({ role, layout, apply }: { role: ThemeRole } & Props) {
 function NamedColor({ name, color, layout, apply }: { name: string; color: string } & Props) {
   // The name is committed on Enter or leaving the box, so the references aren't renamed per keystroke.
   // A rename changes the key, so the box starts over with the new name.
+  const { modal } = App.useApp();
   const [text, setText] = useState(name);
   const taken = text !== name && (layout.theme?.[text] !== undefined || (THEME_ROLES as readonly string[]).includes(text));
   const invalid = !THEME_KEY.test(text) || taken;
@@ -89,17 +91,27 @@ function NamedColor({ name, color, layout, apply }: { name: string; color: strin
   const onColor = (next: string | undefined) => next !== undefined && apply((l) => setThemeColor(l, name, next), `theme.${name}`);
   const remove = () => {
     const uses = themeColorUses(layout, name);
-    if (uses > 0 && !window.confirm(`Remove "${name}"? ${uses} color${uses === 1 ? "" : "s"} in this layout use it; they keep ${color} as a fixed color.`)) return;
-    apply((l) => removeThemeColor(l, name));
+    const removeIt = () => apply((l) => removeThemeColor(l, name));
+    if (uses === 0) {
+      removeIt();
+      return;
+    }
+    modal.confirm({
+      title: `Remove "${name}"?`,
+      content: `${uses} color${uses === 1 ? "" : "s"} in this layout use it; they keep ${color} as a fixed color.`,
+      okText: "Remove",
+      okButtonProps: { danger: true },
+      onOk: removeIt,
+    });
   };
 
   return (
     <Named>
       <Input type="text" value={text} onChange={onText} onBlur={commit} onKeyDown={onKey} aria-label="Color name" aria-invalid={invalid || undefined} maxLength={32} spellCheck={false} />
       <ColorField value={color} onChange={onColor} theme={layout.theme} themeSwatches={false} clearable={false} />
-      <SmallButton type="button" onClick={remove} aria-label={`Remove ${name}`}>
+      <PanelButton type="button" onClick={remove} aria-label={`Remove ${name}`}>
         ×
-      </SmallButton>
+      </PanelButton>
     </Named>
   );
 }

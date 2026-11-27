@@ -34,8 +34,8 @@ The app is a .NET 10 program in [server/](server/) (see [docs/PLAN.md](docs/PLAN
 that runs in the system tray. The tray icon
 is green while frames arrive, amber when connected without recent frames, and red while waiting for
 the game. Its tooltip shows the detected channel and build; while red, it names the first failing
-setup check. Left click opens the setup page while a setup check fails, otherwise the layout list
-(`/edit`). The right-click menu shows the app version and a live status line, and has *Open sc-data-tunnel*
+setup check. Left click opens the setup page while a setup check fails, otherwise the home page
+(`/`), which links to every other page. The right-click menu shows the app version and a live status line, and has *Open sc-data-tunnel*
 (same as left click), *Open editor*, *Open viewer*, *Settings…*, *Open debug page*, *Setup / diagnostics*, *Copy page address*,
 *Pair a device…*, *Open log folder*, *Start with Windows* (off by default), *Check for updates* (installed copies
 only), *Restart sc-data-tunnel* (applies changed settings) and *Exit*. Started with
@@ -250,10 +250,15 @@ A live view of every section (pretty-printed JSON), the event log, and connectio
   calls to the app on `HTTP_PORT` (run it with `--headless`). `yarn typecheck` and `yarn test`
   check the web code.
 
-The source is a Vite + React app in [web/](web/), routed with React Router (`/debug/`, `/setup`, `/devices`, `/pair`, `/view`, `/edit`, `/settings`)
-and built with base `/`, so its files are served from `/assets/`. It receives live data from `/telemetry/stream`
+The source is a Vite + React app in [web/](web/), routed with React Router (`/`, `/debug/`, `/setup`, `/devices`, `/pair`, `/view`, `/edit`, `/settings`)
+and built with base `/`, so its files are served from `/assets/`. Every page is loaded when opened. The pages use
+[Ant Design](https://ant.design) components with one dark theme ([web/src/ui/](web/src/ui/)); widgets don't.
+The home page (`/`) has a card for each page, and the pages on the PC share a header with the app's menu.
+Phones and tablets only see the layouts there.
+
+The debug page receives live data from `/telemetry/stream`
 (Server-Sent Events) and has a pause button to freeze the view while inspecting values.
-Values that change are highlighted for 1 s. The ⛶ button on a card shows that section fullscreen
+Values that change are highlighted for 1 s. The fullscreen button on a card shows that section fullscreen
 (also reachable directly via the URL hash, e.g. `/debug/#vehicle`); `Esc` or ✕ returns to the grid.
 
 ## Endpoints
@@ -264,7 +269,7 @@ A section's unset nested messages are left out rather than sent as `null`.
 
 | Endpoint                          | Returns |
 | --------------------------------- | ------- |
-| `GET /`                           | List of available endpoints |
+| `GET /api`                        | List of available endpoints |
 | `GET /status`                     | `connected`, `lastFrameAt`, `framesReceived`, `connectedSince`, `lastError` |
 | `GET /telemetry`                  | Status plus every section |
 | `GET /telemetry/<section>`        | `{ data, updatedAt, connected }` for one section, e.g. `vehicle`, `weapons`, `actor`, `turret`, `force-feedback` (snake_case also accepted) |
@@ -280,6 +285,7 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `DELETE /devices/<id>` | This PC only, with `X-Sc-Data-Tunnel: 1`: revokes a device (`204`) |
 | `GET /pair/status`     | `client` (`local`, `paired` or `anonymous`), `name`, `suggestedName` |
 | `POST /pair/claim`     | JSON `{ code, name?, screen? }` (`screen`: `screenWidth`, `screenHeight`, `pixelRatio`; a bad one is ignored). Sets the token cookie and returns `{ id, name, token }`, or `401` |
+| `GET /`                           | Home page: a card for each page |
 | `GET /debug/`                     | Debug page |
 | `GET /setup`           | Setup page |
 | `GET /devices`, `GET /pair` | Devices page (this PC), pairing page (other devices) |

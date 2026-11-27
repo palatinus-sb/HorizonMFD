@@ -1,9 +1,11 @@
 import styled from "@emotion/styled";
+import { CONTROL_BORDER } from "../ui/theme";
+import { App } from "antd";
 import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { deleteImage, errorMessage, listImages, uploadImage, type ImageInfo } from "../api";
 import { iconImage, imageUrl, layoutUsesImage } from "../layout/icons";
 import type { IconRef } from "../layout/types";
-import { Hint, Row, SmallButton } from "./controls";
+import { Hint, Row, PanelButton } from "./controls";
 import { useEditor } from "./store";
 
 // A widget's icon (or a state's): none, or an image uploaded to the PC (GET/POST /images).
@@ -28,16 +30,16 @@ const Pick = styled.button`
   width: 100%;
   aspect-ratio: 1;
   padding: 4px;
-  border: 1px solid #3a434f;
-  border-radius: 6px;
-  background: #0f1216;
+  border: ${CONTROL_BORDER}px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-bg-layout);
   cursor: pointer;
 
   &[aria-pressed="true"] {
-    border-color: #58a6ff;
-    box-shadow: 0 0 0 1px #58a6ff;
+    border-color: var(--ant-color-primary);
+    box-shadow: 0 0 0 1px var(--ant-color-primary);
   }
-  color: #9aa5b1;
+  color: var(--ant-color-text-secondary);
   font-size: 11px;
   text-align: center;
 
@@ -50,27 +52,27 @@ const Pick = styled.button`
 
 const Remove = styled.button`
   position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 18px;
-  height: 18px;
+  top: -7px;
+  right: -7px;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: 1px solid #3a434f;
+  border: ${CONTROL_BORDER}px solid var(--ant-color-border);
   border-radius: 50%;
-  background: #21262d;
-  color: #e6edf3;
+  background: var(--ant-color-fill-secondary);
+  color: var(--ant-color-text);
   font-size: 11px;
   line-height: 1;
   cursor: pointer;
 
   &:hover {
-    border-color: #f85149;
+    border-color: var(--ant-color-error);
   }
 `;
 
 const ErrorText = styled.p`
   margin: 0;
-  color: #ff9492;
+  color: var(--ant-color-error-text);
   font-size: 12px;
 `;
 
@@ -87,6 +89,7 @@ interface Props {
 
 /** Picks an icon from the uploaded images, with upload and remove. */
 export function IconField({ value, onChange, noneLabel = "None" }: Props) {
+  const { modal } = App.useApp();
   const selected = iconImage(value);
   const [images, setImages] = useState<ImageInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -125,16 +128,23 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
 
   const onNone = () => onChange(undefined);
   const onPick = (e: MouseEvent<HTMLButtonElement>) => onChange({ image: e.currentTarget.dataset.name! });
-  const onRemove = async (e: MouseEvent<HTMLButtonElement>) => {
+  const onRemove = (e: MouseEvent<HTMLButtonElement>) => {
     const name = e.currentTarget.dataset.name!;
     const used = layout && layoutUsesImage(layout, name);
     const question = used
-      ? `Remove ${name} from the PC? This layout uses it, and so may others: those icons will be blank.`
-      : `Remove ${name} from the PC? Other layouts that use it will show a blank icon.`;
-    if (!window.confirm(question)) return;
-    setError(await deleteImage(name));
-    if (name === selected) onChange(undefined);
-    await reload();
+      ? "It is removed from the PC. This layout uses it, and so may others: those icons will be blank."
+      : "It is removed from the PC. Other layouts that use it will show a blank icon.";
+    modal.confirm({
+      title: `Remove ${name}?`,
+      content: question,
+      okText: "Remove",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setError(await deleteImage(name));
+        if (name === selected) onChange(undefined);
+        await reload();
+      },
+    });
   };
 
   return (
@@ -142,9 +152,9 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
       <Row label="Icon">
         {(id) => (
           <>
-            <SmallButton id={id} type="button" onClick={openFiles} disabled={busy}>
+            <PanelButton id={id} type="button" onClick={openFiles} disabled={busy}>
               {busy ? "Uploading…" : "Upload…"}
-            </SmallButton>
+            </PanelButton>
             <HiddenInput ref={fileInput} type="file" accept={ACCEPT} multiple onChange={onFiles} />
           </>
         )}

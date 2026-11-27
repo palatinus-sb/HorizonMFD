@@ -4,7 +4,7 @@ import type { Condition, Group, GroupFrame, Layout, Page } from "../layout/types
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
-import { Hint, Inline, PanelSection, Row, SelectField, SmallButton, TextField, type Option } from "./controls";
+import { Hint, Inline, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
 import { deleteGroup, groupBoxFor, groupWidgets, updateGroup, withPatch } from "./ops";
 import { useEditor } from "./store";
 
@@ -70,12 +70,12 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
           resize the frame only.
         </Hint>
         <Inline>
-          <SmallButton type="button" onClick={pickMembers} disabled={members.length === 0}>
+          <PanelButton type="button" onClick={pickMembers} disabled={members.length === 0}>
             Select its widgets
-          </SmallButton>
-          <SmallButton type="button" onClick={ungroup} title="Removes the frame; the widgets stay (Del)">
+          </PanelButton>
+          <PanelButton type="button" onClick={ungroup} title="Removes the frame; the widgets stay (Del)">
             Ungroup
-          </SmallButton>
+          </PanelButton>
         </Inline>
       </PanelSection>
       <PanelSection>
@@ -121,12 +121,12 @@ export function MultiPanel({ layout, page, ids }: MultiProps) {
       <h3>{ids.length} widgets selected</h3>
       <Hint>Ctrl- or Shift-click widgets to add them to the selection or take them out.</Hint>
       <Inline>
-        <SmallButton type="button" onClick={group} disabled={!box}>
+        <PanelButton type="button" onClick={group} disabled={!box}>
           Group
-        </SmallButton>
-        <SmallButton type="button" onClick={clear}>
+        </PanelButton>
+        <PanelButton type="button" onClick={clear}>
           Clear selection
-        </SmallButton>
+        </PanelButton>
       </Inline>
       {!box && <Hint>They can't be grouped here: a frame around them would overlap another group.</Hint>}
       <Hint>Del deletes them all.</Hint>

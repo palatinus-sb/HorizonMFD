@@ -30,7 +30,7 @@ const EditCell = styled(WidgetCell)`
 
   &[data-selected="true"] {
     z-index: 1;
-    outline: 2px solid #58a6ff;
+    outline: 2px solid var(--ant-color-primary);
     outline-offset: 2px;
   }
   &[data-dragging="true"] {
@@ -40,7 +40,7 @@ const EditCell = styled(WidgetCell)`
 
 const EditGroup = styled(GroupFrame)`
   &[data-selected="true"] {
-    outline: 2px solid #58a6ff;
+    outline: 2px solid var(--ant-color-primary);
     outline-offset: 1px;
   }
   &[data-dragging="true"] {
@@ -61,22 +61,22 @@ const HandleDot = styled.span`
   width: 10px;
   height: 10px;
   margin: -5px 0 0 -5px;
-  border: 1px solid #0b0e12;
+  border: 1px solid var(--ant-color-bg-layout);
   border-radius: 2px;
-  background: #58a6ff;
+  background: var(--ant-color-primary);
   touch-action: none;
   pointer-events: auto;
 `;
 
 const Ghost = styled.div`
   z-index: 3;
-  border: 2px dashed #3dd68c;
+  border: 2px dashed var(--ant-color-success);
   border-radius: 6px;
   background: rgba(61, 214, 140, 0.12);
   pointer-events: none;
 
   &[data-ok="false"] {
-    border-color: #f85149;
+    border-color: var(--ant-color-error);
     background: rgba(248, 81, 73, 0.14);
   }
   &[data-kind="group"] {

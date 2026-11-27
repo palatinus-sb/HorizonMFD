@@ -40,24 +40,24 @@ const Item = styled.div`
   flex-direction: column;
   gap: 6px;
   padding: 6px 0 6px 8px;
-  border-left: 2px solid #2a313b;
+  border-left: 2px solid var(--ant-color-border);
 
   &[data-group="true"] {
     padding: 8px;
-    border: 1px solid #2a313b;
-    border-radius: 6px;
+    border: 1px solid var(--ant-color-border);
+    border-radius: var(--ant-border-radius);
   }
 `;
 
 const Now = styled.span`
   flex: none;
   min-width: 46px;
-  color: #7d8590;
+  color: var(--ant-color-text-tertiary);
   font-size: 11px;
   text-align: right;
 
   &[data-match="true"] {
-    color: #3dd68c;
+    color: var(--ant-color-success);
   }
 `;
 

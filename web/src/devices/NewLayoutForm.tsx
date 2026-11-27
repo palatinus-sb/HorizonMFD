@@ -1,10 +1,10 @@
 import styled from "@emotion/styled";
+import { Button, Input, Radio, Typography, type RadioChangeEvent } from "antd";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage, putLayout } from "../api";
 import { fitGrid, newLayoutFor, orientationOf, slugify, uniqueId, type Size } from "../layout/fit";
 import type { LayoutSummary, LayoutTarget, Orientation } from "../layout/types";
-import { ActionButton } from "../setup/CheckRow";
 
 const Form = styled.form`
   display: flex;
@@ -13,36 +13,14 @@ const Form = styled.form`
   gap: 8px 12px;
   margin-top: 8px;
   padding: 10px 12px;
-  border: 1px solid #2a313b;
-  border-radius: 6px;
-  background: #161b22;
-  font-size: 13px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-fill-quaternary);
 
-  & input[type="text"] {
+  & > input {
     flex: 1;
     min-width: 160px;
-    padding: 5px 8px;
-    border: 1px solid #3a434f;
-    border-radius: 6px;
-    background: #0f1216;
-    color: inherit;
-    font: inherit;
   }
-  & label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  & output {
-    color: #9aa5b1;
-  }
-  & a {
-    color: #58a6ff;
-  }
-`;
-
-const ErrorText = styled.span`
-  color: #ff9492;
 `;
 
 interface Props {
@@ -76,6 +54,11 @@ function oriented(screen: Size, orientation: Orientation): Size {
   return orientation === "portrait" ? { width: short, height: long } : { width: long, height: short };
 }
 
+const ORIENTATIONS = [
+  { value: "landscape", label: "Landscape" },
+  { value: "portrait", label: "Portrait" },
+];
+
 /**
  * "New layout for this screen": an empty layout whose grid fits the whole screen, in the chosen
  * orientation, at a touch-friendly cell size (fit.ts). The viewer keeps that orientation (it locks
@@ -95,7 +78,7 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
     setName(e.target.value);
     setNameEdited(true);
   };
-  const onOrientation = (e: ChangeEvent<HTMLInputElement>) => {
+  const onOrientation = (e: RadioChangeEvent) => {
     const next = e.target.value as Orientation;
     setOrientation(next);
     if (!nameEdited) setName(`${deviceName} ${next}`);
@@ -122,32 +105,21 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
 
   return (
     <Form onSubmit={submit}>
-      <input type="text" value={name} onChange={onName} aria-label="Layout name" maxLength={80} />
-      {rotatable && (
-        <>
-          <label>
-            <input type="radio" name="orientation" value="landscape" checked={orientation === "landscape"} onChange={onOrientation} />{" "}
-            Landscape
-          </label>
-          <label>
-            <input type="radio" name="orientation" value="portrait" checked={orientation === "portrait"} onChange={onOrientation} />{" "}
-            Portrait
-          </label>
-        </>
-      )}
-      <output>
+      <Input value={name} onChange={onName} aria-label="Layout name" maxLength={80} />
+      {rotatable && <Radio.Group optionType="button" options={ORIENTATIONS} value={orientation} onChange={onOrientation} />}
+      <Typography.Text type="secondary">
         {size.width}×{size.height}: {grid.columns} × {grid.rows} cells
-      </output>
-      <ActionButton type="submit" disabled={busy || !name.trim()}>
+      </Typography.Text>
+      <Button type="primary" htmlType="submit" loading={busy} disabled={!name.trim()}>
         Create layout
-      </ActionButton>
+      </Button>
       {result && "id" in result && (
-        <span>
+        <Typography.Text>
           Created. <Link to={`/edit/${encodeURIComponent(result.id)}`}>Edit it</Link> ·{" "}
           <Link to={`/view/${encodeURIComponent(result.id)}`}>Open it</Link>
-        </span>
+        </Typography.Text>
       )}
-      {result && "error" in result && <ErrorText>{result.error}</ErrorText>}
+      {result && "error" in result && <Typography.Text type="danger">{result.error}</Typography.Text>}
     </Form>
   );
 }

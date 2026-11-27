@@ -53,15 +53,16 @@ public sealed class EndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Root_lists_endpoints_with_kebab_case_sections()
+    public async Task Api_lists_endpoints_with_kebab_case_sections()
     {
-        var (status, body, response) = await GetJson("/");
+        var (status, body, response) = await GetJson("/api");
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.Equal("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
         Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
         var endpoints = body.GetProperty("endpoints").EnumerateArray().Select(e => e.GetString()).ToArray();
         Assert.Contains("/telemetry/force-feedback", endpoints);
         Assert.Contains("/debug/", endpoints);
+        Assert.Contains("/", endpoints);
     }
 
     [Fact]
@@ -294,6 +295,10 @@ public sealed class EndpointTests : IAsyncLifetime
         var index = await _http.GetAsync("/debug/", ct);
         Assert.Equal("text/html; charset=utf-8", index.Content.Headers.ContentType!.ToString());
         Assert.Equal("no-cache", index.Headers.CacheControl!.ToString());
+
+        // The home page is a client route too; the JSON list of endpoints moved to /api.
+        var home = await _http.GetAsync("/", ct);
+        Assert.Equal("text/html; charset=utf-8", home.Content.Headers.ContentType!.ToString());
 
         var asset = await _http.GetAsync("/assets/app-123.js", ct);
         Assert.Equal("console.log(1)", await asset.Content.ReadAsStringAsync(ct));

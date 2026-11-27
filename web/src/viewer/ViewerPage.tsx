@@ -1,6 +1,8 @@
 import styled from "@emotion/styled";
-import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { ArrowLeftOutlined, EditOutlined, FullscreenExitOutlined, FullscreenOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
+import { Button, ConfigProvider, Result, Segmented, Spin, Tooltip } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useHub } from "../hub/HubProvider";
 import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
@@ -10,6 +12,11 @@ import { isPendingOver, startPending, type PendingPress } from "../layout/states
 import { themeVars } from "../layout/theme";
 import type { Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
+import { antThemeFor } from "../ui/layoutTheme";
+import { LinkButton } from "../ui/LinkButton";
+import { problemNotice, useNotice, useNotices } from "../ui/notices";
+import { NoticeIndicator } from "../ui/NoticeIndicator";
+import { useClientKind } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
 import { connectionProblem } from "./connectionProblem";
@@ -48,13 +55,9 @@ const Toolbar = styled.header`
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  border-bottom: 1px solid #1c2128;
+  border-bottom: 1px solid var(--theme-border);
   font-size: 14px;
 
-  & a {
-    color: var(--theme-accent);
-    text-decoration: none;
-  }
   & > strong {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -62,6 +65,7 @@ const Toolbar = styled.header`
   }
   & > nav {
     display: flex;
+    align-items: center;
     gap: 4px;
     margin-left: auto;
     overflow-x: auto;
@@ -76,49 +80,9 @@ const Awake = styled.span`
   font-size: 12px;
 `;
 
-const ToolButton = styled.button`
-  padding: 4px 10px;
-  border: 1px solid var(--theme-border);
-  border-radius: 6px;
-  background: var(--theme-panel);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-
-  &[aria-current="page"] {
-    border-color: var(--theme-accent);
-    color: var(--theme-accent);
-  }
-  &:disabled {
-    opacity: 0.4;
-    cursor: default;
-  }
-`;
-
-const Strip = styled.div<{ tone: "error" | "warn" | "info" }>`
-  padding: 6px 12px;
-  font-size: 13px;
-  background: ${(p) => (p.tone === "error" ? "#2a1515" : p.tone === "warn" ? "#2b2310" : "#11202f")};
-  color: ${(p) => (p.tone === "error" ? "#ff9492" : p.tone === "warn" ? "#e3b341" : "#9ecbff")};
-
-  & a {
-    color: inherit;
-  }
-  & summary {
-    cursor: pointer;
-  }
-`;
-
-const Centered = styled.p`
+const Centered = styled.div`
   margin: auto;
   padding: 24px;
-  color: var(--theme-muted);
-  text-align: center;
-
-  & a {
-    color: var(--theme-accent);
-  }
 `;
 
 /** The page index from the URL hash (`#flight` by id, or `#2` by number), so a reload stays on it. */
@@ -129,22 +93,6 @@ function pageIndexFromHash(hash: string, pageIds: string[]): number {
   if (byId >= 0) return byId;
   const n = Number(key);
   return Number.isInteger(n) && n >= 1 && n <= pageIds.length ? n - 1 : 0;
-}
-
-interface PageTabProps {
-  index: number;
-  name: string;
-  current: boolean;
-  onSelect: (index: number) => void;
-}
-
-function PageTab({ index, name, current, onSelect }: PageTabProps) {
-  const select = () => onSelect(index);
-  return (
-    <ToolButton type="button" aria-current={current ? "page" : undefined} onClick={select}>
-      {name}
-    </ToolButton>
-  );
 }
 
 /** A layout, full screen and live (docs/PLAN.md 2.6). */
@@ -230,91 +178,115 @@ export function ViewerPage() {
   const keysProblem = problem && problem.tone !== "info" ? null : inputProblem(telemetry.status, layoutHasActions);
   const mismatch = layout?.target && aspectMismatch(rotated ? rotatedSize(viewport) : viewport, layout.target);
 
-  return (
-    <Screen turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={themeVars(layout?.theme)}>
-      <Toolbar>
-        <Link to="/view" aria-label="All layouts">
-          ←
-        </Link>
-        <strong>{layout?.name ?? id}</strong>
-        {wakeLock.held && (
-          <Awake role="img" aria-label="The screen stays on" title="The screen stays on">
-            ☀
-          </Awake>
-        )}
-        <Link to={`/edit/${encodeURIComponent(id)}`}>Edit</Link>
-        {layout && layout.pages.length > 1 && (
-          <nav aria-label="Pages">
-            <ToolButton type="button" onClick={prev} disabled={pageIndex === 0} aria-label="Previous page">
-              ‹
-            </ToolButton>
-            {layout.pages.map((p, i) => (
-              <PageTab key={p.id} index={i} name={p.name} current={i === pageIndex} onSelect={goTo} />
-            ))}
-            <ToolButton type="button" onClick={next} disabled={pageIndex === layout.pages.length - 1} aria-label="Next page">
-              ›
-            </ToolButton>
-          </nav>
-        )}
-        {fullscreen.supported && (
-          <ToolButton type="button" onClick={fullscreen.toggle} style={layout && layout.pages.length > 1 ? undefined : { marginLeft: "auto" }}>
-            {fullscreen.active ? "Exit full screen" : "Full screen"}
-          </ToolButton>
-        )}
-      </Toolbar>
+  const local = useClientKind() === "local";
 
-      {problem && (
-        <Strip tone={problem.tone} role="status">
-          {problem.text}
-        </Strip>
-      )}
-      {rejected ? (
-        <Strip tone="error" role="alert">
-          {rejected.text}
-        </Strip>
-      ) : (
-        keysProblem && (
-          <Strip tone="warn" role="status">
-            {keysProblem}
-          </Strip>
-        )
-      )}
-      {mismatch && layout?.target && (
-        <Strip tone="info">
-          Made for {layout.target.deviceName ?? "another screen"}, {layout.target.orientation} ({layout.target.width}×
-          {layout.target.height}).
-        </Strip>
-      )}
-      {warnings.length > 0 && (
-        <Strip tone="warn">
-          <details>
-            <summary>
-              {warnings.length} problem{warnings.length === 1 ? "" : "s"} in this layout
-            </summary>
-            <ul>
+  // Messages float over the grid instead of pushing it down. They render inside the screen, so they turn with it, and
+  // under the layout's theme.
+  const screen = useRef<HTMLDivElement>(null);
+  const [notices, noticeHolder] = useNotices({ top: 48, container: () => screen.current });
+  useNotice(notices, "viewer-connection", problemNotice(problem));
+  useNotice(
+    notices,
+    "viewer-keys",
+    rejected ? { tone: "error", title: rejected.text } : keysProblem ? { tone: "warning", title: keysProblem } : null,
+  );
+  useNotice(
+    notices,
+    "viewer-target",
+    mismatch && layout?.target
+      ? {
+          tone: "info",
+          title: `Made for ${layout.target.deviceName ?? "another screen"}, ${layout.target.orientation} (${layout.target.width}×${layout.target.height}).`,
+          // Only a note: it goes by itself rather than covering widgets.
+          duration: 6,
+        }
+      : null,
+  );
+  useNotice(
+    notices,
+    "viewer-warnings",
+    warnings.length > 0
+      ? {
+          tone: "warning",
+          title: `${warnings.length} problem${warnings.length === 1 ? "" : "s"} in this layout`,
+          description: (
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
               {warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
-          </details>
-        </Strip>
-      )}
+          ),
+          sig: warnings.join("|"),
+        }
+      : null,
+  );
+  const multiPage = !!layout && layout.pages.length > 1;
 
-      {layoutStatus === "loading" && <Centered>Loading…</Centered>}
-      {layoutStatus === "missing" && (
-        <Centered>
-          There is no layout “{id}”. <Link to="/view">All layouts</Link>
-        </Centered>
-      )}
-      {layoutStatus === "deleted" && (
-        <Centered>
-          This layout was deleted. <Link to="/view">All layouts</Link>
-        </Centered>
-      )}
-      {layoutStatus === "error" && !layout && <Centered>Could not load the layout ({error}).</Centered>}
-      {layout && page && layoutStatus === "ready" && (
-        <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
-      )}
-    </Screen>
+  return (
+    // The viewer's own controls take the layout's colors; the widgets use its --theme-* variables directly.
+    <ConfigProvider theme={antThemeFor(layout?.theme)}>
+      <Screen ref={screen} turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={themeVars(layout?.theme)}>
+        <Toolbar>
+          <LinkButton type="text" icon={<ArrowLeftOutlined />} to="/view" aria-label="All layouts" />
+          <strong>{layout?.name ?? id}</strong>
+          {wakeLock.held && (
+            <Awake role="img" aria-label="The screen stays on" title="The screen stays on">
+              ☀
+            </Awake>
+          )}
+          {local && (
+            <LinkButton type="link" icon={<EditOutlined />} to={`/edit/${encodeURIComponent(id)}`}>
+              Edit
+            </LinkButton>
+          )}
+          {layout && multiPage && (
+            <nav aria-label="Pages">
+              <Button icon={<LeftOutlined />} onClick={prev} disabled={pageIndex === 0} aria-label="Previous page" />
+              <Segmented
+                value={pageIndex}
+                onChange={goTo}
+                options={layout.pages.map((p, i) => ({ value: i, label: p.name }))}
+              />
+              <Button icon={<RightOutlined />} onClick={next} disabled={pageIndex === layout.pages.length - 1} aria-label="Next page" />
+            </nav>
+          )}
+          {fullscreen.supported && (
+            <Tooltip title={fullscreen.active ? "Exit full screen" : "Full screen"}>
+              <Button
+                icon={fullscreen.active ? <FullscreenExitOutlined /> : <FullscreenOutlined />}
+                onClick={fullscreen.toggle}
+                aria-label={fullscreen.active ? "Exit full screen" : "Full screen"}
+                style={multiPage ? undefined : { marginLeft: "auto" }}
+              />
+            </Tooltip>
+          )}
+          <NoticeIndicator />
+        </Toolbar>
+        {noticeHolder}
+
+        {layoutStatus === "loading" && (
+          <Centered>
+            <Spin />
+          </Centered>
+        )}
+        {(layoutStatus === "missing" || layoutStatus === "deleted") && (
+          <Centered>
+            <Result
+              status="warning"
+              title={layoutStatus === "missing" ? `There is no layout “${id}”.` : "This layout was deleted."}
+              extra={<LinkButton to="/view">All layouts</LinkButton>}
+            />
+          </Centered>
+        )}
+        {layoutStatus === "error" && !layout && (
+          <Centered>
+            <Result status="error" title="Could not load the layout" subTitle={error} />
+          </Centered>
+        )}
+        {layout && page && layoutStatus === "ready" && (
+          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
+        )}
+      </Screen>
+    </ConfigProvider>
   );
 }

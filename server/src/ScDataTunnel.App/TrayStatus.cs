@@ -43,10 +43,10 @@ public static class TrayStatus
 
     /// <summary>
     /// Where "Open sc-data-tunnel" (and a left click) goes: the setup page while a check fails,
-    /// otherwise the editor's list of layouts.
+    /// otherwise the home page, which links to every other page.
     /// </summary>
     public static string OpenTarget(SetupReport? report) =>
-        report?.Checks.Any(c => c.Status == CheckStatus.Failed) == true ? Endpoints.SetupPage : LayoutEndpoints.EditPage;
+        report?.Checks.Any(c => c.Status == CheckStatus.Failed) == true ? Endpoints.SetupPage : Endpoints.HomePage;
 
     /// <param name="setupProblem">Title of the first failing setup check, shown while red (e.g. the env var is missing).</param>
     public static string Tooltip(TrayState state, TelemetryStatus status, string? setupProblem = null)

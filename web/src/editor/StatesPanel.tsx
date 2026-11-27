@@ -7,22 +7,22 @@ import { ColorField } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
 import { IconField } from "./IconField";
 import type { WidgetPatch } from "./ContentPanel";
-import { Hint, Inline, NumberField, PanelSection, Row, SelectField, SmallButton, TextField, type Option } from "./controls";
+import { Hint, Inline, NumberField, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
 import { withPatch } from "./ops";
 import { useEditor } from "./store";
 
 const Current = styled.strong`
-  color: #e6edf3;
+  color: var(--ant-color-text);
   font-size: 13px;
 
   &[data-state="active"] {
-    color: #3dd68c;
+    color: var(--ant-color-success);
   }
   &[data-state="processing"] {
-    color: #f5a524;
+    color: var(--ant-color-warning);
   }
   &[data-state="disabled"] {
-    color: #7d8590;
+    color: var(--ant-color-text-tertiary);
   }
 `;
 
@@ -100,9 +100,9 @@ export function StatesPanel({ widget, ctx, theme, groupDisabled, onPatch }: Prop
         </Inline>
         <PreviewButtons role="group" aria-label="Preview a state on the canvas">
           {PREVIEWS.map((p) => (
-            <SmallButton key={p.label} type="button" data-state={p.state ?? ""} aria-pressed={preview === p.state} onClick={onPreview}>
+            <PanelButton key={p.label} type="button" data-state={p.state ?? ""} aria-pressed={preview === p.state} onClick={onPreview}>
               {p.label}
-            </SmallButton>
+            </PanelButton>
           ))}
         </PreviewButtons>
         <Hint>The preview only changes the canvas, not the layout.</Hint>
@@ -154,9 +154,9 @@ function RuleSection({ state, title, hint, states, ctx, theme, setStates }: Rule
       <Inline>
         <Hint>{hint}</Hint>
         {rule && (
-          <SmallButton type="button" onClick={remove} title={`Remove the ${title.toLowerCase()} state`}>
+          <PanelButton type="button" onClick={remove} title={`Remove the ${title.toLowerCase()} state`}>
             Remove
-          </SmallButton>
+          </PanelButton>
         )}
       </Inline>
       <ConditionEditor value={rule?.when} onChange={onWhen} ctx={ctx} emptyText={`Not used. Choose a field to make it ${title.toLowerCase()} when…`} />

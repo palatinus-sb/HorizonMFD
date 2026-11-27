@@ -1,8 +1,7 @@
+import { App, Button, Card, Flex, Spin, Table, Typography, type TableColumnsType } from "antd";
 import { useEffect, useState } from "react";
 import { GUARD_HEADER, settle } from "../api";
-import { Banner, Muted, Panel } from "../components/Page";
-import { Hint } from "../editor/controls";
-import { Button, ButtonLink, ButtonRow, Fields, List } from "./parts";
+import { useNotice } from "../ui/notices";
 
 // GET /settings/protos, POST /settings/protos/reextract, GET /settings/protos/export
 // (server/src/ScDataTunnel.Core/Http/ProtoSettingsEndpoints.cs).
@@ -63,11 +62,18 @@ async function postReextract(): Promise<void> {
   }
 }
 
+const COLUMNS: TableColumnsType<CachedBuild> = [
+  { title: "Cached build", key: "build", render: (_, c) => buildName(c) },
+  { title: "From", key: "origin", render: (_, c) => ORIGINS[c.origin] ?? c.origin },
+  { title: "Saved", key: "savedAt", render: (_, c) => new Date(c.savedAt).toLocaleString() },
+];
+
 /** Settings → Protos: what decodes the telemetry, extracting again, and exporting the .proto files. */
 export function ProtosPanel() {
   const [info, setInfo] = useState<ProtosInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asked, setAsked] = useState(false);
+  const { notification } = App.useApp();
 
   const load = async () => {
     const result = await settle(fetchProtos);
@@ -91,6 +97,18 @@ export function ProtosPanel() {
     return () => clearInterval(timer);
   }, [extracting]);
 
+  useNotice(notification, "protos-error", error ? { tone: "error", title: error } : null);
+  const done = asked && info && !info.extracting ? info : null;
+  useNotice(
+    notification,
+    "protos-extract",
+    done?.lastError
+      ? { tone: "error", title: "Not extracted", description: done.lastError, sig: done.lastError }
+      : done?.lastExtractedAt
+        ? { tone: "success", title: `Extracted again at ${new Date(done.lastExtractedAt).toLocaleTimeString()}.`, duration: 6 }
+        : null,
+  );
+
   const reextract = async () => {
     setAsked(true);
     const result = await settle(postReextract);
@@ -99,76 +117,43 @@ export function ProtosPanel() {
   };
 
   return (
-    <Panel>
-      <h2>Protos</h2>
-      <Fields>
-        {error && (
-          <Banner ok={false} role="alert">
-            <span>{error}</span>
-          </Banner>
-        )}
+    <Card title="Protos">
+      <Flex vertical gap={12}>
         {info && (
           <>
-            <p>
+            <Typography.Text>
               <strong>{SOURCES[info.source] ?? info.source}</strong>
               {info.build && <> for {buildName(info.build)}</>}.
-            </p>
+            </Typography.Text>
             {info.install ? (
-              <Hint>
-                Game: <code>{info.install.exePath}</code>
-              </Hint>
+              <Typography.Text type="secondary">
+                Game: <Typography.Text code>{info.install.exePath}</Typography.Text>
+              </Typography.Text>
             ) : (
-              <Hint>No Star Citizen install found, so the bundled protos are used.</Hint>
+              <Typography.Text type="secondary">No Star Citizen install found, so the bundled protos are used.</Typography.Text>
             )}
-            {asked && !info.extracting && info.lastError && (
-              <Banner ok={false} role="alert">
-                <span>{info.lastError}</span>
-              </Banner>
-            )}
-            {asked && !info.extracting && !info.lastError && info.lastExtractedAt && (
-              <Banner ok role="status">
-                <span>Extracted again at {new Date(info.lastExtractedAt).toLocaleTimeString()}.</span>
-              </Banner>
-            )}
-            <ButtonRow>
-              <Button type="button" onClick={reextract} disabled={info.extracting || !info.install}>
+            <Flex wrap gap={8}>
+              <Button onClick={reextract} loading={info.extracting} disabled={!info.install}>
                 {info.extracting ? "Extracting…" : "Re-extract now"}
               </Button>
-              <ButtonLink href="/settings/protos/export" download>
+              <Button href="/settings/protos/export" download>
                 Export .proto files
-              </ButtonLink>
-            </ButtonRow>
-            <Hint>
-              Re-extract scans the game's exe again, for when the telemetry looks wrong after a patch. The export is a zip of the .proto files rebuilt from what is in use,
-              plus <code>descriptors.binpb</code> for <code>protoc --descriptor_set_in</code>.
-            </Hint>
+              </Button>
+            </Flex>
+            <Typography.Text type="secondary">
+              Re-extract scans the game's exe again, for when the telemetry looks wrong after a patch. The export is a zip of the .proto files rebuilt from what is in use, plus{" "}
+              <Typography.Text code>descriptors.binpb</Typography.Text> for <Typography.Text code>protoc --descriptor_set_in</Typography.Text>.
+            </Typography.Text>
             {info.cached.length > 0 && (
-              <List>
-                <thead>
-                  <tr>
-                    <th>Cached build</th>
-                    <th>From</th>
-                    <th>Saved</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {info.cached.map((c) => (
-                    <tr key={`${c.channel}-${c.buildKey}`}>
-                      <td>{buildName(c)}</td>
-                      <td>{ORIGINS[c.origin] ?? c.origin}</td>
-                      <td>{new Date(c.savedAt).toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </List>
+              <Table<CachedBuild> size="small" rowKey={(c) => `${c.channel}-${c.buildKey}`} columns={COLUMNS} dataSource={info.cached} pagination={false} />
             )}
-            <Muted>
-              Cache: <code>{info.cacheDir}</code>
-            </Muted>
+            <Typography.Text type="secondary">
+              Cache: <Typography.Text code>{info.cacheDir}</Typography.Text>
+            </Typography.Text>
           </>
         )}
-        {!info && !error && <Muted>Loading…</Muted>}
-      </Fields>
-    </Panel>
+        {!info && !error && <Spin />}
+      </Flex>
+    </Card>
   );
 }

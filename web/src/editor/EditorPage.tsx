@@ -1,13 +1,17 @@
 import styled from "@emotion/styled";
+import { ExportOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
+import { App, Breadcrumb, Button, Flex, Result, Spin, Tag, Tooltip } from "antd";
 import { useEffect, type MouseEvent } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import type { Cell, WidgetType } from "../layout/types";
 import type { ValueContext } from "../layout/values";
+import { LinkButton } from "../ui/LinkButton";
+import { problemNotice, useNotice } from "../ui/notices";
+import { NoticeIndicator } from "../ui/NoticeIndicator";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
 import { connectionProblem } from "../viewer/connectionProblem";
-import { SmallButton } from "./controls";
 import { EditorCanvas } from "./EditorCanvas";
 import { nudgeCell } from "./geometry";
 import { Inspector } from "./Inspector";
@@ -21,8 +25,8 @@ const Screen = styled.div`
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  background: #0b0e12;
-  color: #e6edf3;
+  background: var(--ant-color-bg-layout);
+  color: var(--ant-color-text);
   font-size: 14px;
   overflow: hidden;
 `;
@@ -32,17 +36,13 @@ const Toolbar = styled.header`
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  border-bottom: 1px solid #1c2128;
-  background: #161b22;
+  border-bottom: 1px solid var(--ant-color-border);
+  background: var(--ant-color-bg-container);
 
-  & a {
-    color: #58a6ff;
-    text-decoration: none;
-  }
-  & > strong {
-    max-width: 220px;
+  & > .crumbs {
+    flex: none;
+    max-width: 320px;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
   }
   & > .grow {
@@ -50,28 +50,13 @@ const Toolbar = styled.header`
   }
 `;
 
-const Unsaved = styled.span`
-  color: #e3b341;
-  font-size: 12px;
+const LayoutName = styled.strong`
+  display: inline-block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
   white-space: nowrap;
-`;
-
-const SaveButton = styled.button`
-  padding: 4px 14px;
-  border: 1px solid #2f6f3e;
-  border-radius: 6px;
-  background: #1d3a26;
-  color: #e6edf3;
-  font: inherit;
-  cursor: pointer;
-
-  &:hover:not(:disabled) {
-    border-color: #3fb950;
-  }
-  &:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
 `;
 
 const Columns = styled.div`
@@ -81,33 +66,9 @@ const Columns = styled.div`
   min-height: 0;
 `;
 
-const Strip = styled.div<{ tone: "error" | "warn" | "info" }>`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  font-size: 13px;
-  background: ${(p) => (p.tone === "error" ? "#2a1515" : p.tone === "warn" ? "#2b2310" : "#11202f")};
-  color: ${(p) => (p.tone === "error" ? "#ff9492" : p.tone === "warn" ? "#e3b341" : "#9ecbff")};
-
-  & > span {
-    flex: 1;
-  }
-  & summary {
-    cursor: pointer;
-  }
-`;
-
-const Centered = styled.p`
+const Centered = styled.div`
   margin: auto;
   padding: 24px;
-  color: #9aa5b1;
-  text-align: center;
-
-  & a {
-    color: #58a6ff;
-  }
 `;
 
 /** Whether a key press is meant for a text box, select or button rather than the canvas. */
@@ -121,6 +82,8 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 /** The layout editor (docs/PLAN.md 2.5): palette, canvas with live values, and the settings of what is selected. */
 export function EditorPage() {
   const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const { modal, notification } = App.useApp();
   const sync = useLayoutSync(id);
   const layout = useEditor((s) => (s.layout?.id === id ? s.layout : null));
   const pageId = useEditor((s) => currentPage(s)?.id ?? "");
@@ -227,93 +190,142 @@ export function EditorPage() {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
-  // The app's own links don't unload the page, so they ask here.
-  const confirmLeave = (e: MouseEvent) => {
-    if (dirty && !window.confirm("Leave without saving? Your changes to this layout will be lost.")) e.preventDefault();
+  // The app's own links don't unload the page, so they ask here (a modifier click opens a new tab: nothing is lost).
+  const confirmLeave = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!dirty || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const to = e.currentTarget.getAttribute("href") ?? "/edit";
+    modal.confirm({
+      title: "Leave without saving?",
+      content: "Your changes to this layout will be lost.",
+      okText: "Leave",
+      okButtonProps: { danger: true },
+      onOk: () => void navigate(to),
+    });
   };
+
+  const viewerLink = `/view/${encodeURIComponent(id)}`;
+
+  // Messages float over the editor, so the canvas never moves when one comes or goes.
+  useNotice(notification, "editor-live", problemNotice(liveProblem));
+  useNotice(notification, "editor-save", sync.saveError ? { tone: "error", title: "Not saved", description: sync.saveError } : null);
+  useNotice(
+    notification,
+    "editor-remote",
+    remote?.kind === "changed"
+      ? {
+          tone: "warning",
+          title: "Changed elsewhere",
+          description: "This layout was changed elsewhere (another editor, or its file) while you have unsaved changes.",
+          actions: (
+            <Flex gap={6}>
+              <Button onClick={reload}>
+                Load theirs (discard mine)
+              </Button>
+              <Button type="primary" onClick={sync.dismissRemote}>
+                Keep mine
+              </Button>
+            </Flex>
+          ),
+        }
+      : remote?.kind === "conflict"
+        ? {
+            tone: "error",
+            title: "Not saved",
+            description: "The layout was changed elsewhere since you opened it. Saving now would replace those changes.",
+            actions: (
+              <Flex gap={6}>
+                <Button onClick={reload}>
+                  Load theirs (discard mine)
+                </Button>
+                <Button danger onClick={overwrite}>
+                  Overwrite with mine
+                </Button>
+              </Flex>
+            ),
+          }
+        : remote?.kind === "deleted"
+          ? {
+              tone: "error",
+              title: "This layout was deleted on the PC.",
+              actions: (
+                <Button type="primary" onClick={overwrite}>
+                  Save it again
+                </Button>
+              ),
+            }
+          : null,
+  );
+  useNotice(
+    notification,
+    "editor-warnings",
+    sync.warnings.length > 0
+      ? {
+          tone: "warning",
+          title: `${sync.warnings.length} problem${sync.warnings.length === 1 ? "" : "s"} in this layout's file`,
+          description: (
+            <>
+              Saving leaves out what was skipped.
+              <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                {sync.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </>
+          ),
+          sig: sync.warnings.join("\n"),
+        }
+      : null,
+  );
 
   return (
     <Screen>
       <Toolbar>
-        <Link to="/edit" onClick={confirmLeave} aria-label="All layouts">
-          ←
-        </Link>
-        <strong title={layout?.name}>{layout?.name ?? id}</strong>
+        <Breadcrumb
+          className="crumbs"
+          items={[
+            { title: <Link to="/" onClick={confirmLeave}>Home</Link> },
+            { title: <Link to="/edit" onClick={confirmLeave}>Layouts</Link> },
+            { title: <LayoutName title={layout?.name}>{layout?.name ?? id}</LayoutName> },
+          ]}
+        />
         {layout && <PageTabs layout={layout} pageId={pageId} />}
         <span className="grow" />
-        <SmallButton type="button" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)">
-          Undo
-        </SmallButton>
-        <SmallButton type="button" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)">
-          Redo
-        </SmallButton>
-        <a href={`/view/${encodeURIComponent(id)}`} target="_blank" rel="noreferrer" title="Opens the saved version in a new tab">
-          Open in viewer
-        </a>
-        {dirty && <Unsaved>Unsaved changes</Unsaved>}
-        <SaveButton type="button" onClick={saveNow} disabled={!layout || !dirty || sync.saving || !layout.name.trim()} title="Save (Ctrl+S)">
-          {sync.saving ? "Saving…" : "Save"}
-        </SaveButton>
+        <Tooltip title="Undo (Ctrl+Z)">
+          <Button icon={<UndoOutlined />} onClick={undo} disabled={!canUndo} aria-label="Undo" />
+        </Tooltip>
+        <Tooltip title="Redo (Ctrl+Y)">
+          <Button icon={<RedoOutlined />} onClick={redo} disabled={!canRedo} aria-label="Redo" />
+        </Tooltip>
+        <Tooltip title="Opens the saved version in a new tab">
+          <LinkButton type="text" icon={<ExportOutlined />} to={viewerLink} target="_blank" rel="noreferrer">
+            Open in viewer
+          </LinkButton>
+        </Tooltip>
+        {dirty && <Tag color="warning">Unsaved changes</Tag>}
+        <NoticeIndicator />
+        <Tooltip title="Save (Ctrl+S)">
+          <Button type="primary" onClick={saveNow} loading={sync.saving} disabled={!layout || !dirty || !layout.name.trim()}>
+            {sync.saving ? "Saving…" : "Save"}
+          </Button>
+        </Tooltip>
       </Toolbar>
 
-      {liveProblem && <Strip tone={liveProblem.tone}>{liveProblem.text}</Strip>}
-      {sync.saveError && (
-        <Strip tone="error" role="alert">
-          <span>{sync.saveError}</span>
-        </Strip>
-      )}
-      {remote?.kind === "changed" && (
-        <Strip tone="warn" role="alert">
-          <span>This layout was changed elsewhere (another editor, or its file) while you have unsaved changes.</span>
-          <SmallButton type="button" onClick={reload}>
-            Load theirs (discard mine)
-          </SmallButton>
-          <SmallButton type="button" onClick={sync.dismissRemote}>
-            Keep mine
-          </SmallButton>
-        </Strip>
-      )}
-      {remote?.kind === "conflict" && (
-        <Strip tone="error" role="alert">
-          <span>Not saved: the layout was changed elsewhere since you opened it. Saving now would replace those changes.</span>
-          <SmallButton type="button" onClick={reload}>
-            Load theirs (discard mine)
-          </SmallButton>
-          <SmallButton type="button" onClick={overwrite}>
-            Overwrite with mine
-          </SmallButton>
-        </Strip>
-      )}
-      {remote?.kind === "deleted" && (
-        <Strip tone="error" role="alert">
-          <span>This layout was deleted on the PC.</span>
-          <SmallButton type="button" onClick={overwrite}>
-            Save it again
-          </SmallButton>
-        </Strip>
-      )}
-      {sync.warnings.length > 0 && (
-        <Strip tone="warn">
-          <details>
-            <summary>
-              {sync.warnings.length} problem{sync.warnings.length === 1 ? "" : "s"} in this layout's file; saving leaves out what was skipped
-            </summary>
-            <ul>
-              {sync.warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </details>
-        </Strip>
-      )}
-
-      {sync.status === "loading" && <Centered>Loading…</Centered>}
-      {sync.status === "missing" && (
+      {sync.status === "loading" && (
         <Centered>
-          There is no layout “{id}”. <Link to="/edit">All layouts</Link>
+          <Spin />
         </Centered>
       )}
-      {sync.status === "error" && !layout && <Centered>Could not load the layout ({sync.error}).</Centered>}
+      {sync.status === "missing" && (
+        <Centered>
+          <Result status="404" title={`There is no layout “${id}”.`} extra={<LinkButton to="/edit">All layouts</LinkButton>} />
+        </Centered>
+      )}
+      {sync.status === "error" && !layout && (
+        <Centered>
+          <Result status="error" title="Could not load the layout" subTitle={sync.error} />
+        </Centered>
+      )}
       {layout && page && sync.status === "ready" && (
         <Columns>
           <Palette onAdd={onPaletteAdd} />

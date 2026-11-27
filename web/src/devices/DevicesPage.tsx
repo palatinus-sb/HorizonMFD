@@ -1,123 +1,17 @@
-import styled from "@emotion/styled";
-import { QRCodeSVG } from "qrcode.react";
-import { useEffect, useState, type ChangeEvent } from "react";
+import { App, Button, Card, Empty, Flex, List, QRCode, Result, Select, Statistic, Typography } from "antd";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { Banner, Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
-import { ActionButton, CheckRow } from "../setup/CheckRow";
-import { ConfirmDialog } from "../setup/ConfirmDialog";
+import { CheckRow } from "../setup/CheckRow";
 import type { SetupFix } from "../setup/types";
 import { useSetupChecks } from "../setup/useSetupChecks";
+import { AppShell, Intro } from "../ui/AppShell";
+import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { NewLayoutForm } from "./NewLayoutForm";
 import type { DevicesInfo, PairedDevice, PairingCode } from "./types";
 import { useDevices } from "./useDevices";
 
 const FIREWALL_CHECK = "firewall";
-
-const Urls = styled.ul`
-  margin: 0 0 12px;
-  padding: 0;
-  list-style: none;
-
-  & code {
-    font-size: 15px;
-    color: #e6edf3;
-  }
-`;
-
-const Checks = styled.ul`
-  margin: 0;
-  padding: 0;
-  list-style: none;
-`;
-
-const Pairing = styled.div`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 24px;
-  margin-top: 12px;
-`;
-
-const QrFrame = styled.div`
-  padding: 12px;
-  border-radius: 8px;
-  background: #ffffff;
-  line-height: 0;
-`;
-
-const CodeBox = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-
-  & > strong {
-    font-size: 40px;
-    font-weight: 700;
-    letter-spacing: 0.15em;
-    font-variant-numeric: tabular-nums;
-    color: #e6edf3;
-  }
-  & select {
-    padding: 4px 6px;
-    border: 1px solid #3a434f;
-    border-radius: 6px;
-    background: #21262d;
-    color: inherit;
-    font: inherit;
-  }
-`;
-
-const DeviceList = styled.ul`
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-`;
-
-const DeviceRow = styled.li`
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid #2a313b;
-  border-radius: 6px;
-  background: #0f1216;
-
-  & > div {
-    flex: 1;
-    min-width: 0;
-  }
-  & strong {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-  & span {
-    color: #9aa5b1;
-    font-size: 13px;
-  }
-`;
-
-const ScreenText = styled.p`
-  margin: 6px 0 0;
-  font-size: 13px;
-  color: #9aa5b1;
-`;
-
-const LinkButton = styled.button`
-  padding: 0;
-  border: none;
-  background: none;
-  color: #58a6ff;
-  font: inherit;
-  cursor: pointer;
-
-  &:hover {
-    text-decoration: underline;
-  }
-`;
 
 /** "just now", "5 min ago", "3 h ago", then the date. */
 function ago(iso: string, now: number): string {
@@ -151,75 +45,69 @@ function PairingPanel({ info, now, onStart, starting }: PairingPanelProps) {
   const code: PairingCode | null = info.pairing && Date.parse(info.pairing.expiresAt) > now ? info.pairing : null;
   const secondsLeft = code ? Math.max(0, Math.round((Date.parse(code.expiresAt) - now) / 1000)) : 0;
   const pairUrl = code && url ? `${url}/pair?code=${code.code}` : null;
-  const chooseUrl = (e: ChangeEvent<HTMLSelectElement>) => setUrlIndex(Number(e.target.value));
 
   if (!info.lan) {
     return (
-      <Panel>
-        <h2>Pair a device</h2>
-        <Muted>
+      <Card title="Pair a device">
+        <Typography.Text type="secondary">
           LAN access is off. Turn on <i>Phones and tablets on this network can connect</i> in{" "}
           <Link to="/settings">Settings</Link> and restart sc-data-tunnel to use phones and tablets.
-        </Muted>
-      </Panel>
+        </Typography.Text>
+      </Card>
     );
   }
 
   return (
-    <Panel>
-      <h2>Pair a device</h2>
+    <Card title="Pair a device">
       {info.urls.length === 0 ? (
-        <Muted>This PC has no network address other devices can reach. Is it connected to Wi-Fi or Ethernet?</Muted>
+        <Typography.Text type="secondary">
+          This PC has no network address other devices can reach. Is it connected to Wi-Fi or Ethernet?
+        </Typography.Text>
       ) : (
-        <Muted>
-          On the phone or tablet, scan the code, or open <code>{url}</code> and enter the code. It works once and
-          expires after 10 minutes.
-        </Muted>
+        <Typography.Text type="secondary">
+          On the phone or tablet, scan the code, or open <Typography.Text code>{url}</Typography.Text> and enter the
+          code. It works once and expires after 10 minutes.
+        </Typography.Text>
       )}
       {pairUrl && code ? (
-        <Pairing>
-          <QrFrame>
-            <QRCodeSVG value={pairUrl} size={180} marginSize={0} title={pairUrl} />
-          </QrFrame>
-          <CodeBox>
-            <strong aria-label={`Pairing code ${code.code.split("").join(" ")}`}>{code.code}</strong>
-            <span>
-              Expires in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
-            </span>
+        <Flex wrap align="center" gap={24} style={{ marginTop: 16 }}>
+          {/* Dark on white whatever the theme: scanners read that best. */}
+          <QRCode value={pairUrl} size={196} color="#000000" bgColor="#ffffff" title={pairUrl} />
+          <Flex vertical gap={8}>
+            <Statistic
+              title={`Expires in ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
+              value={code.code}
+              groupSeparator=""
+              styles={{ content: { fontSize: 40, fontWeight: 700, letterSpacing: "0.15em", fontVariantNumeric: "tabular-nums" } }}
+              aria-label={`Pairing code ${code.code.split("").join(" ")}`}
+            />
             {info.urls.length > 1 && (
-              <label>
-                Address:{" "}
-                <select value={urlIndex} onChange={chooseUrl}>
-                  {info.urls.map((u, i) => (
-                    <option key={u} value={i}>
-                      {u}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                aria-label="Address"
+                value={urlIndex}
+                onChange={setUrlIndex}
+                options={info.urls.map((u, i) => ({ value: i, label: u }))}
+                style={{ minWidth: 240 }}
+              />
             )}
-            <ActionButton type="button" disabled={starting} onClick={onStart}>
-              New code
-            </ActionButton>
-          </CodeBox>
-        </Pairing>
+            <div>
+              <Button disabled={starting} onClick={onStart}>
+                New code
+              </Button>
+            </div>
+          </Flex>
+        </Flex>
       ) : (
         info.urls.length > 0 && (
-          <Pairing>
-            <ActionButton type="button" disabled={starting} onClick={onStart}>
+          <div style={{ marginTop: 16 }}>
+            <Button type="primary" disabled={starting} onClick={onStart}>
               Pair a new device
-            </ActionButton>
-          </Pairing>
+            </Button>
+          </div>
         )
       )}
-    </Panel>
+    </Card>
   );
-}
-
-interface DeviceItemProps {
-  device: PairedDevice;
-  now: number;
-  onRevoke: (device: PairedDevice) => void;
 }
 
 /** The device's screen, with *New layout…* for it. */
@@ -227,38 +115,21 @@ function ScreenLine({ device }: { device: PairedDevice }) {
   const [open, setOpen] = useState(false);
   const toggle = () => setOpen((o) => !o);
   const screen = device.screen;
-  const size = screen ? { width: screen.width, height: screen.height } : null;
-  if (!screen || !size) {
-    return <ScreenText>Screen not reported yet: open the viewer (/view) on the device.</ScreenText>;
+  if (!screen) {
+    return <Typography.Text type="secondary">Screen not reported yet: open the viewer (/view) on the device.</Typography.Text>;
   }
   return (
     <>
-      <ScreenText>
+      <Typography.Text type="secondary">
         Screen {screen.width}×{screen.height} · ×{screen.pixelRatio}{" "}
-        <LinkButton type="button" onClick={toggle} aria-expanded={open}>
+        <Button type="link" onClick={toggle} aria-expanded={open}>
           {open ? "Cancel" : "New layout…"}
-        </LinkButton>
-      </ScreenText>
-      {open && <NewLayoutForm deviceName={device.name} deviceId={device.id} screen={size} rotatable />}
+        </Button>
+      </Typography.Text>
+      {open && (
+        <NewLayoutForm deviceName={device.name} deviceId={device.id} screen={{ width: screen.width, height: screen.height }} rotatable />
+      )}
     </>
-  );
-}
-
-function DeviceItem({ device, now, onRevoke }: DeviceItemProps) {
-  const revoke = () => onRevoke(device);
-  return (
-    <DeviceRow>
-      <div>
-        <strong>{device.name}</strong>
-        <span>
-          Paired {new Date(device.pairedAt).toLocaleDateString()} · last seen {ago(device.lastSeen, now)}
-        </span>
-        <ScreenLine device={device} />
-      </div>
-      <ActionButton type="button" danger onClick={revoke}>
-        Revoke
-      </ActionButton>
-    </DeviceRow>
   );
 }
 
@@ -268,162 +139,157 @@ function ThisPcPanel() {
   const toggle = () => setOpen((o) => !o);
   const screen = { width: window.screen.width, height: window.screen.height };
   return (
-    <Panel>
-      <h2>This PC</h2>
-      <Muted>
+    <Card title="This PC">
+      <Typography.Text type="secondary">
         Screen {screen.width}×{screen.height}.{" "}
-        <LinkButton type="button" onClick={toggle} aria-expanded={open}>
+        <Button type="link" onClick={toggle} aria-expanded={open}>
           {open ? "Cancel" : "New layout…"}
-        </LinkButton>
-      </Muted>
+        </Button>
+      </Typography.Text>
       {open && <NewLayoutForm deviceName="This PC" screen={screen} rotatable={false} />}
-    </Panel>
+    </Card>
   );
 }
 
-type Pending = { kind: "fix"; fix: SetupFix } | { kind: "revoke"; device: PairedDevice };
+type Outcome = { ok: boolean; message: string };
 
 export function DevicesPage() {
   useDocumentTitle("SC Data Tunnel – Devices");
+  const { modal, notification } = App.useApp();
   const now = useNow();
   const { info, error, forbidden, startPairing, revoke } = useDevices();
   const { report, applyFix } = useSetupChecks(5000);
-  const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   /** Device ids known when pairing started, to notice the one that pairs. */
   const [watching, setWatching] = useState<Set<string> | null>(null);
 
   const firewall = report?.checks.find((c) => c.id === FIREWALL_CHECK);
+  const notify = ({ ok, message }: Outcome) => notification.open({ type: ok ? "success" : "error", title: message });
 
   useEffect(() => {
     if (!watching || !info) return;
     const added = info.devices.find((d) => !watching.has(d.id));
     if (added) {
       setWatching(null);
-      setResult({ ok: true, message: `Paired: ${added.name}` });
+      notify({ ok: true, message: `Paired: ${added.name}` });
     }
-  }, [info, watching]);
+  }, [info, watching, notify]);
 
   const start = async () => {
     setBusy(true);
-    setResult(null);
     setWatching(new Set(info?.devices.map((d) => d.id) ?? []));
     // startPairing doesn't throw: a failure comes back as the message.
     const started = await startPairing();
-    if (typeof started === "string") setResult({ ok: false, message: started });
+    if (typeof started === "string") notify({ ok: false, message: started });
     setBusy(false);
   };
 
-  const askFix = (fix: SetupFix) => setPending({ kind: "fix", fix });
-  const askRevoke = (device: PairedDevice) => setPending({ kind: "revoke", device });
-  const cancel = () => setPending(null);
-  const dismissResult = () => setResult(null);
-
-  const confirm = async () => {
-    if (!pending) return;
-    const action = pending;
-    setPending(null);
+  /** Runs a confirmed action. applyFix and revoke don't throw: failures come back as their results. */
+  const run = async (action: () => Promise<Outcome>) => {
     setBusy(true);
-    setResult(null);
-    // applyFix and revoke don't throw: failures come back as their results.
-    if (action.kind === "fix") {
-      setResult(await applyFix(action.fix.id));
-    } else {
-      const failed = await revoke(action.device.id);
-      setResult(failed ? { ok: false, message: failed } : { ok: true, message: `Revoked ${action.device.name}.` });
-    }
+    notify(await action());
     setBusy(false);
   };
+
+  const revokeDevice = async (device: PairedDevice): Promise<Outcome> => {
+    const failed = await revoke(device.id);
+    return failed ? { ok: false, message: failed } : { ok: true, message: `Revoked ${device.name}.` };
+  };
+
+  const askFix = (fix: SetupFix) => {
+    modal.confirm({
+      title: fix.label,
+      content: fix.confirm,
+      okText: fix.label,
+      onOk: () => void run(() => applyFix(fix.id)),
+    });
+  };
+
+  const askRevoke = (device: PairedDevice) => {
+    modal.confirm({
+      title: `Revoke ${device.name}?`,
+      content: "It loses access straight away and has to pair again to come back.",
+      okText: "Revoke",
+      okButtonProps: { danger: true },
+      onOk: () => void run(() => revokeDevice(device)),
+    });
+  };
+
+  useNotice(notification, "devices-unreachable", error && !forbidden ? { tone: "warning", title: `Can't reach sc-data-tunnel (${error}). Is it running?` } : null);
+
+  if (forbidden) {
+    return (
+      <AppShell title="Devices">
+        <Result status="warning" title="Pairing and the device list are only available on the gaming PC." subTitle="Open this page there." />
+      </AppShell>
+    );
+  }
 
   return (
-    <>
-      <Bar>
-        <h1>Devices</h1>
-        <nav>
-          <Link to="/view">Layouts</Link>
-          <Link to="/edit">Edit layouts</Link>
-          <Link to="/setup">Game setup</Link>
-          <Link to="/settings">Settings</Link>
-          <Link to="/debug/">Debug page →</Link>
-        </nav>
-      </Bar>
-      <Main>
-        <Intro>
-          Phones, tablets and other PCs on your network can use sc-data-tunnel once they are paired. Unpaired devices
-          only see the pairing page.
-        </Intro>
+    <AppShell title="Devices">
+      <Intro>
+        Phones, tablets and other PCs on your network can use sc-data-tunnel once they are paired. Unpaired devices
+        only see the pairing page.
+      </Intro>
 
-        {forbidden && <Notice>Pairing and the device list are only available on the gaming PC. Open this page there.</Notice>}
-        {error && !forbidden && <Notice>Can't reach sc-data-tunnel ({error}). Is it running?</Notice>}
-        {result && (
-          <Banner ok={result.ok} role="status">
-            <span>{result.message}</span>
-            <button type="button" aria-label="Dismiss" onClick={dismissResult}>
-              ✕
-            </button>
-          </Banner>
-        )}
-
+      <Flex vertical gap={16}>
         {info && (
           <>
             {info.lan && info.urls.length > 0 && (
-              <Panel>
-                <h2>Network address</h2>
-                <Urls>
+              <Card title="Network address">
+                <Flex vertical gap={4}>
                   {info.urls.map((u) => (
-                    <li key={u}>
-                      <code>{u}</code>
-                    </li>
+                    <Typography.Text key={u} code copyable style={{ fontSize: 15 }}>
+                      {u}
+                    </Typography.Text>
                   ))}
-                </Urls>
+                </Flex>
                 {firewall && firewall.status !== "skipped" && (
-                  <Checks>
+                  <div style={{ marginTop: 12 }}>
                     <CheckRow check={firewall} highlight={firewall.status === "failed"} busy={busy} onFix={askFix} />
-                  </Checks>
+                  </div>
                 )}
-              </Panel>
+              </Card>
             )}
 
             <PairingPanel info={info} now={now} onStart={start} starting={busy} />
 
-            <Panel>
-              <h2>Paired devices</h2>
+            <Card title="Paired devices">
               {info.devices.length === 0 ? (
-                <Muted>None yet.</Muted>
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="None yet." />
               ) : (
-                <DeviceList>
-                  {info.devices.map((d) => (
-                    <DeviceItem key={d.id} device={d} now={now} onRevoke={askRevoke} />
-                  ))}
-                </DeviceList>
+                <List
+                  dataSource={info.devices}
+                  rowKey="id"
+                  renderItem={(d) => (
+                    <List.Item
+                      actions={[
+                        <Button key="revoke" danger onClick={() => askRevoke(d)}>
+                          Revoke
+                        </Button>,
+                      ]}
+                    >
+                      <List.Item.Meta
+                        title={<span style={{ overflowWrap: "anywhere" }}>{d.name}</span>}
+                        description={
+                          <Flex vertical gap={2}>
+                            <span>
+                              Paired {new Date(d.pairedAt).toLocaleDateString()} · last seen {ago(d.lastSeen, now)}
+                            </span>
+                            <ScreenLine device={d} />
+                          </Flex>
+                        }
+                      />
+                    </List.Item>
+                  )}
+                />
               )}
-            </Panel>
+            </Card>
 
             <ThisPcPanel />
           </>
         )}
-      </Main>
-
-      {pending?.kind === "fix" && (
-        <ConfirmDialog
-          title={pending.fix.label}
-          message={pending.fix.confirm}
-          confirmLabel={pending.fix.label}
-          onConfirm={confirm}
-          onCancel={cancel}
-        />
-      )}
-      {pending?.kind === "revoke" && (
-        <ConfirmDialog
-          title={`Revoke ${pending.device.name}?`}
-          message="It loses access straight away and has to pair again to come back."
-          confirmLabel="Revoke"
-          danger
-          onConfirm={confirm}
-          onCancel={cancel}
-        />
-      )}
-    </>
+      </Flex>
+    </AppShell>
   );
 }

@@ -1,103 +1,18 @@
-import styled from "@emotion/styled";
-import { useRef, useState, type ChangeEvent, type FormEvent, type MouseEvent } from "react";
-import { Link, useNavigate } from "react-router";
+import { DeleteOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
+import { App, Button, Card, Empty, Flex, List, Spin, Typography, Upload } from "antd";
+import { useState } from "react";
+import { useNavigate } from "react-router";
 import { deleteLayout, putLayout, settle } from "../api";
-import { Bar, Intro, Main, Muted, Notice, Panel } from "../components/Page";
-import { newLayoutFor, orientationOf, slugify, uniqueId, type Size } from "../layout/fit";
+import { newLayoutFor, orientationOf, slugify, uniqueId } from "../layout/fit";
 import { normalizeLayout } from "../layout/normalize";
 import type { Layout, LayoutSummary } from "../layout/types";
-import { ActionButton } from "../setup/CheckRow";
+import { AppShell, Intro } from "../ui/AppShell";
+import { LinkButton } from "../ui/LinkButton";
+import { LinkRow, RowLink } from "../ui/LinkRow";
+import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLayouts } from "../viewer/useLayouts";
-import { Input, SelectField, SmallButton, type Option } from "./controls";
-
-/** Screens to make a blank layout for (CSS px). A paired device's own screen is on /devices. */
-const PRESETS: Record<string, { label: string; size: Size }> = {
-  "phone-portrait": { label: "Phone, portrait (390×844)", size: { width: 390, height: 844 } },
-  "phone-landscape": { label: "Phone, landscape (844×390)", size: { width: 844, height: 390 } },
-  "tablet-landscape": { label: "Tablet, landscape (1180×820)", size: { width: 1180, height: 820 } },
-  "tablet-portrait": { label: "Tablet, portrait (820×1180)", size: { width: 820, height: 1180 } },
-  "pc-1080p": { label: "PC screen, 1080p (1920×1080)", size: { width: 1920, height: 1080 } },
-};
-type Preset = keyof typeof PRESETS;
-const PRESET_OPTIONS: Option<Preset>[] = Object.entries(PRESETS).map(([value, p]) => ({ value, label: p.label }));
-
-const Form = styled.form`
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-
-  & > input {
-    flex: 1;
-    min-width: 180px;
-  }
-  & > select {
-    width: auto;
-  }
-`;
-
-const List = styled.ul`
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-
-  & > li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    border: 1px solid #2a313b;
-    border-radius: 8px;
-    background: #0f1216;
-  }
-  & > li > a:first-of-type {
-    flex: 1;
-    min-width: 160px;
-    color: #e6edf3;
-    font-size: 15px;
-    text-decoration: none;
-  }
-  & > li > a:first-of-type:hover {
-    color: #58a6ff;
-  }
-  & small {
-    color: #9aa5b1;
-  }
-`;
-
-/** The "View" link, looking like the buttons next to it. */
-const ViewLink = styled(Link)`
-  padding: 3px 9px;
-  border: 1px solid #3a434f;
-  border-radius: 5px;
-  background: #21262d;
-  color: #e6edf3;
-  font-size: 12px;
-  text-decoration: none;
-
-  &:hover {
-    border-color: #6e7681;
-  }
-`;
-
-const Note = styled(Muted)`
-  margin-top: 8px;
-  font-size: 13px;
-
-  & a {
-    color: #58a6ff;
-  }
-`;
-
-const ErrorText = styled.p`
-  margin: 8px 0 0;
-  color: #ff9492;
-`;
+import { NewLayoutModal, type NewLayoutRequest } from "./NewLayoutModal";
 
 async function fetchLayoutJson(id: string): Promise<Layout> {
   const res = await fetch(`/layouts/${encodeURIComponent(id)}`, { cache: "no-store" });
@@ -123,6 +38,7 @@ function download(name: string, text: string) {
 }
 
 function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: readonly string[]; onError: (error: string | null) => void }) {
+  const { modal } = App.useApp();
   const [busy, setBusy] = useState(false);
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
@@ -141,34 +57,42 @@ function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: r
       const source = await fetchLayoutJson(layout.id);
       download(`${layout.id}.json`, JSON.stringify(source, null, 2));
     });
-  const remove = (e: MouseEvent) => {
-    e.preventDefault();
-    if (!window.confirm(`Delete the layout “${layout.name}”? This can't be undone (export it first to keep a copy).`)) return;
-    void run(async () => {
-      const error = await deleteLayout(layout.id);
-      if (error) throw new Error(error);
+  const remove = () => {
+    modal.confirm({
+      title: `Delete the layout “${layout.name}”?`,
+      content: "This can't be undone (export it first to keep a copy).",
+      okText: "Delete",
+      okButtonProps: { danger: true },
+      onOk: () =>
+        void run(async () => {
+          const error = await deleteLayout(layout.id);
+          if (error) throw new Error(error);
+        }),
     });
   };
 
   return (
-    <li>
-      <Link to={`/edit/${encodeURIComponent(layout.id)}`}>
-        {layout.name}{" "}
-        <small>
-          {layout.pages} page{layout.pages === 1 ? "" : "s"}
-        </small>
-      </Link>
-      <ViewLink to={`/view/${encodeURIComponent(layout.id)}`}>View</ViewLink>
-      <SmallButton type="button" onClick={duplicate} disabled={busy}>
-        Duplicate
-      </SmallButton>
-      <SmallButton type="button" onClick={exportJson} disabled={busy}>
-        Export
-      </SmallButton>
-      <SmallButton type="button" onClick={remove} disabled={busy}>
-        Delete
-      </SmallButton>
-    </li>
+    <LinkRow
+      actions={[
+        <LinkButton key="view" to={`/view/${encodeURIComponent(layout.id)}`}>
+          View
+        </LinkButton>,
+        <Button key="duplicate" onClick={duplicate} disabled={busy}>
+          Duplicate
+        </Button>,
+        <Button key="export" onClick={exportJson} disabled={busy}>
+          Export
+        </Button>,
+        <Button key="delete" danger icon={<DeleteOutlined />} onClick={remove} disabled={busy} aria-label={`Delete ${layout.name}`} />,
+      ]}
+    >
+      <RowLink className="row-link" to={`/edit/${encodeURIComponent(layout.id)}`}>
+        {layout.name}
+      </RowLink>
+      <Typography.Text type="secondary">
+        {layout.pages} page{layout.pages === 1 ? "" : "s"}
+      </Typography.Text>
+    </LinkRow>
   );
 }
 
@@ -177,34 +101,52 @@ export function EditorListPage() {
   useDocumentTitle("SC Data Tunnel – Edit layouts");
   const navigate = useNavigate();
   const { layouts, error: listError } = useLayouts();
-  const [name, setName] = useState("My layout");
-  const [preset, setPreset] = useState<Preset>("tablet-landscape");
+  const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
-  const file = useRef<HTMLInputElement>(null);
   const taken = layouts?.map((l) => l.id) ?? [];
+  const { notification } = App.useApp();
+  useNotice(notification, "edit-list-load", listError ? { tone: "warning", title: `Can't load the layouts (${listError}).` } : null);
+  useNotice(notification, "edit-list-error", error ? { tone: "error", title: error } : null);
+  useNotice(
+    notification,
+    "edit-list-import",
+    importWarnings.length > 0
+      ? {
+          tone: "warning",
+          title: `Imported, with ${importWarnings.length} problem${importWarnings.length === 1 ? "" : "s"}`,
+          description: (
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {importWarnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          ),
+          sig: importWarnings.join("\n"),
+        }
+      : null,
+  );
 
-  const onName = (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value);
-  const create = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed || !layouts) return;
+  const openCreate = () => setCreating(true);
+  const closeCreate = () => setCreating(false);
+  // The modal stays open on a failure, with what was entered, so it can be tried again.
+  const create = async ({ name, screen, grid }: NewLayoutRequest) => {
+    if (!layouts) return;
     setBusy(true);
     setError(null);
-    const size = PRESETS[preset].size;
-    const layout = newLayoutFor("", trimmed, { ...size, orientation: orientationOf(size) });
+    const layout = newLayoutFor("", name, { ...screen, orientation: orientationOf(screen) }, grid);
     const saved = await settle(() => saveAsNew(layout, taken));
     setBusy(false);
-    if (saved.ok) void navigate(`/edit/${encodeURIComponent(saved.value)}`);
+    if (saved.ok) {
+      setCreating(false);
+      void navigate(`/edit/${encodeURIComponent(saved.value)}`);
+    }
     else setError(saved.error);
   };
 
-  const pickFile = () => file.current?.click();
-  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const chosen = e.target.files?.[0];
-    e.target.value = "";
-    if (!chosen || !layouts) return;
+  const importFile = async (chosen: File) => {
+    if (!layouts) return;
     setError(null);
     setImportWarnings([]);
     const ids = layouts.map((l) => l.id);
@@ -222,63 +164,47 @@ export function EditorListPage() {
     setImportWarnings(imported.value.warnings);
     if (imported.value.warnings.length === 0) void navigate(`/edit/${encodeURIComponent(imported.value.id)}`);
   };
+  // Read here, never uploaded by antd.
+  const beforeUpload = (file: File) => {
+    void importFile(file);
+    return Upload.LIST_IGNORE;
+  };
 
   return (
-    <>
-      <Bar>
-        <h1>Edit layouts</h1>
-        <nav>
-          <Link to="/view">Viewer</Link>
-          <Link to="/devices">Devices</Link>
-          <Link to="/settings">Settings</Link>
-        </nav>
-      </Bar>
-      <Main>
-        <Intro>
-          Layouts are stored on the PC, and every paired device sees the same ones. Editing works best on a PC or tablet; saving works on the
-          PC that runs SC Data Tunnel.
-        </Intro>
-        {listError && <Notice>Can't load the layouts ({listError}).</Notice>}
+    <AppShell title="Edit layouts">
+      <Intro>
+        Layouts are stored on the PC, and every paired device sees the same ones. Editing works best on a PC or tablet; saving works on the PC that runs SC Data Tunnel.
+      </Intro>
+      <Flex vertical gap={16}>
+        {/* Just the header: its buttons are the card. */}
+        <Card
+          title="New layout"
+          styles={{ body: { display: "none" } }}
+          extra={
+            <Flex gap={8}>
+              <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!layouts}>
+                Create
+              </Button>
+              <Upload accept="application/json,.json" showUploadList={false} beforeUpload={beforeUpload} disabled={!layouts}>
+                <Button icon={<UploadOutlined />} disabled={!layouts}>
+                  Import
+                </Button>
+              </Upload>
+            </Flex>
+          }
+        />
 
-        <Panel>
-          <h2>New layout</h2>
-          <Form onSubmit={create}>
-            <Input type="text" value={name} onChange={onName} aria-label="Layout name" maxLength={80} />
-            <SelectField value={preset} options={PRESET_OPTIONS} onChange={setPreset} />
-            <ActionButton type="submit" disabled={busy || !name.trim() || !layouts}>
-              Create
-            </ActionButton>
-            <SmallButton type="button" onClick={pickFile} disabled={!layouts}>
-              Import a file…
-            </SmallButton>
-            <input ref={file} type="file" accept="application/json,.json" hidden onChange={onFile} />
-          </Form>
-          <Note>
-            For a paired phone or tablet's exact screen, use <Link to="/devices">New layout…</Link> on the devices page.
-          </Note>
-          {error && <ErrorText role="alert">{error}</ErrorText>}
-          {importWarnings.length > 0 && (
-            <Notice style={{ marginTop: 8 }}>
-              Imported, with {importWarnings.length} problem{importWarnings.length === 1 ? "" : "s"}: {importWarnings.join(" ")}
-            </Notice>
-          )}
-        </Panel>
-
-        <Panel>
-          <h2>Layouts</h2>
+        <Card title="Layouts">
           {layouts === null ? (
-            <Muted>Loading…</Muted>
+            <Spin />
           ) : layouts.length === 0 ? (
-            <Muted>No layouts yet.</Muted>
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No layouts yet." />
           ) : (
-            <List>
-              {layouts.map((l) => (
-                <LayoutRow key={l.id} layout={l} taken={taken} onError={setError} />
-              ))}
-            </List>
+            <List dataSource={layouts} rowKey="id" renderItem={(l) => <LayoutRow layout={l} taken={taken} onError={setError} />} />
           )}
-        </Panel>
-      </Main>
-    </>
+        </Card>
+      </Flex>
+      <NewLayoutModal open={creating} busy={busy} onCreate={create} onCancel={closeCreate} />
+    </AppShell>
   );
 }

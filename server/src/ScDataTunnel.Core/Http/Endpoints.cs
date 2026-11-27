@@ -14,6 +14,10 @@ namespace ScDataTunnel.Core.Http;
 /// <summary>The HTTP API: status, telemetry sections, events, <c>maxAge</c> and <c>/schema</c>.</summary>
 public static class Endpoints
 {
+    /// <summary>The web app's home page: a card per page.</summary>
+    public const string HomePage = "/";
+    /// <summary>The JSON list of endpoints (it was at / before the home page).</summary>
+    public const string ApiIndexPath = "/api";
     public const string DebugPrefix = "/debug/";
     public const string SetupPage = "/setup";
     private const string AssetsPrefix = "/assets/";
@@ -98,11 +102,11 @@ public static class Endpoints
         var protos = app.ServiceProvider.GetRequiredService<ActiveProtoSource>();
         var time = app.ServiceProvider.GetService<TimeProvider>() ?? TimeProvider.System;
 
-        app.MapGet("/", ctx => Json.Write(ctx, 200, new
+        app.MapGet(ApiIndexPath, ctx => Json.Write(ctx, 200, new
         {
             endpoints = new[]
                 {
-                    DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
+                    HomePage, DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
                     "/status", "/schema", InputKeysPath, "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
                     "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, ImageEndpoints.ImagesPath, LayoutEndpoints.ViewPage, LayoutEndpoints.EditPage, ViewerHub.Path,
                     SettingsEndpoints.SettingsPage, SettingsEndpoints.ValuesPath,
@@ -186,6 +190,7 @@ public static class Endpoints
             }
             return StaticFiles.ServeIndex(ctx);
         });
+        app.MapGet(HomePage, StaticFiles.ServeIndex);
         app.MapGet(SetupPage, StaticFiles.ServeIndex);
         app.MapPairingEndpoints();
         app.MapLayoutEndpoints();

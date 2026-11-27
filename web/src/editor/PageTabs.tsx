@@ -1,7 +1,8 @@
 import styled from "@emotion/styled";
+import { DeleteOutlined, EditOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
+import { App, Button, Input, Tooltip, type InputRef } from "antd";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from "react";
 import type { Layout } from "../layout/types";
-import { inputStyles, SmallButton } from "./controls";
 import { addPage, deletePage, movePage, renamePage } from "./ops";
 import { useEditor } from "./store";
 
@@ -13,28 +14,6 @@ const Tabs = styled.nav`
   overflow-x: auto;
 `;
 
-const Tab = styled.button`
-  padding: 4px 10px;
-  border: 1px solid #2a313b;
-  border-radius: 6px;
-  background: #161b22;
-  color: inherit;
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-
-  &[aria-current="page"] {
-    border-color: #58a6ff;
-    color: #58a6ff;
-  }
-`;
-
-const NameInput = styled.input`
-  ${inputStyles}
-  width: 140px;
-`;
-
 interface Props {
   layout: Layout;
   pageId: string;
@@ -42,11 +21,12 @@ interface Props {
 
 /** The pages: pick one, add one, and rename (double-click), move or delete the current one. */
 export function PageTabs({ layout, pageId }: Props) {
+  const { modal } = App.useApp();
   const apply = useEditor((s) => s.apply);
   const setPage = useEditor((s) => s.setPage);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<InputRef>(null);
   const index = layout.pages.findIndex((p) => p.id === pageId);
   const page = layout.pages[index];
 
@@ -54,8 +34,8 @@ export function PageTabs({ layout, pageId }: Props) {
     if (renaming) input.current?.select();
   }, [renaming]);
 
-  const pick = (e: MouseEvent<HTMLButtonElement>) => setPage(e.currentTarget.dataset.page!);
-  const startRename = (e: MouseEvent<HTMLButtonElement>) => {
+  const pick = (e: MouseEvent<HTMLElement>) => setPage(e.currentTarget.dataset.page!);
+  const startRename = (e: MouseEvent<HTMLElement>) => {
     const id = e.currentTarget.dataset.page!;
     setDraft(layout.pages.find((p) => p.id === id)?.name ?? "");
     setRenaming(id);
@@ -85,38 +65,71 @@ export function PageTabs({ layout, pageId }: Props) {
   const remove = () => {
     if (!page) return;
     const count = page.widgets.length;
-    if (count > 0 && !window.confirm(`Delete the page “${page.name}” and its ${count} widget${count === 1 ? "" : "s"}? (Undo brings it back.)`)) return;
-    apply((l) => deletePage(l, page.id));
+    const target = page.id;
+    if (count === 0) {
+      apply((l) => deletePage(l, target));
+      return;
+    }
+    modal.confirm({
+      title: `Delete the page “${page.name}”?`,
+      content: `Its ${count} widget${count === 1 ? "" : "s"} go with it. Undo brings it back.`,
+      okText: "Delete page",
+      okButtonProps: { danger: true },
+      onOk: () => apply((l) => deletePage(l, target)),
+    });
   };
 
   return (
     <Tabs aria-label="Pages">
       {layout.pages.map((p) =>
         renaming === p.id ? (
-          <NameInput key={p.id} ref={input} value={draft} onChange={onDraft} onBlur={commit} onKeyDown={onKey} aria-label="Page name" maxLength={40} />
+          <Input
+            key={p.id}
+            ref={input}
+            value={draft}
+            onChange={onDraft}
+            onBlur={commit}
+            onKeyDown={onKey}
+            aria-label="Page name"
+            maxLength={40}
+            style={{ width: 140 }}
+          />
         ) : (
-          <Tab key={p.id} type="button" data-page={p.id} aria-current={p.id === pageId ? "page" : undefined} onClick={pick} onDoubleClick={startRename} title="Double-click to rename">
+          <Button
+            key={p.id}
+            type={p.id === pageId ? "primary" : "default"}
+            ghost={p.id === pageId}
+            data-page={p.id}
+            aria-current={p.id === pageId ? "page" : undefined}
+            onClick={pick}
+            onDoubleClick={startRename}
+            title="Double-click to rename"
+          >
             {p.name}
-          </Tab>
+          </Button>
         ),
       )}
-      <SmallButton type="button" onClick={add} title="Add a page">
-        + Page
-      </SmallButton>
+      <Tooltip title="Add a page">
+        <Button type="dashed" icon={<PlusOutlined />} onClick={add}>
+          Page
+        </Button>
+      </Tooltip>
       {page && (
         <>
-          <SmallButton type="button" onClick={renameCurrent} title="Rename this page">
-            Rename
-          </SmallButton>
-          <SmallButton type="button" onClick={left} disabled={index <= 0} aria-label="Move this page left">
-            ←
-          </SmallButton>
-          <SmallButton type="button" onClick={right} disabled={index >= layout.pages.length - 1} aria-label="Move this page right">
-            →
-          </SmallButton>
-          <SmallButton type="button" onClick={remove} disabled={layout.pages.length <= 1} title="Delete this page">
-            Delete page
-          </SmallButton>
+          <Tooltip title="Rename this page">
+            <Button type="text" icon={<EditOutlined />} onClick={renameCurrent} aria-label="Rename this page" />
+          </Tooltip>
+          <Button type="text" icon={<LeftOutlined />} onClick={left} disabled={index <= 0} aria-label="Move this page left" />
+          <Button
+            type="text"
+            icon={<RightOutlined />}
+            onClick={right}
+            disabled={index >= layout.pages.length - 1}
+            aria-label="Move this page right"
+          />
+          <Tooltip title="Delete this page">
+            <Button type="text" danger icon={<DeleteOutlined />} onClick={remove} disabled={layout.pages.length <= 1} aria-label="Delete this page" />
+          </Tooltip>
         </>
       )}
     </Tabs>

@@ -1,48 +1,35 @@
 import styled from "@emotion/styled";
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { App, Button, Card, Flex, Form, Input, Typography } from "antd";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../api";
-import { Banner, Bar, Intro, Main, Notice, Panel } from "../components/Page";
 import { measureScreen } from "../hub/useScreenReport";
-import { ActionButton } from "../setup/CheckRow";
+import { LinkButton } from "../ui/LinkButton";
+import { useNotice } from "../ui/notices";
+import { NoticeIndicator } from "../ui/NoticeIndicator";
 import { useDocumentTitle } from "../useDocumentTitle";
 import type { PairStatus } from "./types";
 
 /** A phone or tablet is paired to show layouts. */
 const AFTER_PAIRING = "/view";
 
-const Form = styled.form`
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 360px;
+const CODE_LENGTH = 6;
 
-  & label {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    color: #9aa5b1;
-  }
+const Page = styled.main`
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 32px 16px 40px;
+
+  /* 16px stops iOS Safari zooming in on focus. */
   & input {
-    padding: 10px 12px;
-    border: 1px solid #3a434f;
-    border-radius: 6px;
-    background: #0f1216;
-    color: #e6edf3;
-    font: inherit;
-    font-size: 16px; /* 16px stops iOS Safari zooming in on focus */
-  }
-  & input[name="code"] {
-    font-size: 28px;
-    letter-spacing: 0.2em;
-    font-variant-numeric: tabular-nums;
-  }
-  & > button {
-    align-self: flex-start;
-    padding: 10px 18px;
     font-size: 16px;
   }
 `;
+
+/** Digits only: a code may come with spaces or dashes (typed, or from the QR code's address). */
+function digits(text: string): string {
+  return text.replace(/\D/g, "").slice(0, CODE_LENGTH);
+}
 
 /**
  * Sends the code to the server, which sets this device's token cookie. The screen goes along so the
@@ -63,12 +50,14 @@ async function claim(code: string, name: string): Promise<string | null> {
   }
 }
 
+/** `/pair`: an unpaired device's only page, so it has no menu. */
 export function PairPage() {
   useDocumentTitle("SC Data Tunnel – Pair this device");
   const navigate = useNavigate();
+  const { notification } = App.useApp();
   const [params] = useSearchParams();
   const [status, setStatus] = useState<PairStatus | null>(null);
-  const [code, setCode] = useState(() => params.get("code") ?? "");
+  const [code, setCode] = useState(() => digits(params.get("code") ?? ""));
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -106,73 +95,70 @@ export function PairPage() {
     };
   }, [params, submit]);
 
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    void submit(code, name);
+  const onSubmit = () => {
+    if (code.length === CODE_LENGTH) void submit(code, name);
   };
-  const onCode = (e: ChangeEvent<HTMLInputElement>) => setCode(e.target.value);
   const onName = (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value);
 
-  return (
-    <>
-      <Bar>
-        <h1>Pair this device</h1>
-      </Bar>
-      <Main>
-        {status?.client === "local" && (
-          <Notice>
-            This is the gaming PC, which needs no pairing. To pair a phone or tablet, open{" "}
-            <Link to="/devices">Devices</Link>.
-          </Notice>
-        )}
-        {status?.client === "paired" && (
-          <Banner ok role="status">
-            <span>
-              This device is paired as <strong>{status.name}</strong>. <Link to={AFTER_PAIRING}>Continue →</Link>
-            </span>
-          </Banner>
-        )}
-        {error && (
-          <Banner ok={false} role="alert">
-            <span>{error}</span>
-          </Banner>
-        )}
+  useNotice(
+    notification,
+    "pair-status",
+    status?.client === "local"
+      ? {
+          tone: "info",
+          title: "This is the gaming PC, which needs no pairing.",
+          description: "To pair a phone or tablet, open Devices.",
+          actions: (
+            <LinkButton to="/devices">
+              Devices
+            </LinkButton>
+          ),
+        }
+      : status?.client === "paired"
+        ? {
+            tone: "success",
+            title: `This device is paired as ${status.name ?? "a device"}.`,
+            actions: (
+              <LinkButton type="primary" to={AFTER_PAIRING}>
+                Continue
+              </LinkButton>
+            ),
+          }
+        : null,
+  );
+  useNotice(notification, "pair-error", error ? { tone: "error", title: error } : null);
 
-        <Intro>
+  return (
+    <Page>
+      <Flex align="center" justify="space-between">
+        <Typography.Title level={3}>Pair this device</Typography.Title>
+        <NoticeIndicator />
+      </Flex>
+      <Flex vertical gap={16}>
+        <Typography.Text type="secondary">
           On the gaming PC, open the sc-data-tunnel tray menu and choose <strong>Pair a device…</strong>. Then scan the
           QR code it shows, or enter its 6-digit code here.
-        </Intro>
+        </Typography.Text>
 
-        <Panel>
-          <Form onSubmit={onSubmit}>
-            <label>
-              Code
-              <input
-                name="code"
-                value={code}
-                onChange={onCode}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9 \-]*"
-                maxLength={9}
-                required
-                autoFocus
-              />
-            </label>
-            <label>
-              Name for this device
-              <input name="name" value={name} onChange={onName} maxLength={40} />
-            </label>
-            <ActionButton type="submit" disabled={busy}>
+        <Card>
+          <Form layout="vertical" onFinish={onSubmit}>
+            <Form.Item label="Code">
+              <Input.OTP length={CODE_LENGTH} value={code} onChange={setCode} formatter={digits} size="large" autoFocus />
+            </Form.Item>
+            <Form.Item label="Name for this device">
+              <Input name="name" value={name} onChange={onName} maxLength={40} size="large" />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" size="large" loading={busy} disabled={code.length !== CODE_LENGTH}>
               {busy ? "Pairing…" : "Pair"}
-            </ActionButton>
+            </Button>
           </Form>
-        </Panel>
-        <Intro>
-          Added the viewer to your home screen? The home screen app keeps its own sign-in, separate from the browser, so pair it once more
-          from there.
-        </Intro>
-      </Main>
-    </>
+        </Card>
+
+        <Typography.Text type="secondary">
+          Added the viewer to your home screen? The home screen app keeps its own sign-in, separate from the browser, so
+          pair it once more from there.
+        </Typography.Text>
+      </Flex>
+    </Page>
   );
 }

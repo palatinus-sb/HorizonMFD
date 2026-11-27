@@ -1,4 +1,5 @@
 import styled from "@emotion/styled";
+import { CONTROL_BORDER } from "../ui/theme";
 import { Fragment, type DragEvent, type MouseEvent } from "react";
 import type { WidgetType } from "../layout/types";
 
@@ -37,12 +38,12 @@ const Nav = styled.nav`
   min-height: 0;
   overflow-y: auto;
   padding: 10px;
-  border-right: 1px solid #1c2128;
-  background: #0f1216;
+  border-right: 1px solid var(--ant-color-border);
+  background: var(--ant-color-bg-container);
 
   & > h3 {
     margin: 8px 0 2px;
-    color: #9aa5b1;
+    color: var(--ant-color-text-secondary);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -58,24 +59,25 @@ const Item = styled.button`
   flex-direction: column;
   gap: 1px;
   padding: 7px 9px;
-  border: 1px solid #2a313b;
-  border-radius: 6px;
-  background: #12161c;
-  color: #e6edf3;
+  border: ${CONTROL_BORDER}px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius);
+  background: var(--ant-color-fill-quaternary);
+  color: var(--ant-color-text);
+  transition: border-color 0.2s;
   font: inherit;
   font-size: 13px;
   text-align: left;
   cursor: grab;
 
   &:hover:not(:disabled) {
-    border-color: #58a6ff;
+    border-color: var(--ant-color-primary);
   }
   &:disabled {
     opacity: 0.45;
     cursor: default;
   }
   & > small {
-    color: #7d8590;
+    color: var(--ant-color-text-tertiary);
     font-size: 11px;
   }
 `;

@@ -1,18 +1,21 @@
 import styled from "@emotion/styled";
-import { useEffect, useId, useState, type ChangeEvent, type ReactNode } from "react";
+import { CONTROL_BORDER } from "../ui/theme";
+import { Alert, Button, Checkbox, Input as AntInput, Select, Typography, type InputProps } from "antd";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react";
 
-// Form controls for the editor's side panels.
+// The editor's side-panel controls: antd components, compact, with the value conventions the panels rely on
+// (empty text is undefined, numbers only pass on once they are valid). The panels build only on these.
 
 export const PanelSection = styled.section`
   display: flex;
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border-bottom: 1px solid #1c2128;
+  border-bottom: 1px solid var(--ant-color-split);
 
   & > h3 {
     margin: 0;
-    color: #9aa5b1;
+    color: var(--ant-color-text-secondary);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.08em;
@@ -25,92 +28,97 @@ const RowBox = styled.div`
   grid-template-columns: 96px minmax(0, 1fr);
   align-items: start;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
 
   /* At the top, level with the first line of a tall control (an open color picker). */
   & > label {
     padding-top: 5px;
-    color: #9aa5b1;
+    color: var(--ant-color-text-secondary);
   }
 `;
 
+/**
+ * For the few controls that aren't antd inputs (the key recorder): looks like an antd input.
+ */
 export const inputStyles = `
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  padding: 4px 7px;
-  border: 1px solid #3a434f;
-  border-radius: 5px;
-  background: #0f1216;
-  color: #e6edf3;
+  padding: 0 11px;
+  min-height: 32px;
+  border: ${CONTROL_BORDER}px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius-sm);
+  background: var(--ant-color-bg-container);
+  color: var(--ant-color-text);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+  transition: border-color 0.2s;
 
-  &:focus {
+  &:hover {
+    border-color: var(--ant-color-primary-hover);
+  }
+  &:focus,
+  &:focus-within {
     outline: none;
-    border-color: #58a6ff;
+    border-color: var(--ant-color-primary);
+    box-shadow: 0 0 0 2px var(--ant-color-primary-bg);
   }
   &[aria-invalid="true"] {
-    border-color: #f85149;
+    border-color: var(--ant-color-error);
   }
   &:disabled {
     opacity: 0.5;
   }
 `;
 
-export const Input = styled.input`
-  ${inputStyles}
-`;
+/** An antd text input for the panels. */
+export function Input(props: InputProps) {
+  return <AntInput {...props} />;
+}
 
-const SelectBox = styled.select`
-  ${inputStyles}
-`;
+type PanelButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "color"> & {
+  type?: "button" | "submit";
+  /** Shown as a selected (primary) button while true. */
+  "aria-pressed"?: boolean;
+  [data: `data-${string}`]: string | undefined;
+};
 
-export const SmallButton = styled.button`
-  padding: 3px 9px;
-  border: 1px solid #3a434f;
-  border-radius: 5px;
-  background: #21262d;
-  color: #e6edf3;
-  font: inherit;
-  font-size: 12px;
-  white-space: nowrap;
-  cursor: pointer;
+/** An antd button for the panels. `aria-pressed` makes it a toggle that shows as selected. */
+export function PanelButton({ type = "button", "aria-pressed": pressed, onClick, children, ...rest }: PanelButtonProps) {
+  return (
+    <Button
+      {...rest}
+      htmlType={type}
+      type={pressed ? "primary" : "default"}
+      ghost={pressed}
+      aria-pressed={pressed}
+      onClick={onClick as MouseEventHandler<HTMLElement> | undefined}
+    >
+      {children}
+    </Button>
+  );
+}
 
-  &:hover:not(:disabled) {
-    border-color: #6e7681;
-  }
-  &[aria-pressed="true"] {
-    border-color: #58a6ff;
-    color: #58a6ff;
-  }
-  &:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-`;
-
-export const Hint = styled.p`
-  margin: 0;
-  color: #7d8590;
-  font-size: 12px;
-  line-height: 1.4;
-
-  & code {
-    color: #c9d1d9;
+export const Hint = styled(Typography.Paragraph)`
+  && {
+    margin: 0;
+    color: var(--ant-color-text-tertiary);
+    font-size: 12px;
+    line-height: 1.4;
   }
 `;
 
-export const Problems = styled.ul`
-  margin: 0;
-  padding: 6px 8px 6px 22px;
-  border: 1px solid #6b5419;
-  border-radius: 6px;
-  background: #2b2310;
-  color: #e3b341;
-  font-size: 12px;
-  line-height: 1.45;
-`;
+/** A list of what is wrong, as a warning. Children are <li>s. */
+export function Problems({ children, "aria-label": label }: { children: ReactNode; "aria-label"?: string }) {
+  return (
+    <Alert
+      type="warning"
+      aria-label={label}
+      style={{ padding: "6px 8px", fontSize: 12 }}
+      title={<ul style={{ margin: 0, paddingLeft: 16, lineHeight: 1.45 }}>{children}</ul>}
+    />
+  );
+}
 
 export const Inline = styled.div`
   display: flex;
@@ -142,7 +150,17 @@ interface TextFieldProps {
 
 export function TextField({ id, value, onChange, placeholder, maxLength = 200, invalid }: TextFieldProps) {
   const change = (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value === "" ? undefined : e.target.value);
-  return <Input id={id} type="text" value={value ?? ""} onChange={change} placeholder={placeholder} maxLength={maxLength} aria-invalid={invalid || undefined} />;
+  return (
+    <Input
+      id={id}
+      value={value ?? ""}
+      onChange={change}
+      placeholder={placeholder}
+      maxLength={maxLength}
+      status={invalid ? "error" : undefined}
+      aria-invalid={invalid || undefined}
+    />
+  );
 }
 
 interface NumberFieldProps {
@@ -172,7 +190,19 @@ export function NumberField({ id, value, onChange, min, max, step, integer, plac
   };
   const invalid = text.trim() !== "" && !valid(Number(text));
   return (
-    <Input id={id} type="number" inputMode="decimal" value={text} onChange={change} min={min} max={max} step={step ?? (integer ? 1 : "any")} placeholder={placeholder} aria-invalid={invalid || undefined} />
+    <Input
+      id={id}
+      type="number"
+      inputMode="decimal"
+      value={text}
+      onChange={change}
+      min={min}
+      max={max}
+      step={step ?? (integer ? 1 : "any")}
+      placeholder={placeholder}
+      status={invalid ? "error" : undefined}
+      aria-invalid={invalid || undefined}
+    />
   );
 }
 
@@ -190,32 +220,22 @@ interface SelectFieldProps<T extends string> {
 }
 
 export function SelectField<T extends string>({ id, value, options, onChange }: SelectFieldProps<T>) {
-  const change = (e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value as T);
   return (
-    <SelectBox id={id} value={value} onChange={change}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value} disabled={o.disabled}>
-          {o.label}
-        </option>
-      ))}
-    </SelectBox>
+    <Select<T>
+      id={id}
+      value={value}
+      options={options as Option<T>[]}
+      onChange={onChange}
+      popupMatchSelectWidth={false}
+      style={{ width: "100%", minWidth: 0 }}
+    />
   );
 }
 
-const CheckLabel = styled.label`
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  cursor: pointer;
-`;
-
 export function CheckField({ checked, onChange, label, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; disabled?: boolean }) {
-  const change = (e: ChangeEvent<HTMLInputElement>) => onChange(e.target.checked);
   return (
-    <CheckLabel>
-      <input type="checkbox" checked={checked} onChange={change} disabled={disabled} />
+    <Checkbox checked={checked} onChange={(e) => onChange(e.target.checked)} disabled={disabled} style={{ fontSize: 13 }}>
       {label}
-    </CheckLabel>
+    </Checkbox>
   );
 }

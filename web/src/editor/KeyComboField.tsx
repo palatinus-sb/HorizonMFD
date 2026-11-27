@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { useEffect, useState, type ChangeEvent, type MouseEvent } from "react";
 import type { KeyCombo, Modifier } from "../layout/types";
-import { inputStyles, SmallButton } from "./controls";
+import { inputStyles, PanelButton } from "./controls";
 import { formatCombo, groupKeys, MAX_MODIFIERS, MODIFIER_ORDER, recordKey, sortModifiers, type Recording } from "./keyCapture";
 
 const Box = styled.div`
@@ -30,12 +30,12 @@ const KeySelect = styled.select`
 `;
 
 const Listening = styled.span`
-  color: #e3b341;
+  color: var(--ant-color-warning-text);
   font-size: 12px;
 `;
 
 const Sends = styled.span`
-  color: #9aa5b1;
+  color: var(--ant-color-text-secondary);
   font-size: 12px;
 `;
 
@@ -118,9 +118,9 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
             </optgroup>
           ))}
         </KeySelect>
-        <SmallButton type="button" onClick={toggleRecording} aria-pressed={recording}>
+        <PanelButton type="button" onClick={toggleRecording} aria-pressed={recording}>
           {recording ? "Cancel" : "Record key"}
-        </SmallButton>
+        </PanelButton>
       </KeyRow>
       {recording ? (
         <Listening role="status">Press the key (with its modifiers) on this keyboard…</Listening>
@@ -129,9 +129,9 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
           {MODIFIER_ORDER.map((m) => {
             const on = value.modifiers.includes(m);
             return (
-              <SmallButton key={m} type="button" data-modifier={m} aria-pressed={on} disabled={!on && full} onClick={toggleModifier}>
+              <PanelButton key={m} type="button" data-modifier={m} aria-pressed={on} disabled={!on && full} onClick={toggleModifier}>
                 {MOD_LABELS[m]}
-              </SmallButton>
+              </PanelButton>
             );
           })}
         </Mods>
