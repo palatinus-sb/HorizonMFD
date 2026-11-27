@@ -1,7 +1,8 @@
 import styled from "@emotion/styled";
 import { type ChangeEvent, type MouseEvent } from "react";
 import { renderTemplate } from "../layout/template";
-import type { BarOptions, DataBinding, GaugeOptions, IconRef, ReadoutOptions, TextAlign, ValueFormat, ValueRef, Widget, WidgetType, Zone } from "../layout/types";
+import { buttonLook } from "../layout/looks";
+import type { BarOptions, ButtonLook, ButtonOptions, DataBinding, GaugeOptions, IconRef, ReadoutOptions, TextAlign, ValueFormat, ValueRef, Widget, WidgetStyle, WidgetType, Zone } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
 import { IconField } from "./IconField";
@@ -57,6 +58,16 @@ const ALIGNMENTS: Option<TextAlign>[] = [
   { value: "right", label: "Right" },
 ];
 
+type FontSize = NonNullable<WidgetStyle["fontSize"]> | "";
+
+const FONT_SIZES: Option<FontSize>[] = [
+  { value: "", label: "Default" },
+  { value: "s", label: "Small" },
+  { value: "m", label: "Medium" },
+  { value: "l", label: "Large" },
+  { value: "xl", label: "Extra large" },
+];
+
 /** Text, binding, format, range and zones, and the per-type display options. */
 export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: PanelProps) {
   const { data: schema } = useSchema();
@@ -71,6 +82,10 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
   const onText = (text: string | undefined) => onPatch({ text }, "text");
   const onSubtitle = (subtitle: string | undefined) => onPatch({ subtitle }, "subtitle");
   const onAlign = (align: TextAlign) => onPatch({ align: align === "center" ? undefined : align }, "align");
+  const onFontSize = (fontSize: FontSize) => {
+    const style = withPatch(widget.style ?? {}, { fontSize: fontSize || undefined });
+    onPatch({ style: Object.keys(style).length > 0 ? style : undefined }, "style.fontSize");
+  };
   const onIcon = (icon: IconRef | undefined) => onPatch({ icon }, "icon");
   const onBinding = (ref: ValueRef | undefined, node?: FieldNode) => {
     if (!ref) {
@@ -110,6 +125,7 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
         <Row label="Subtitle">{(id) => <TextField id={id} value={widget.subtitle} onChange={onSubtitle} placeholder="a smaller second line" />}</Row>
         {widget.subtitle && subtitlePreview !== widget.subtitle && <Preview aria-label="Subtitle preview">{subtitlePreview}</Preview>}
         <Row label="Align">{(id) => <SelectField id={id} value={widget.align ?? "center"} options={ALIGNMENTS} onChange={onAlign} />}</Row>
+        <Row label="Text size">{(id) => <SelectField id={id} value={widget.style?.fontSize ?? ""} options={FONT_SIZES} onChange={onFontSize} />}</Row>
         <IconField value={widget.icon} onChange={onIcon} />
       </PanelSection>
 
@@ -127,6 +143,7 @@ export function ContentPanel({ widget, ctx, theme, onPatch, onChangeType }: Pane
         </PanelSection>
       )}
 
+      {(widget.type === "button" || widget.type === "toggle") && <ButtonFields widget={widget} onPatch={onPatch} />}
       {widget.type === "bar" && <BarFields options={(widget.display ?? {}) as Partial<BarOptions>} onPatch={onPatch} />}
       {widget.type === "gauge" && <GaugeFields options={(widget.display ?? {}) as Partial<GaugeOptions>} onPatch={onPatch} />}
       {widget.type === "readout" && <ReadoutFields options={(widget.display ?? {}) as Partial<ReadoutOptions>} onPatch={onPatch} />}
@@ -252,7 +269,23 @@ function useSetter<T extends object, K extends keyof T & string>(set: (patch: Pa
   return (value: T[K] | undefined) => set({ [key]: value === false ? undefined : value } as Partial<T>, key);
 }
 
-const BAR_ORIENTATIONS: Option<BarOptions["orientation"]>[] = [
+const BUTTON_LOOKS: Option<ButtonLook>[] = [
+  { value: "touch", label: "Touchscreen" },
+  { value: "plain", label: "Plain" },
+];
+
+function ButtonFields({ widget, onPatch }: { widget: Widget; onPatch: DisplayPatch }) {
+  const set = useDisplay<ButtonOptions>((widget.display ?? {}) as Partial<ButtonOptions>, onPatch);
+  const onLook = useSetter(set, "look");
+  return (
+    <PanelSection>
+      <h3>Button</h3>
+      <Row label="Look">{(id) => <SelectField id={id} value={buttonLook(widget) ?? "touch"} options={BUTTON_LOOKS} onChange={onLook} />}</Row>
+    </PanelSection>
+  );
+}
+
+const BAR_ORIENTATIONS:Option<BarOptions["orientation"]>[] = [
   { value: "horizontal", label: "Horizontal" },
   { value: "vertical", label: "Vertical" },
 ];

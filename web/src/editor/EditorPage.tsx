@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
 import { ExportOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
-import { App, Breadcrumb, Button, Flex, Result, Spin, Tag, Tooltip } from "antd";
+import { App, Breadcrumb, Button, Divider, Flex, Result, Spin, Tag, Tooltip } from "antd";
 import { useEffect, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
@@ -291,6 +291,13 @@ export function EditorPage() {
         />
         {layout && <PageTabs layout={layout} pageId={pageId} />}
         <span className="grow" />
+        {dirty && <Tag color="warning">Unsaved changes</Tag>}
+        <Tooltip title="Save (Ctrl+S)">
+          <Button type="primary" onClick={saveNow} loading={sync.saving} disabled={!layout || !dirty || !layout.name.trim()}>
+            {sync.saving ? "Saving…" : "Save"}
+          </Button>
+        </Tooltip>
+        <Divider orientation="vertical" />
         <Tooltip title="Undo (Ctrl+Z)">
           <Button icon={<UndoOutlined />} onClick={undo} disabled={!canUndo} aria-label="Undo" />
         </Tooltip>
@@ -302,13 +309,7 @@ export function EditorPage() {
             Open in viewer
           </LinkButton>
         </Tooltip>
-        {dirty && <Tag color="warning">Unsaved changes</Tag>}
         <NoticeIndicator />
-        <Tooltip title="Save (Ctrl+S)">
-          <Button type="primary" onClick={saveNow} loading={sync.saving} disabled={!layout || !dirty || !layout.name.trim()}>
-            {sync.saving ? "Saving…" : "Save"}
-          </Button>
-        </Tooltip>
       </Toolbar>
 
       {sync.status === "loading" && (

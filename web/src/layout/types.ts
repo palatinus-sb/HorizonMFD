@@ -15,6 +15,8 @@ export interface Layout {
   /** The screen the layout was made for; the viewer scales it to fit others (see fit.ts). */
   target?: LayoutTarget;
   theme?: Record<string, string>;
+  /** Draw with the theme of the ship the player sits in (its manufacturer's preset, layout/presets.ts), when there is one. */
+  themeFromVehicle?: boolean;
 }
 
 export interface GridSize {
@@ -78,7 +80,7 @@ export interface Widget {
   states?: WidgetStates;
   /** What pressing it does (button / toggle). */
   action?: InputAction;
-  display?: BarOptions | GaugeOptions | ReadoutOptions;
+  display?: ButtonOptions | BarOptions | GaugeOptions | ReadoutOptions;
   style?: WidgetStyle;
 }
 
@@ -125,15 +127,26 @@ export interface DataBinding extends ValueRef {
   zones?: Zone[];
 }
 
+/** Colors are for display widgets; buttons and toggles use only `fontSize` (their colors come from their states). */
 export interface WidgetStyle {
   background?: string;
   foreground?: string;
   border?: string;
-  glow?: string;
   fontSize?: "s" | "m" | "l" | "xl";
 }
 
-export type WidgetState = "idle" | "active" | "processing" | "disabled";
+/**
+ * Buttons are idle or pressed (while held); toggles are idle, active or processing. Display widgets
+ * have no states (always idle). See {@link statesFor}.
+ */
+export type WidgetState = "idle" | "pressed" | "active" | "processing";
+
+/** The states a widget type has, in the order the editor shows them; empty for display widgets. */
+export function statesFor(type: WidgetType): readonly WidgetState[] {
+  if (type === "button") return ["idle", "pressed"];
+  if (type === "toggle") return ["idle", "active", "processing"];
+  return [];
+}
 
 export type Animation = "none" | "pulse" | "blink";
 
@@ -141,7 +154,11 @@ export interface StateLook {
   text?: string;
   subtitle?: string;
   icon?: IconRef;
-  style?: Partial<WidgetStyle>;
+  /**
+   * The frame color in this state (the border and the touch look's inner line): a theme reference
+   * (`var(--theme-…)`) or any CSS color. Default: the theme's standby color, processing's color for processing.
+   */
+  color?: string;
   animation?: Animation;
 }
 
@@ -150,12 +167,15 @@ export interface StateRule extends StateLook {
 }
 
 export interface WidgetStates {
-  active?: StateRule;
-  processing?: StateRule;
-  disabled?: StateRule;
-  /** The look when no other state matches. */
+  /** The standby look: buttons when not held, toggles when no other state matches. */
   idle?: StateLook;
-  /** After a press, show `processing` until a condition changes or this runs out. */
+  /** Buttons: the look while held. */
+  pressed?: StateLook;
+  /** Toggles: active (on, powered) when this matches. */
+  active?: StateRule;
+  /** Toggles: processing when this matches (checked before `active`). */
+  processing?: StateRule;
+  /** Toggles: after a press, show `processing` until a condition changes or this runs out. */
   pendingTimeoutMs?: number;
 }
 
@@ -180,6 +200,14 @@ export interface Group {
   /** Dims the group and ignores presses inside it. */
   disabledWhen?: Condition;
 }
+
+/** Buttons and toggles. */
+export interface ButtonOptions {
+  /** `touch` (the default when missing): a square touchscreen button; `plain`: the placeholder. */
+  look: ButtonLook;
+}
+
+export type ButtonLook = "touch" | "plain";
 
 export interface BarOptions {
   orientation: "horizontal" | "vertical";

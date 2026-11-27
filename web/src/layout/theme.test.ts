@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { applyPreset, removeThemeColor, renameThemeColor, setThemeColor, themeColorUses } from "../editor/ops";
+import { removeThemeColor, renameThemeColor, setThemeColor, themeColorUses } from "../editor/ops";
 import { normalizeLayout } from "./normalize";
-import { colorInputText, DEFAULT_THEME, parseColorInput, resolveColor, THEME_PRESETS, themeKeyOf, themeRef, themeVars } from "./theme";
+import { colorInputText, customColors, DEFAULT_THEME, parseColorInput, resolveColor, themeKeyOf, themeRef, themeVars } from "./theme";
 import type { Layout } from "./types";
 
 function layout(theme?: Record<string, string>): Layout {
@@ -22,9 +22,9 @@ function layout(theme?: Record<string, string>): Layout {
             type: "button",
             position: { x: 0, y: 0, w: 1, h: 1 },
             style: { background: themeRef("brand"), border: "#123456" },
-            states: { active: { when: { ref: { section: "s", path: "a" }, op: "truthy" }, style: { glow: themeRef("brand") } } },
+            states: { pressed: { color: themeRef("brand") } },
           },
-          { id: "w2", type: "bar", position: { x: 1, y: 0, w: 3, h: 1 }, binding: { section: "s", path: "v", zones: [{ from: 0, to: 1, color: themeRef("accent") }] } },
+          { id: "w2", type: "bar", position: { x: 1, y: 0, w: 3, h: 1 }, binding: { section: "s", path: "v", zones: [{ from: 0, to: 1, color: themeRef("standby") }] } },
         ],
       },
     ],
@@ -33,14 +33,14 @@ function layout(theme?: Record<string, string>): Layout {
 
 describe("theme", () => {
   it("makes a variable for every role, with the layout's colors over the defaults", () => {
-    const vars = themeVars({ accent: "#ff0000", brand: "#00ff00" }) as Record<string, string>;
-    expect(vars["--theme-accent"]).toBe("#ff0000");
+    const vars = themeVars({ standby: "#ff0000", brand: "#00ff00" }) as Record<string, string>;
+    expect(vars["--theme-standby"]).toBe("#ff0000");
     expect(vars["--theme-brand"]).toBe("#00ff00");
-    expect(vars["--theme-panel"]).toBe(DEFAULT_THEME.panel);
+    expect(vars["--theme-frame"]).toBe(DEFAULT_THEME.frame);
   });
 
   it("reads and resolves references", () => {
-    expect(themeKeyOf("var(--theme-accent)")).toBe("accent");
+    expect(themeKeyOf("var(--theme-standby)")).toBe("standby");
     expect(themeKeyOf("#fff")).toBeUndefined();
     expect(resolveColor(themeRef("brand"), { brand: "#abc" })).toBe("#abc");
     expect(resolveColor(themeRef("active"), undefined)).toBe(DEFAULT_THEME.active);
@@ -49,15 +49,22 @@ describe("theme", () => {
   });
 
   it("shows references by name in color fields, and reads them back", () => {
-    expect(colorInputText(themeRef("accent"))).toBe("theme: accent");
-    expect(parseColorInput("theme: Accent")).toBe(themeRef("accent"));
+    expect(colorInputText(themeRef("standby"))).toBe("theme: standby");
+    expect(parseColorInput("theme: Standby")).toBe(themeRef("standby"));
     expect(parseColorInput("#ff0000")).toBe("#ff0000");
     expect(parseColorInput("  ")).toBeUndefined();
   });
 
+  it("keeps colors that are no longer roles as named colors, still usable by reference", () => {
+    const old = { accent: "#f00", panel: "#111" };
+    expect(customColors(old)).toEqual([["accent", "#f00"], ["panel", "#111"]]);
+    expect((themeVars(old) as Record<string, string>)["--theme-accent"]).toBe("#f00");
+    expect(resolveColor(themeRef("accent"), old)).toBe("#f00");
+  });
+
   it("drops invalid theme entries when normalizing", () => {
-    const { layout: normalized, warnings } = normalizeLayout({ ...layout(), theme: { accent: "#f00", "Bad Name": "#0f0", brand: 3 } });
-    expect(normalized.theme).toEqual({ accent: "#f00" });
+    const { layout: normalized, warnings } = normalizeLayout({ ...layout(), theme: { standby: "#f00", "Bad Name": "#0f0", brand: 3 } });
+    expect(normalized.theme).toEqual({ standby: "#f00" });
     expect(warnings).toHaveLength(2);
     expect(normalizeLayout({ ...layout(), theme: "red" }).layout.theme).toBeUndefined();
   });
@@ -65,21 +72,11 @@ describe("theme", () => {
 
 describe("theme ops", () => {
   it("sets and clears colors, dropping an empty theme", () => {
-    const set = setThemeColor(layout(), "accent", "#f00");
-    expect(set.theme).toEqual({ accent: "#f00" });
-    const cleared = setThemeColor(set, "accent", undefined);
+    const set = setThemeColor(layout(), "standby", "#f00");
+    expect(set.theme).toEqual({ standby: "#f00" });
+    const cleared = setThemeColor(set, "standby", undefined);
     expect("theme" in cleared).toBe(false);
     expect(setThemeColor(set, "Not valid", "#f00")).toBe(set);
-  });
-
-  it("applies a preset's roles and keeps the named colors", () => {
-    const amber = THEME_PRESETS.find((p) => p.id === "amber")!;
-    const applied = applyPreset(layout({ brand: "#abc", accent: "#000" }), amber);
-    expect(applied.theme?.brand).toBe("#abc");
-    expect(applied.theme?.accent).toBe(amber.roles.accent);
-    // The default preset leaves only the named colors.
-    const reset = applyPreset(applied, THEME_PRESETS[0]);
-    expect(reset.theme).toEqual({ brand: "#abc" });
   });
 
   it("renames a named color and every reference to it", () => {
@@ -91,7 +88,7 @@ describe("theme ops", () => {
     const w1 = after.pages[0].widgets[0];
     expect(w1.style?.border).toBe("#123456");
     // Roles and taken names can't be the target.
-    expect(renameThemeColor(before, "brand", "accent")).toBe(before);
+    expect(renameThemeColor(before, "brand", "standby")).toBe(before);
     expect(renameThemeColor(layout({ brand: "#abc", team: "#def" }), "brand", "team").theme).toEqual({ brand: "#abc", team: "#def" });
   });
 
@@ -101,6 +98,6 @@ describe("theme ops", () => {
     expect(after.pages[0].widgets[0].style?.background).toBe("#abc");
     expect(after.pages[0].groups[0].style?.border).toBe("#abc");
     // A role reference elsewhere stays.
-    expect(after.pages[0].widgets[1].binding?.zones?.[0].color).toBe(themeRef("accent"));
+    expect(after.pages[0].widgets[1].binding?.zones?.[0].color).toBe(themeRef("standby"));
   });
 });

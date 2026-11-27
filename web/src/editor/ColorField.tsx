@@ -1,12 +1,12 @@
 import styled from "@emotion/styled";
 import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type MouseEvent } from "react";
 import { HexAlphaColorPicker } from "react-colorful";
-import { colorInputText, fullTheme, parseColorInput, resolveColor, themeRef } from "../layout/theme";
+import { colorInputText, fullTheme, isRole, parseColorInput, resolveColor, ROLE_LABELS, themeKeyOf, themeRef } from "../layout/theme";
 import { Inline, Input, PanelButton } from "./controls";
 
 // A color: any CSS color typed in, or picked (hex with alpha), with swatches from the layout's theme
 // and the colors used recently (kept in this browser), so a layout stays consistent. A theme swatch
-// stores a reference (`var(--theme-accent)`, shown as "theme: accent"), so the widget follows the
+// stores a reference (`var(--theme-standby)`, shown as "theme: standby"), so the widget follows the
 // theme when it changes (layout/theme.ts).
 
 const RECENT_KEY = "sc-data-tunnel.recentColors";
@@ -83,6 +83,88 @@ interface Props {
   placeholder?: string;
   /** Offer clearing it (back to the default). Off where a color is required. */
   clearable?: boolean;
+}
+
+/** The "Custom" swatch's face when no specific color is chosen: a color wheel. */
+const WHEEL = "conic-gradient(#f44, #fd4, #4f6, #4df, #46f, #f4f, #f44)";
+
+interface ThemeColorPickerProps {
+  value: string | undefined;
+  /** Undefined: back to the default. */
+  onChange: (value: string | undefined) => void;
+  /** The layout's theme: its colors are offered as references. */
+  theme?: Record<string, string>;
+  /** What the default is, for the Default swatch's title, e.g. "Accent". */
+  defaultLabel: string;
+  /** The default's color, shown on the Default swatch, e.g. `var(--theme-standby)`. */
+  defaultColor: string;
+}
+
+/**
+ * One color from a row of swatches: Default, each of the theme's colors (stored as references, so
+ * they follow the theme), and Custom (a picker for a specific color). No text box.
+ */
+export function ThemeColorPicker({ value, onChange, theme, defaultLabel, defaultColor }: ThemeColorPickerProps) {
+  const [open, setOpen] = useState(false);
+  const full = fullTheme(theme);
+  const custom = value !== undefined && themeKeyOf(value) === undefined ? value : undefined;
+
+  const onSwatch = (e: MouseEvent<HTMLButtonElement>) => {
+    const ref = e.currentTarget.dataset.ref;
+    setOpen(false);
+    onChange(ref || undefined);
+  };
+  const toggleCustom = () => setOpen((o) => !o);
+
+  const shownCustom = custom ? resolveColor(custom, theme) : undefined;
+  return (
+    <div>
+      <Swatches role="group" aria-label="Color">
+        <Swatch
+          type="button"
+          data-ref=""
+          title={`Default (${defaultLabel.toLowerCase()})`}
+          aria-label="Default"
+          aria-pressed={value === undefined}
+          style={{ "--color": resolveColor(defaultColor, theme) ?? "transparent" } as CSSProperties}
+          onClick={onSwatch}
+        />
+        {Object.keys(full).map((key) => {
+          const ref = themeRef(key);
+          const label = isRole(key) ? ROLE_LABELS[key] : key;
+          return (
+            <Swatch
+              key={key}
+              type="button"
+              data-ref={ref}
+              title={`Theme: ${label}`}
+              aria-label={`Theme: ${label}`}
+              aria-pressed={value === ref}
+              style={{ "--color": resolveColor(ref, theme) ?? "transparent" } as CSSProperties}
+              onClick={onSwatch}
+            />
+          );
+        })}
+        <Swatch
+          type="button"
+          title={custom ? `Custom (${custom})` : "Custom color"}
+          aria-label="Custom color"
+          aria-pressed={custom !== undefined}
+          aria-expanded={open}
+          style={shownCustom ? ({ "--color": shownCustom } as CSSProperties) : { background: WHEEL }}
+          onClick={toggleCustom}
+        />
+      </Swatches>
+      {open && (
+        <Popover>
+          <HexAlphaColorPicker color={shownCustom && HEX.test(shownCustom) ? shownCustom : "#58a6ff"} onChange={onChange} />
+          <PanelButton type="button" onClick={toggleCustom}>
+            Done
+          </PanelButton>
+        </Popover>
+      )}
+    </div>
+  );
 }
 
 export function ColorField({ id, value, onChange, theme, themeSwatches = true, placeholder = "default", clearable = true }: Props) {

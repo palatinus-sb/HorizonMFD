@@ -1,7 +1,8 @@
 import type { CompareOp, Condition } from "./types";
 import { readValue, toNumber, type ValueContext } from "./values";
 
-function truthy(value: unknown): boolean {
+/** What `truthy` conditions and an indicator's lamp count as on. */
+export function truthy(value: unknown): boolean {
   if (Array.isArray(value)) return value.length > 0;
   if (typeof value === "string") return value !== "" && value !== "false" && value !== "0";
   return Boolean(value);

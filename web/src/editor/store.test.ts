@@ -81,7 +81,7 @@ describe("the editor store", () => {
   it("selects a group instead of widgets, and drops the state preview", () => {
     state().apply((l) => addGroup(addWidget(l, "p1", "button")!.layout, "p1", { x: 3, y: 2, w: 1, h: 1 })!.layout);
     state().select("button");
-    state().setPreview({ id: "button", state: "active" });
+    state().setPreview({ id: "button", state: "pressed" });
     state().selectGroup("group");
     expect(selectedGroup(state())!.id).toBe("group");
     expect(selectedIds(state())).toEqual([]);

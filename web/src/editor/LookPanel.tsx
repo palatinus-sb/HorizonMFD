@@ -1,20 +1,13 @@
 import type { WidgetStyle } from "../layout/types";
 import { ColorField } from "./ColorField";
 import type { PanelProps } from "./ContentPanel";
-import { Hint, PanelSection, Row, SelectField, type Option } from "./controls";
+import { Hint, PanelSection, Row } from "./controls";
 import { withPatch } from "./ops";
 
-type FontSize = NonNullable<WidgetStyle["fontSize"]> | "";
-
-const FONT_SIZES: Option<FontSize>[] = [
-  { value: "", label: "Default" },
-  { value: "s", label: "Small" },
-  { value: "m", label: "Medium" },
-  { value: "l", label: "Large" },
-  { value: "xl", label: "Extra large" },
-];
-
-/** The widget's base look (docs/PLAN.md 2.5.1). Each state can override it (6b: States). */
+/**
+ * A display widget's colors (docs/PLAN.md 2.5.1). Buttons and toggles have none: each of their
+ * states picks a frame color (States tab). The text size is on the Content tab.
+ */
 export function LookPanel({ widget, theme, onPatch }: Pick<PanelProps, "widget" | "theme" | "onPatch">) {
   const style = widget.style ?? {};
   const set = (patch: Partial<WidgetStyle>, field: string) => {
@@ -24,8 +17,6 @@ export function LookPanel({ widget, theme, onPatch }: Pick<PanelProps, "widget" 
   const onBackground = (background: string | undefined) => set({ background }, "background");
   const onForeground = (foreground: string | undefined) => set({ foreground }, "foreground");
   const onBorder = (border: string | undefined) => set({ border }, "border");
-  const onGlow = (glow: string | undefined) => set({ glow }, "glow");
-  const onFontSize = (fontSize: FontSize) => set({ fontSize: fontSize || undefined }, "fontSize");
 
   return (
     <PanelSection>
@@ -33,9 +24,7 @@ export function LookPanel({ widget, theme, onPatch }: Pick<PanelProps, "widget" 
       <Row label="Background">{(id) => <ColorField id={id} value={style.background} onChange={onBackground} theme={theme} />}</Row>
       <Row label="Text and icon">{(id) => <ColorField id={id} value={style.foreground} onChange={onForeground} theme={theme} />}</Row>
       <Row label="Border">{(id) => <ColorField id={id} value={style.border} onChange={onBorder} theme={theme} />}</Row>
-      <Row label="Glow">{(id) => <ColorField id={id} value={style.glow} onChange={onGlow} theme={theme} placeholder="none" />}</Row>
-      <Hint>The glow shows while the widget is active. Any CSS color works, e.g. <code>#3dd68c</code> or <code>rgb(255 80 80 / 50%)</code>.</Hint>
-      <Row label="Text size">{(id) => <SelectField id={id} value={style.fontSize ?? ""} options={FONT_SIZES} onChange={onFontSize} />}</Row>
+      <Hint>Any CSS color works, e.g. <code>#3dd68c</code> or <code>rgb(255 80 80 / 50%)</code>.</Hint>
     </PanelSection>
   );
 }

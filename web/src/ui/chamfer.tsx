@@ -2,62 +2,47 @@ import { css, Global } from "@emotion/react";
 import { CHAMFER, CONTROL_BORDER, PALETTE } from "./theme";
 
 // Star Citizen's corner: the bottom-right corner cut off at 45°, with the border running along the cut.
-// clip-path cuts the corner (and the border with it); a pseudo-element draws the border back along the diagonal,
-// in the element's own border color, so it follows hover, danger and the layout themes.
+// Browsers with `corner-shape` draw it natively. Elsewhere (e.g. Safari) clip-path cuts the corner (and the border
+// with it) and a pseudo-element draws the border back along the diagonal: a real border whose color is inherited
+// from the element's own, so it follows every state and animates with it. Its width can't follow the browser's
+// rounding of border widths to device pixels, so at some zoom levels it is a little off.
 
 /** The cut: everything but a triangle at the bottom right. */
 const CLIP = `polygon(0 0, 100% 0, 100% calc(100% - ${CHAMFER}px), calc(100% - ${CHAMFER}px) 100%, 0 100%)`;
 
 /**
- * A `width` px line along the cut, in `color`: just inside it, as the clip hides everything beyond. `width` is also
- * the element's border width: an absolute box is placed from inside the border, while the clip is measured from
- * its outside, so the box moves out by the border to sit on the cut and meet the straight edges.
+ * A line along the cut, as thick as the element's border (`width`): a band twice that thick, centered on the cut
+ * and turned 45°, of which the clip leaves the inner half. It runs a little past both ends of the cut (clipped
+ * too) so it meets the straight edges without a gap. The box is placed from inside the border while the clip is
+ * measured from its outside, hence the `- width`.
  */
-function edge(color: string, width: number) {
+function edge(width: number) {
+  const length = CHAMFER * Math.SQRT2 + 2 * width;
+  const center = CHAMFER / 2 - width;
   return `
     content: "";
     position: absolute;
-    right: -${width}px;
-    bottom: -${width}px;
-    width: ${CHAMFER}px;
-    height: ${CHAMFER}px;
+    right: ${center - length / 2}px;
+    bottom: ${center - width}px;
+    box-sizing: content-box;
+    width: ${length}px;
+    height: 0;
+    border-style: solid;
+    border-width: ${width}px 0;
+    border-color: inherit;
+    transform: rotate(-45deg);
     pointer-events: none;
-    background: linear-gradient(to top left, transparent 50%, ${color} 50%, ${color} calc(50% + ${width}px), transparent calc(50% + ${width}px));
   `;
 }
 
+/** Buttons you act on (not text or link buttons). Doubled classes outrank antd's own radius. */
+const BUTTONS = ".ant-btn.ant-btn-variant-solid, .ant-btn.ant-btn-variant-outlined, .ant-btn.ant-btn-variant-dashed";
+const CARDS = ".ant-card.ant-card";
+
 const styles = css`
-  /* Buttons you act on (not text or link buttons): cut corner, bold uppercase label. */
-  .ant-btn-variant-solid,
-  .ant-btn-variant-outlined,
-  .ant-btn-variant-dashed {
-    clip-path: ${CLIP};
+  ${BUTTONS} {
     text-transform: uppercase;
     letter-spacing: 0.04em;
-
-    /* The focus ring sits inside, where the cut doesn't hide it. */
-    &:focus-visible {
-      outline-offset: -3px;
-    }
-  }
-  .ant-btn-variant-outlined,
-  .ant-btn-variant-dashed {
-    &::after {
-      ${edge("var(--ant-btn-border-color)", CONTROL_BORDER)}
-    }
-    &:not(:disabled):hover::after {
-      ${edge("var(--ant-btn-border-color-hover)", CONTROL_BORDER)}
-    }
-  }
-
-  /* Cards and the inputs keep the small radius; cards get the cut too. */
-  .ant-card {
-    position: relative;
-    clip-path: ${CLIP};
-
-    &::after {
-      ${edge("var(--ant-color-border-secondary)", 1)}
-    }
   }
 
   /* Cards that are links (the home page): bordered like the outlined buttons, and lit like them on hover. */
@@ -65,16 +50,47 @@ const styles = css`
     border: ${CONTROL_BORDER}px solid ${PALETTE.controlBorder};
     transition: border-color 0.2s;
 
-    &::after {
-      ${edge(PALETTE.controlBorder, CONTROL_BORDER)}
-    }
     &:hover,
     a:focus-visible > & {
       border-color: var(--ant-color-primary);
     }
-    &:hover::after,
-    a:focus-visible > &::after {
-      ${edge("var(--ant-color-primary)", CONTROL_BORDER)}
+  }
+
+  /*
+   * Where the browser can bevel a corner itself (Chromium 139+), it draws the cut and its border: the same width
+   * as the other edges at every zoom, in every state, and fading with them.
+   */
+  @supports (corner-shape: bevel) {
+    ${BUTTONS}, ${CARDS} {
+      border-bottom-right-radius: ${CHAMFER}px;
+      corner-shape: round round bevel round;
+    }
+  }
+
+  /* Elsewhere: clip the corner off and draw the border back along the cut. */
+  @supports not (corner-shape: bevel) {
+    ${BUTTONS} {
+      clip-path: ${CLIP};
+
+      /* The focus ring sits inside, where the cut doesn't hide it. */
+      &:focus-visible {
+        outline-offset: -3px;
+      }
+      /* Every variant: a solid button's border is transparent (so is the line), until it is disabled. */
+      &::after {
+        ${edge(CONTROL_BORDER)}
+      }
+    }
+    ${CARDS} {
+      position: relative;
+      clip-path: ${CLIP};
+
+      &::after {
+        ${edge(1)}
+      }
+    }
+    .ant-card.nav-card::after {
+      ${edge(CONTROL_BORDER)}
     }
   }
 

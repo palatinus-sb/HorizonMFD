@@ -2,11 +2,14 @@ import styled from "@emotion/styled";
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { fitBox } from "../layout/fit";
 import { contains, groupOf, isGroupDisabled } from "../layout/groups";
+import { buttonLook } from "../layout/looks";
 import { resolveWidget, type ResolvedWidget } from "../layout/states";
+import { effectiveTheme } from "../layout/presets";
 import { themeVars } from "../layout/theme";
 import type { Cell, Layout, Page, Widget, WidgetType } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { area, Box, CellOutline, cellStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "../viewer/gridParts";
+import { pageGutters } from "../layout/spacing";
+import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "../viewer/gridParts";
 import { rendererFor } from "../viewer/widgets/registry";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
 import { DEFAULT_SIZES, groupFits, isFree, placeGroup } from "./ops";
@@ -48,10 +51,12 @@ const EditGroup = styled(GroupFrame)`
   }
 `;
 
-/** Over the widgets, so a selected group's handles can be grabbed; only the handles take pointers. */
+/**
+ * Over the widgets, so a selected group's handles can be grabbed; only the handles take pointers.
+ * Placed like the frame (frameStyle), so the handles sit on its corners and edges.
+ */
 const GroupOutline = styled.div`
   position: relative;
-  margin: -6px;
   pointer-events: none;
 `;
 
@@ -80,7 +85,6 @@ const Ghost = styled.div`
     background: rgba(248, 81, 73, 0.14);
   }
   &[data-kind="group"] {
-    margin: -6px;
     border-radius: 8px;
   }
 `;
@@ -114,13 +118,15 @@ interface CellProps {
 }
 
 function EditorWidget({ widget, resolved, selected, handles, dragging }: CellProps) {
-  const Renderer = rendererFor(widget.type);
+  const Renderer = rendererFor(widget);
   return (
     <EditCell
       data-widget-id={widget.id}
       data-widget-type={widget.type}
       data-type={widget.type}
+      data-look={buttonLook(widget)}
       data-state={resolved.state}
+      data-inert={resolved.inert || undefined}
       data-animation={resolved.animation}
       data-selected={selected}
       data-dragging={dragging || undefined}
@@ -141,7 +147,7 @@ interface Props {
   page: Page;
   ctx: ValueContext;
   selection: Selection | null;
-  /** A widget shown in a chosen state (the States tab's preview). */
+  /** A widget shown in a chosen state (the side panel's state preview, StateStrip). */
   preview: StatePreview | null;
   /** Selects one widget, or nothing. */
   onSelect: (id: string | null) => void;
@@ -169,8 +175,9 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const { ref, size } = useElementSize<HTMLDivElement>();
   const boxRef = useRef<HTMLDivElement>(null);
   const box = fitBox(size, layout.target);
-  const { columns, rows, gap } = layout.grid;
-  const gridStyle = gridTemplate({ columns, rows, gap });
+  const { columns, rows } = layout.grid;
+  const gutters = pageGutters(layout.grid, page.groups);
+  const gridStyle = gridTemplate(gutters);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [drop, setDrop] = useState<{ type: WidgetType; cell: Cell } | null>(null);
 
@@ -182,13 +189,13 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const resolved = page.widgets.map((w) => {
     const group = groupOf(w, page.groups);
     const forced = preview?.id === w.id ? preview.state : undefined;
-    return { widget: w, resolved: resolveWidget(w, ctx, undefined, group ? groupStates.get(group.id) : false, forced) };
+    return { widget: w, resolved: resolveWidget(w, ctx, { groupDisabled: group ? groupStates.get(group.id) : false, forced }) };
   });
 
   const pointCell = (clientX: number, clientY: number): GridPoint => {
     const rect = boxRef.current?.getBoundingClientRect();
     if (!rect) return { col: 0, row: 0 };
-    return cellAt({ x: clientX - rect.left, y: clientY - rect.top }, { width: rect.width, height: rect.height }, layout.grid);
+    return cellAt({ x: clientX - rect.left, y: clientY - rect.top }, { width: rect.width, height: rect.height }, gutters);
   };
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
@@ -306,10 +313,14 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     ghost = { cell: drop.cell, ok: isFree(page, layout.grid, drop.cell), kind: "widget" };
   }
   const movingId = ghost && drag && drag.kind !== "draw" ? drag.id : null;
+  // A group's ghost is drawn like its frame would be there; a new group's like a default (line) one.
+  const ghostGroup = drag?.kind === "group" ? page.groups.find((g) => g.id === drag.id) : undefined;
+  const ghostStyle = (g: { cell: Cell; kind: "widget" | "group" }) =>
+    g.kind === "group" ? frameStyle({ frame: "line", ...ghostGroup, position: g.cell }) : area(g.cell);
 
   return (
     // The layout theme as CSS variables, for the grid parts (gridParts.tsx), as in the viewer.
-    <Stage ref={ref} style={themeVars(layout.theme)} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <Stage ref={ref} style={themeVars(effectiveTheme(layout, ctx))} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {size.width > 0 && (
         <Box
           ref={boxRef}
@@ -323,7 +334,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
         >
           <Layer style={gridStyle} aria-hidden>
             {Array.from({ length: columns * rows }, (_, i) => (
-              <CellOutline key={i} />
+              <CellOutline key={i} style={area(cellAtIndex(i, columns))} />
             ))}
           </Layer>
           <Layer style={gridStyle} aria-hidden>
@@ -332,10 +343,11 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
                 key={g.id}
                 data-group-id={g.id}
                 data-frame={g.frame}
+                data-title-placement={g.titlePlacement ?? "top-left"}
                 data-disabled={groupStates.get(g.id) ?? false}
                 data-selected={g.id === selectedGroupId}
                 data-dragging={movingId === g.id || undefined}
-                style={{ ...area(g.position), background: g.style?.background, borderColor: g.style?.border }}
+                style={{ ...frameStyle(g), background: g.style?.background, borderColor: g.style?.border }}
               >
                 {g.title && <span>{g.title}</span>}
               </EditGroup>
@@ -358,7 +370,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
           </Layer>
           {selectedGroup && (
             <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
-              <GroupOutline style={area(selectedGroup.position)}>
+              <GroupOutline style={frameStyle(selectedGroup)}>
                 {HANDLES.map((h) => (
                   <HandleDot key={h.key} data-group-handle={h.key} style={{ left: `${h.left}%`, top: `${h.top}%`, cursor: h.cursor }} />
                 ))}
@@ -367,7 +379,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
           )}
           {ghost && (
             <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
-              <Ghost data-ok={ghost.ok} data-kind={ghost.kind} style={area(ghost.cell)} />
+              <Ghost data-ok={ghost.ok} data-kind={ghost.kind} style={ghostStyle(ghost)} />
             </Layer>
           )}
         </Box>

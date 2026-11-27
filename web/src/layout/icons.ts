@@ -16,7 +16,7 @@ export function iconImage(icon: IconRef | undefined | null): string | undefined 
 
 function looksOf(widget: Widget): (StateLook | undefined)[] {
   const s = widget.states;
-  return s ? [s.idle, s.active, s.processing, s.disabled] : [];
+  return s ? [s.idle, s.pressed, s.active, s.processing] : [];
 }
 
 /** True when a widget or one of its states shows the image. */

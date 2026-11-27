@@ -112,38 +112,30 @@
         },
         {
           "id": "gear-lamp",
-          "type": "indicator",
+          "type": "readout",
           "position": { "x": 0, "y": 2, "w": 2, "h": 1 },
-          "text": "Gear",
-          "states": {
-            "idle": { "text": "Gear up" },
-            "processing": {
-              "when": { "any": [
-                { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" },
-                { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING" }
-              ] },
-              "text": "Gear moving…",
-              "animation": "blink"
-            },
-            "active": {
-              "when": { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" },
-              "text": "Gear down",
-              "style": { "foreground": "#3dd68c" }
-            }
-          }
+          "binding": {
+            "section": "vehicle",
+            "path": "state.flight.state.gear",
+            "format": { "enumLabels": {
+              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED": "DOWN",
+              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED": "UP",
+              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING": "MOVING",
+              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING": "MOVING"
+            } }
+          },
+          "display": { "label": "GEAR", "labelPlacement": "left", "screen": "lcd" }
         },
         {
           "id": "landed",
           "type": "indicator",
           "position": { "x": 2, "y": 2, "w": 2, "h": 1 },
           "text": "Landed",
-          "states": {
-            "active": { "when": { "ref": { "section": "vehicle", "path": "state.flight.state.is_landed" }, "op": "truthy" } }
-          }
+          "binding": { "section": "vehicle", "path": "state.flight.state.is_landed" }
         },
         {
           "id": "gear",
-          "type": "button",
+          "type": "toggle",
           "position": { "x": 0, "y": 3, "w": 2, "h": 2 },
           "text": "GEAR",
           "action": { "kind": "tap", "keys": { "modifiers": [], "key": "n" } },
@@ -160,7 +152,7 @@
             "active": {
               "when": { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" },
               "text": "GEAR DOWN",
-              "style": { "glow": "#3dd68c" }
+              "color": "var(--theme-active)"
             },
             "idle": { "text": "GEAR UP" }
           }
@@ -173,7 +165,7 @@
           "action": { "kind": "tap", "keys": { "modifiers": [], "key": "l" } },
           "states": {
             "pendingTimeoutMs": 1000,
-            "active": { "when": { "ref": { "section": "vehicle", "path": "state.lights_enabled" }, "op": "truthy" }, "style": { "glow": "#f5d90a" } }
+            "active": { "when": { "ref": { "section": "vehicle", "path": "state.lights_enabled" }, "op": "truthy" }, "color": "#f5d90a" }
           }
         },
         {
@@ -183,7 +175,6 @@
           "text": "CRUISE",
           "action": { "kind": "tap", "keys": { "modifiers": ["lalt"], "key": "c" } },
           "states": {
-            "disabled": { "when": { "not": { "ref": { "section": "vehicle", "path": "state.flight.settings.ifcs_cruise_mode.enabled" }, "op": "truthy" } } },
             "active": { "when": { "ref": { "section": "vehicle", "path": "state.flight.settings.ifcs_cruise_mode.active" }, "op": "truthy" } }
           }
         },
@@ -291,11 +282,8 @@
           "id": "breathable",
           "type": "indicator",
           "position": { "x": 4, "y": 4, "w": 4, "h": 1 },
-          "text": "Atmosphere",
-          "states": {
-            "idle": { "text": "Not breathable", "style": { "foreground": "#f5a524" } },
-            "active": { "when": { "ref": { "section": "actor", "path": "environment.breathable_atmosphere" }, "op": "truthy" }, "text": "Breathable" }
-          }
+          "text": "Breathable air",
+          "binding": { "section": "actor", "path": "environment.breathable_atmosphere" }
         }
       ]
     }

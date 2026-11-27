@@ -1,7 +1,8 @@
 import { uniqueId } from "../layout/fit";
 import { widgetsInGroup } from "../layout/groups";
-import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef, type ThemePreset } from "../layout/theme";
-import type { Cell, DataBinding, GridSize, Group, Layout, Page, Widget, WidgetType } from "../layout/types";
+import type { ThemePreset } from "../layout/presets";
+import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef } from "../layout/theme";
+import { INTERACTIVE_TYPES, type Cell, type DataBinding, type GridSize, type Group, type Layout, type Page, type Widget, type WidgetType } from "../layout/types";
 
 // Edits to a layout, as pure functions: each returns a new layout and never changes its input. An
 // edit that isn't possible (a cell taken, outside the grid, the last page) returns the same object,
@@ -160,12 +161,14 @@ export function withDefaultRange(type: WidgetType, binding: DataBinding | undefi
 
 /**
  * Changes a widget's type. Text, binding, states, action and style stay (they may matter again
- * after switching back); the display options are per type, so they start over.
+ * after switching back); the display options are per type, so they start over, except between a
+ * button and a toggle, which share theirs (the look).
  */
 export function changeType(layout: Layout, widgetId: string, type: WidgetType): Layout {
   const widget = findWidget(layout, widgetId);
   if (!widget || widget.type === type) return layout;
-  return updateWidget(layout, widgetId, { type, display: displayDefaults(type), binding: withDefaultRange(type, widget.binding) });
+  const shared = INTERACTIVE_TYPES.includes(widget.type) && INTERACTIVE_TYPES.includes(type);
+  return updateWidget(layout, widgetId, { type, display: shared ? widget.display : displayDefaults(type), binding: withDefaultRange(type, widget.binding) });
 }
 
 export function deleteWidget(layout: Layout, widgetId: string): Layout {
@@ -386,12 +389,19 @@ export function setThemeColor(layout: Layout, key: string, color: string | undef
   return withTheme(layout, theme);
 }
 
-/** A preset's role colors; the named colors stay. */
+/** A preset's role colors (only those that differ from the defaults); the named colors stay. */
 export function applyPreset(layout: Layout, preset: ThemePreset): Layout {
   const theme: Record<string, string> = Object.fromEntries(customColors(layout.theme));
   for (const role of THEME_ROLES) if (preset.roles[role] !== DEFAULT_THEME[role]) theme[role] = preset.roles[role];
   const same = JSON.stringify(theme) === JSON.stringify(layout.theme ?? {});
   return same ? layout : withTheme(layout, theme);
+}
+
+/** Whether the layout draws with the theme of the ship the player sits in. */
+export function setThemeFromVehicle(layout: Layout, on: boolean): Layout {
+  if ((layout.themeFromVehicle ?? false) === on) return layout;
+  const { themeFromVehicle: _, ...rest } = layout;
+  return on ? { ...rest, themeFromVehicle: true } : rest;
 }
 
 /** A name for a new named color: color, color-2, … */

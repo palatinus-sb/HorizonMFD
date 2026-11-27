@@ -1,8 +1,9 @@
-import { GRID_PADDING, type Size } from "../layout/fit";
+import type { Size } from "../layout/fit";
+import type { Gutters } from "../layout/spacing";
 import type { Cell, GridSize } from "../layout/types";
 
 // Pointer positions to grid cells, with the same maths as the CSS Grid the canvas draws
-// (gridParts.ts, gridTemplate): `padding` around the cells, `gap` between them.
+// (gridParts.tsx, gridTemplate): the page's gutters (layout/spacing.ts) around equal cells.
 
 export interface GridPoint {
   col: number;
@@ -17,18 +18,27 @@ export interface Handle {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
-function along(position: number, length: number, count: number, gap: number, padding: number): number {
-  const cell = (length - 2 * padding - (count - 1) * gap) / count;
+/** The cell index along one axis; `gutters` has one more entry than there are cells. */
+function along(position: number, length: number, gutters: number[]): number {
+  const count = gutters.length - 1;
+  if (count < 1) return 0;
+  const cell = (length - gutters.reduce((sum, g) => sum + g, 0)) / count;
   if (cell <= 0) return 0;
-  // Half the gap belongs to each side, so a point in a gap goes to the nearer cell.
-  return clamp(Math.floor((position - padding + gap / 2) / (cell + gap)), 0, count - 1);
+  // Half of each inner gutter belongs to each side, so a point in a gutter goes to the nearer cell.
+  let end = gutters[0];
+  for (let i = 0; i < count - 1; i++) {
+    end += cell;
+    if (position < end + gutters[i + 1] / 2) return i;
+    end += gutters[i + 1];
+  }
+  return count - 1;
 }
 
 /** The cell under a point (px from the box's top-left corner), clamped into the grid. */
-export function cellAt(point: { x: number; y: number }, box: Size, grid: GridSize, padding = GRID_PADDING): GridPoint {
+export function cellAt(point: { x: number; y: number }, box: Size, gutters: Gutters): GridPoint {
   return {
-    col: along(point.x, box.width, grid.columns, grid.gap, padding),
-    row: along(point.y, box.height, grid.rows, grid.gap, padding),
+    col: along(point.x, box.width, gutters.columns),
+    row: along(point.y, box.height, gutters.rows),
   };
 }
 

@@ -3,10 +3,12 @@ import { useRef, type PointerEvent } from "react";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { fitBox, rotateDelta } from "../layout/fit";
 import { groupOf, isGroupDisabled } from "../layout/groups";
-import { resolveWidget, type PendingPress, type ResolvedWidget } from "../layout/states";
+import { buttonLook } from "../layout/looks";
+import { resolveWidget, type PendingPress } from "../layout/states";
 import { INTERACTIVE_TYPES, type Group, type Layout, type Page, type Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { area, Box, CellOutline, cellStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "./gridParts";
+import { pageGutters } from "../layout/spacing";
+import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "./gridParts";
 import { usePress } from "./usePress";
 import { rendererFor } from "./widgets/registry";
 
@@ -23,22 +25,27 @@ const Stage = styled.div<{ rotated: boolean }>`
 
 interface WidgetViewProps {
   widget: Widget;
-  resolved: ResolvedWidget;
+  ctx: ValueContext;
+  pending: PendingPress | undefined;
+  groupDisabled: boolean;
   rejected: boolean;
   dispatcher: InputDispatcher;
   onPress: (widget: Widget) => void;
 }
 
-function WidgetView({ widget, resolved, rejected, dispatcher, onPress }: WidgetViewProps) {
+function WidgetView({ widget, ctx, pending, groupDisabled, rejected, dispatcher, onPress }: WidgetViewProps) {
   const interactive = INTERACTIVE_TYPES.includes(widget.type);
-  const { pressed, handlers } = usePress(widget, resolved.inert || !interactive, dispatcher, onPress);
-  const Renderer = rendererFor(widget.type);
+  const { pressed, handlers } = usePress(widget, groupDisabled || !interactive, dispatcher, onPress);
+  const resolved = resolveWidget(widget, ctx, { pending, groupDisabled, pressed });
+  const Renderer = rendererFor(widget);
   return (
     <WidgetCell
       data-widget-id={widget.id}
       data-widget-type={widget.type}
       data-type={widget.type}
+      data-look={buttonLook(widget)}
       data-state={resolved.state}
+      data-inert={resolved.inert || undefined}
       data-pressed={pressed}
       data-rejected={rejected || undefined}
       data-animation={resolved.animation}
@@ -78,16 +85,16 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
   const { ref, size } = useElementSize<HTMLDivElement>();
   const box = fitBox(size, layout.target);
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
-  const { columns, rows, gap } = layout.grid;
+  const { columns, rows } = layout.grid;
 
-  const gridStyle = gridTemplate({ columns, rows, gap });
+  const gridStyle = gridTemplate(pageGutters(layout.grid, page.groups));
 
   const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
 
-  const resolved = page.widgets.map((w) => {
+  const groupDisabled = (w: Widget) => {
     const group = groupOf(w, page.groups);
-    return { widget: w, resolved: resolveWidget(w, ctx, pending[w.id], group ? groupStates.get(group.id) : false) };
-  });
+    return group ? (groupStates.get(group.id) ?? false) : false;
+  };
 
   const onPointerDown = (e: PointerEvent) => {
     if ((e.target as Element).closest('[data-interactive="true"]')) return;
@@ -112,7 +119,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
           {page.widgets.length === 0 && (
             <Layer style={gridStyle} aria-hidden>
               {Array.from({ length: columns * rows }, (_, i) => (
-                <CellOutline key={i} />
+                <CellOutline key={i} style={area(cellAtIndex(i, columns))} />
               ))}
             </Layer>
           )}
@@ -122,16 +129,26 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
                 key={g.id}
                 data-group-id={g.id}
                 data-frame={g.frame}
+                data-title-placement={g.titlePlacement ?? "top-left"}
                 data-disabled={groupStates.get(g.id) ?? false}
-                style={{ ...area(g.position), background: g.style?.background, borderColor: g.style?.border }}
+                style={{ ...frameStyle(g), background: g.style?.background, borderColor: g.style?.border }}
               >
                 {g.title && <span>{g.title}</span>}
               </GroupFrame>
             ))}
           </Layer>
           <Layer style={gridStyle}>
-            {resolved.map(({ widget, resolved: r }) => (
-              <WidgetView key={widget.id} widget={widget} resolved={r} rejected={widget.id === rejectedId} dispatcher={dispatcher} onPress={onPress} />
+            {page.widgets.map((widget) => (
+              <WidgetView
+                key={widget.id}
+                widget={widget}
+                ctx={ctx}
+                pending={pending[widget.id]}
+                groupDisabled={groupDisabled(widget)}
+                rejected={widget.id === rejectedId}
+                dispatcher={dispatcher}
+                onPress={onPress}
+              />
             ))}
           </Layer>
         </Box>

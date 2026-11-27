@@ -95,6 +95,13 @@ describe("widget edits", () => {
     expect("display" in findWidget(changeType(l, bar.id, "button"), bar.id)!).toBe(false);
   });
 
+  it("keeps the look between a button and a toggle, but not into other types", () => {
+    const button = addWidget(layout(), "p1", "button")!;
+    const l = updateWidget(button.layout, button.id, { display: { look: "plain" } });
+    expect(findWidget(changeType(l, button.id, "toggle"), button.id)!.display).toEqual({ look: "plain" });
+    expect(findWidget(changeType(l, button.id, "gauge"), button.id)!.display).toEqual({ look: "arc" });
+  });
+
   it("gives a bar or gauge a range when it has a binding without one", () => {
     const readout = addWidget(layout(), "p1", "readout")!;
     const l = updateWidget(readout.layout, readout.id, { binding: { section: "vehicle", path: "x" } });

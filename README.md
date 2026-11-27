@@ -88,13 +88,17 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
   handles of the selected one to resize it. Widgets can't overlap; a red outline shows where one
   can't go.
 - The side panel edits the selected widget: *Content* (text with `{value}` placeholders, a
-  smaller subtitle line, alignment, the icon, the telemetry field from a searchable field picker
-  with live values, format, range and zones, display options), *Look* (colors, text size) and *Action* (the key to press, with *Record key*). With
+  smaller subtitle line, alignment and text size, the icon, the telemetry field from a searchable field picker
+  with live values, format, range and zones, display options), *Look* (colors, display widgets only) and *Action* (the key to press, with *Record key*). With
   nothing selected it edits the layout's name, grid and theme.
-- *States* sets when a widget is *disabled*, *processing* or *active* (checked in that order), each
-  with a condition over any telemetry fields (rules joined by *all* or *any*, each one negatable,
-  with a live ✓/✗) and its own text, subtitle, icon, colors and animation, plus the *idle* look and the
-  *pending* time after a press. *Preview* shows any state on the canvas without changing the layout.
+- *States* (buttons and toggles only) sets each state's own text, subtitle, icon, animation
+  and one *color* for the button's frame (the theme's colors, or a custom one; default: the theme's standby
+  color, or the processing color). Buttons and toggles otherwise draw with the theme. A button has a *standby* look and a *pressed* look (while held). A toggle is *processing*
+  or *active* (checked in that order) when a condition over any telemetry fields matches (rules joined
+  by *all* or *any*, each one negatable, with a live ✓/✗), *standby* otherwise, and can show
+  processing for a *pending* time after a press. *Preview* shows any state on the canvas without
+  changing the layout. Display widgets have no states; an indicator's lamp is lit when its field is
+  truthy.
 - Groups: drag over empty cells to draw one, or Ctrl/Shift-click widgets and choose *Group*. Click an
   empty spot inside a group to select it; dragging it moves its widgets along, its handles resize
   only the frame. Its panel sets the title, frame and colors, and *Dimmed when* (a condition that
@@ -105,11 +109,16 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 - Bars and gauge needles glide between values, and the numbers of bars, gauges and readouts change
   at most about 5 times a second so they stay readable. *Smooth changes* turns this off per widget
   (`"smooth": false` in `display`).
-- Themes: a preset (Default, Amber, Ice, Crimson) and the colors the viewer draws with (background,
-  widgets, borders, group frames, text, links, and the active, processing and not-sent states), plus
-  named colors of the layout's own. The first swatches in any color field are the theme's: picking
-  one stores a reference (shown as `theme: accent`, saved as `var(--theme-accent)`), so the widget
+- Themes: the colors the viewer draws with (background, group frames, text, dim text, and the
+  standby, active, processing and not-sent states; active is also the viewer's highlight), plus
+  named colors of the layout's own. Widget fills and borders aren't theme colors: each widget design
+  brings its own (display widgets are a placeholder outline in the active color for now). The first swatches in any color field are the theme's: picking
+  one stores a reference (shown as `theme: standby`, saved as `var(--theme-standby)`), so the widget
   follows the theme when that color changes.
+- Theme presets after the ship manufacturers (RSI, Drake, Aegis, Anvil, Origin, MISC, Crusader,
+  ARGO, Consolidated Outland, Greycat, Aopoa, Gatac, Esperia, Banu, Mirai). CIG publishes no
+  per-manufacturer HUD colors, so each is read off in-game screenshots of that manufacturer's MFDs. *Match the ship you're in* draws the layout with the
+  preset of the current ship's manufacturer (from live telemetry), and with its own colors outside a ship.
 - Pages: add, rename (double-click a tab), move and delete.
 - Undo and redo (Ctrl+Z, Ctrl+Y), Delete, Ctrl+D (duplicate), arrow keys (move; with Shift, resize).
 - **Save** (Ctrl+S) writes the layout to the PC. If it was changed elsewhere in the meantime

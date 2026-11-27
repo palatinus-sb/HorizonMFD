@@ -1,7 +1,9 @@
 import type { ComponentType } from "react";
+import { buttonLook } from "../../layout/looks";
 import type { ResolvedWidget } from "../../layout/states";
 import type { Widget, WidgetType } from "../../layout/types";
 import { PlainWidget } from "./PlainWidget";
+import { TouchButton } from "./TouchButton";
 
 export interface WidgetRendererProps {
   widget: Widget;
@@ -11,7 +13,7 @@ export interface WidgetRendererProps {
 }
 
 /**
- * The renderer for each widget type. Every type uses the plain placeholder for now; the designed
+ * The renderer for each widget type. Most types use the plain placeholder for now; the designed
  * looks plug in here without the viewer changing. Placement, state hooks (`data-*`) and presses
  * are handled around the renderer, in ViewerGrid.
  */
@@ -25,6 +27,8 @@ export const WIDGET_RENDERERS: Record<WidgetType, ComponentType<WidgetRendererPr
   label: PlainWidget,
 };
 
-export function rendererFor(type: WidgetType): ComponentType<WidgetRendererProps> {
-  return WIDGET_RENDERERS[type] ?? PlainWidget;
+/** The renderer for a widget: its look (buttons and toggles, layout/looks.ts), else its type's. */
+export function rendererFor(widget: Pick<Widget, "type" | "display">): ComponentType<WidgetRendererProps> {
+  if (buttonLook(widget) === "touch") return TouchButton;
+  return WIDGET_RENDERERS[widget.type] ?? PlainWidget;
 }

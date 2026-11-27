@@ -1,11 +1,13 @@
 import styled from "@emotion/styled";
 import { App } from "antd";
 import { useState, type ChangeEvent, type KeyboardEvent } from "react";
-import { customColors, DEFAULT_THEME, ROLE_LABELS, THEME_KEY, THEME_PRESETS, THEME_ROLES, type ThemePreset, type ThemeRole } from "../layout/theme";
+import { THEME_PRESETS, vehicleMatch } from "../layout/presets";
+import { customColors, DEFAULT_THEME, ROLE_LABELS, THEME_KEY, THEME_ROLES, type ThemeRole } from "../layout/theme";
 import type { Layout } from "../layout/types";
+import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
-import { Hint, Inline, Input, PanelSection, Row, PanelButton } from "./controls";
-import { applyPreset, newThemeColorName, removeThemeColor, renameThemeColor, setThemeColor, themeColorUses } from "./ops";
+import { CheckField, Hint, Inline, Input, PanelSection, Row, PanelButton, SelectField, type Option } from "./controls";
+import { applyPreset, newThemeColorName, setThemeFromVehicle, removeThemeColor, renameThemeColor, setThemeColor, themeColorUses } from "./ops";
 
 const Named = styled.div`
   display: grid;
@@ -20,21 +22,36 @@ interface Props {
   apply: (edit: (layout: Layout) => Layout, coalesce?: string) => void;
 }
 
-/** The layout's theme: a preset, the role colors and the layout's own named colors (layout/theme.ts). */
-export function ThemeSection({ layout, apply }: Props) {
-  const onPreset = (preset: ThemePreset) => apply((l) => applyPreset(l, preset), "theme.preset");
+const CUSTOM = "custom";
+
+/** The layout's theme: a manufacturer preset, the role colors and the layout's own named colors (layout/theme.ts). */
+export function ThemeSection({ layout, apply, ctx }: Props & { ctx: ValueContext }) {
+  // The preset the colors are now, if they are one (applying it again changes nothing).
+  const current = THEME_PRESETS.find((p) => applyPreset(layout, p) === layout)?.id ?? CUSTOM;
+  const options: Option<string>[] = [
+    ...THEME_PRESETS.map((p) => ({ value: p.id, label: p.name })),
+    ...(current === CUSTOM ? [{ value: CUSTOM, label: "Custom", disabled: true }] : []),
+  ];
+  const onPreset = (id: string) => {
+    const preset = THEME_PRESETS.find((p) => p.id === id);
+    if (preset) apply((l) => applyPreset(l, preset), "theme.preset");
+  };
+  const onFollow = (on: boolean) => apply((l) => setThemeFromVehicle(l, on));
+  const ship = vehicleMatch(ctx);
+  const now = ship.source === undefined ? "no ship" : `${ship.source} → ${ship.preset?.name ?? "no theme, the colors below"}`;
   const add = () => apply((l) => setThemeColor(l, newThemeColorName(l), "#58a6ff"), "theme.add");
   const named = customColors(layout.theme);
 
   return (
     <PanelSection>
       <h3>Theme</h3>
-      <Inline>
-        {THEME_PRESETS.map((preset) => (
-          <PresetButton key={preset.id} preset={preset} onPick={onPreset} />
-        ))}
-      </Inline>
-      <Hint>A preset sets the colors below; the named colors stay.</Hint>
+      <Row label="Preset">{(id) => <SelectField id={id} value={current} options={options} onChange={onPreset} />}</Row>
+      <Hint>Ship manufacturer looks, after their in-game screens. A preset fills the colors below; the named colors stay.</Hint>
+      <CheckField checked={layout.themeFromVehicle ?? false} onChange={onFollow} label="Match the ship you're in" />
+      <Hint>
+        Draws with the preset of the ship's manufacturer, and with the colors below outside a ship. Now: {now}.
+      </Hint>
+      <Hint>Clear a color to go back to its default.</Hint>
       {THEME_ROLES.map((role) => (
         <RoleRow key={role} role={role} layout={layout} apply={apply} />
       ))}
@@ -50,15 +67,6 @@ export function ThemeSection({ layout, apply }: Props) {
       </Inline>
       <Hint>Pick a theme color in any color field (the first swatches) and the widget follows the theme when the color changes.</Hint>
     </PanelSection>
-  );
-}
-
-function PresetButton({ preset, onPick }: { preset: ThemePreset; onPick: (preset: ThemePreset) => void }) {
-  const pick = () => onPick(preset);
-  return (
-    <PanelButton type="button" onClick={pick} title={`Use the ${preset.name} colors`}>
-      {preset.name}
-    </PanelButton>
   );
 }
 

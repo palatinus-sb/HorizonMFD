@@ -1,10 +1,10 @@
-import {  } from "react";
 import { isGroupDisabled, widgetsInGroup } from "../layout/groups";
+import { FRAME_INSET } from "../layout/spacing";
 import type { Condition, Group, GroupFrame, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
-import { Hint, Inline, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
+import { Hint, Inline, NumberField, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
 import { deleteGroup, groupBoxFor, groupWidgets, updateGroup, withPatch } from "./ops";
 import { useEditor } from "./store";
 
@@ -50,6 +50,7 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   };
   const onBackground = (background: string | undefined) => setStyle({ background }, "background");
   const onBorder = (border: string | undefined) => setStyle({ border }, "border");
+  const onPadding = (padding: number | undefined) => setStyle({ padding }, "padding");
   const onDisabledWhen = (disabledWhen: Condition | undefined) => patch({ disabledWhen }, "disabledWhen");
   const ungroup = () => {
     apply((l) => deleteGroup(l, id));
@@ -85,7 +86,13 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
         <Row label="Frame">{(fid) => <SelectField id={fid} value={group.frame} options={FRAMES} onChange={onFrame} />}</Row>
         <Row label="Fill">{(fid) => <ColorField id={fid} value={group.style?.background} onChange={onBackground} theme={layout.theme} />}</Row>
         <Row label="Frame color">{(fid) => <ColorField id={fid} value={group.style?.border} onChange={onBorder} theme={layout.theme} />}</Row>
-        <Hint>The frame styles get their designed looks with the widget looks; for now they all draw as a line.</Hint>
+        <Row label="Padding (px)">
+          {(fid) => <NumberField id={fid} value={group.style?.padding} onChange={onPadding} min={0} max={40} integer placeholder={String(FRAME_INSET[group.frame])} />}
+        </Row>
+        <Hint>
+          Padding is the space between the frame and its widgets; empty uses the frame's own. The grid widens the gaps around a group to make room, so
+          frames never overlap. The frame styles get their designed looks with the widget looks; for now they all draw as a line.
+        </Hint>
       </PanelSection>
       <PanelSection>
         <h3>Dimmed when</h3>

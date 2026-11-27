@@ -1,7 +1,6 @@
 import styled from "@emotion/styled";
-import { useState, type SyntheticEvent } from "react";
-import { iconImage, imageUrl } from "../../layout/icons";
-import type { BarOptions, GaugeOptions, IconRef, ReadoutOptions, TextAlign } from "../../layout/types";
+import { statesFor, type BarOptions, type GaugeOptions, type ReadoutOptions } from "../../layout/types";
+import { Body, Icon, Main, Sub } from "./parts";
 import type { WidgetRendererProps } from "./registry";
 import { useThrottled } from "./useThrottled";
 
@@ -12,33 +11,6 @@ import { useThrottled } from "./useThrottled";
 const GLIDE_MS = 150;
 /** Numbers on display widgets change at most ~5 times a second, so the digits stay readable. */
 const NUMBER_INTERVAL_MS = 200;
-
-const FLEX_ALIGN: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
-
-const Body = styled.div<{ alignTo: TextAlign }>`
-  display: flex;
-  flex-direction: column;
-  align-items: ${(p) => FLEX_ALIGN[p.alignTo]};
-  justify-content: center;
-  gap: 2px;
-  width: 100%;
-  height: 100%;
-  padding: 4px 6px;
-  overflow: hidden;
-  text-align: ${(p) => p.alignTo};
-  line-height: 1.2;
-`;
-
-const Main = styled.span`
-  font-size: 15px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-`;
-
-const Sub = styled.span`
-  font-size: 12px;
-  color: var(--theme-muted);
-`;
 
 const Value = styled.span`
   font-size: 20px;
@@ -65,22 +37,13 @@ const Lamp = styled.span<{ on: boolean; color?: string }>`
   background: ${(p) => (p.on ? (p.color ?? "var(--theme-active)") : "transparent")};
 `;
 
-const IconImage = styled.img`
-  display: block;
-  max-width: 100%;
-  max-height: 45%;
-  min-height: 0;
-  object-fit: contain;
-  pointer-events: none;
-`;
-
 const Track = styled.div<{ vertical: boolean }>`
   position: relative;
   flex: none;
   width: ${(p) => (p.vertical ? "8px" : "100%")};
   height: ${(p) => (p.vertical ? "60%" : "6px")};
   border-radius: 3px;
-  background: var(--theme-border);
+  background: var(--theme-frame);
   overflow: hidden;
 `;
 
@@ -117,15 +80,6 @@ function percent(fraction: number | undefined): string | undefined {
   return fraction === undefined ? undefined : `${Math.round(fraction * 100)}%`;
 }
 
-/** The icon: an uploaded image (hidden when it can't be loaded, e.g. deleted). */
-function Icon({ icon }: { icon: IconRef | undefined }) {
-  const image = iconImage(icon);
-  const [failed, setFailed] = useState<string | null>(null);
-  const onError = (e: SyntheticEvent<HTMLImageElement>) => setFailed(e.currentTarget.dataset.image ?? null);
-  if (!image || failed === image) return null;
-  return <IconImage src={imageUrl(image)} data-image={image} alt="" draggable={false} onError={onError} />;
-}
-
 function BarFill({ fraction, options }: { fraction: number; options: Partial<BarOptions> }) {
   const vertical = options.orientation === "vertical";
   const reverse = options.reverse ?? false;
@@ -149,7 +103,8 @@ function GaugeNeedle({ fraction, options }: { fraction: number; options: Partial
 }
 
 export function PlainWidget({ widget, resolved }: WidgetRendererProps) {
-  const badge = widget.type === "label" ? null : <Badge>{resolved.state}</Badge>;
+  // Only buttons and toggles have states (statesFor).
+  const badge = statesFor(widget.type).length > 0 ? <Badge>{resolved.state}</Badge> : null;
   const text = resolved.text;
   const align = widget.align ?? "center";
   const display = widget.display as { look?: string; smooth?: boolean } | undefined;
@@ -204,7 +159,7 @@ export function PlainWidget({ widget, resolved }: WidgetRendererProps) {
       return (
         <Body alignTo={align}>
           {badge}
-          <Lamp on={resolved.state === "active" || resolved.state === "processing"} color={resolved.style.foreground} />
+          <Lamp on={resolved.lit ?? false} color={resolved.style.foreground} />
           {icon}
           <Main>{text}</Main>
           {subtitle}

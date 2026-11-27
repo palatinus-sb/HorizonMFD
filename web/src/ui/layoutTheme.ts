@@ -13,21 +13,21 @@ function role(layoutTheme: Record<string, string> | undefined, key: ThemeRole): 
  * theme, so they match the layout they sit on. Hover and active shades are derived from these by antd.
  */
 export function antThemeFor(layoutTheme: Record<string, string> | undefined): ThemeConfig {
-  const accent = role(layoutTheme, "accent");
+  // The viewer's highlight is the active color; surfaces are derived from the background by the dark algorithm.
+  const active = role(layoutTheme, "active");
+  const frame = role(layoutTheme, "frame");
   return {
     algorithm: theme.darkAlgorithm,
     token: {
-      colorPrimary: accent,
-      colorInfo: accent,
-      colorLink: accent,
-      colorSuccess: role(layoutTheme, "active"),
+      colorPrimary: active,
+      colorInfo: active,
+      colorLink: active,
+      colorSuccess: active,
       colorWarning: role(layoutTheme, "processing"),
       colorError: role(layoutTheme, "rejected"),
       colorBgBase: role(layoutTheme, "background"),
-      colorBgContainer: role(layoutTheme, "panel"),
-      colorBgElevated: role(layoutTheme, "panel"),
-      colorBorder: role(layoutTheme, "border"),
-      colorBorderSecondary: role(layoutTheme, "border"),
+      colorBorder: frame,
+      colorBorderSecondary: frame,
       colorTextBase: role(layoutTheme, "text"),
       colorTextSecondary: role(layoutTheme, "muted"),
       fontFamily: FONT_FAMILY,
@@ -36,7 +36,7 @@ export function antThemeFor(layoutTheme: Record<string, string> | undefined): Th
       borderRadiusLG: RADIUS,
       borderRadiusSM: RADIUS,
     },
-    // The same shapes as the app (filled accent with the background as its text), in the layout's colors.
-    components: { ...CONTROL_TOKENS, Button: buttonTokens(accent, role(layoutTheme, "background"), role(layoutTheme, "border")) },
+    // The same shapes as the app (filled active color with the background as its text), in the layout's colors.
+    components: { ...CONTROL_TOKENS, Button: buttonTokens(active, role(layoutTheme, "background"), frame) },
   };
 }

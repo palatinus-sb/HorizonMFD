@@ -9,6 +9,7 @@ import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { useScreenReport } from "../hub/useScreenReport";
 import { aspectMismatch, needsRotation, rotatedSize, type Size } from "../layout/fit";
 import { isPendingOver, startPending, type PendingPress } from "../layout/states";
+import { effectiveTheme } from "../layout/presets";
 import { themeVars } from "../layout/theme";
 import type { Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -55,7 +56,7 @@ const Toolbar = styled.header`
   align-items: center;
   gap: 10px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--theme-border);
+  border-bottom: 1px solid var(--theme-frame);
   font-size: 14px;
 
   & > strong {
@@ -126,6 +127,7 @@ export function ViewerPage() {
   const next = () => step(1);
 
   const ctx: ValueContext = { sections: telemetry.sections, now };
+  const theme = effectiveTheme(layout, ctx);
 
   const [pending, setPending] = useState<Record<string, PendingPress>>({});
   const onPress = (widget: Widget) => {
@@ -224,8 +226,8 @@ export function ViewerPage() {
 
   return (
     // The viewer's own controls take the layout's colors; the widgets use its --theme-* variables directly.
-    <ConfigProvider theme={antThemeFor(layout?.theme)}>
-      <Screen ref={screen} turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={themeVars(layout?.theme)}>
+    <ConfigProvider theme={antThemeFor(theme)}>
+      <Screen ref={screen} turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={themeVars(theme)}>
         <Toolbar>
           <LinkButton type="text" icon={<ArrowLeftOutlined />} to="/view" aria-label="All layouts" />
           <strong>{layout?.name ?? id}</strong>

@@ -1,17 +1,19 @@
 import { useState } from "react";
 import { fitGrid } from "../layout/fit";
 import type { GridSize, Layout } from "../layout/types";
+import type { ValueContext } from "../layout/values";
 import { Hint, Inline, NumberField, PanelSection, Problems, Row, PanelButton, TextField } from "./controls";
 import { outsideGrid, setGrid, setName } from "./ops";
 import { ThemeSection } from "./ThemeSection";
 
 interface Props {
   layout: Layout;
+  ctx: ValueContext;
   apply: (edit: (layout: Layout) => Layout, coalesce?: string) => void;
 }
 
 /** The layout's own settings, shown while no widget is selected. */
-export function LayoutPanel({ layout, apply }: Props) {
+export function LayoutPanel({ layout, ctx, apply }: Props) {
   const [blocked, setBlocked] = useState<string[]>([]);
   const onName = (name: string | undefined) => apply((l) => setName(l, name ?? ""), "layout.name");
 
@@ -63,7 +65,7 @@ export function LayoutPanel({ layout, apply }: Props) {
           </>
         )}
       </PanelSection>
-      <ThemeSection layout={layout} apply={apply} />
+      <ThemeSection layout={layout} ctx={ctx} apply={apply} />
       <PanelSection>
         <Hint>Click a widget to edit it, or add one from the left. Drag widgets to move them, and their edges to resize them.</Hint>
       </PanelSection>

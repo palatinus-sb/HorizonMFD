@@ -46,9 +46,10 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
   });
   if (pages.length === 0) pages.push({ id: "page-1", name: "Page 1", groups: [], widgets: [] });
   const theme = normalizeTheme(input.theme, warnings);
+  const themeFromVehicle = input.themeFromVehicle === true ? true : undefined;
 
   return {
-    layout: { ...input, id: String(input.id ?? ""), version: input.version ?? LAYOUT_VERSION, name: String(input.name ?? "Layout"), grid, pages, theme } as Layout,
+    layout: { ...input, id: String(input.id ?? ""), version: input.version ?? LAYOUT_VERSION, name: String(input.name ?? "Layout"), grid, pages, theme, themeFromVehicle } as Layout,
     warnings,
   };
 }
