@@ -10,7 +10,11 @@ using ScDataTunnel.Core.Settings;
 namespace ScDataTunnel.Core.Layouts;
 
 /// <summary>A layout in the list: enough to show and pick it.</summary>
-public sealed record LayoutSummary(string Id, string Name, int Pages, DateTimeOffset UpdatedAt);
+/// <param name="Target">The screen it was made for, so a device can find the layouts made for it.</param>
+public sealed record LayoutSummary(string Id, string Name, int Pages, DateTimeOffset UpdatedAt, LayoutTargetSize? Target = null);
+
+/// <summary>The size of the screen a layout was made for (its <c>target</c>), CSS px.</summary>
+public sealed record LayoutTargetSize(int Width, int Height);
 
 /// <summary>A stored layout: its JSON as written on disk, and an ETag of those bytes.</summary>
 public sealed record LayoutDocument(string Id, string Json, string ETag);
@@ -98,7 +102,7 @@ public sealed partial class LayoutStore : IDisposable
                     _log?.LogWarning("Skipping layout {Path}: {Error}", path, error);
                     continue;
                 }
-                result.Add(new LayoutSummary(id, (string)node!["name"]!, node["pages"]!.AsArray().Count, File.GetLastWriteTimeUtc(path)));
+                result.Add(SummaryOf(id, node!, path));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -158,7 +162,7 @@ public sealed partial class LayoutStore : IDisposable
             }
             AtomicFile.WriteAllText(path, text);
         }
-        var saved = new LayoutSummary(id, (string)layout["name"]!, layout["pages"]!.AsArray().Count, File.GetLastWriteTimeUtc(path));
+        var saved = SummaryOf(id, layout, path);
         _log?.LogInformation("Saved layout {Id}", id);
         Report(new LayoutChange(id, etag, false));
         return new(saved, etag, null);
@@ -192,6 +196,21 @@ public sealed partial class LayoutStore : IDisposable
     }
 
     /// <summary>Checks the fields the server relies on. Null when valid, else the error.</summary>
+    private static LayoutSummary SummaryOf(string id, JsonNode layout, string path) =>
+        new(id, (string)layout["name"]!, layout["pages"]!.AsArray().Count, File.GetLastWriteTimeUtc(path), TargetSizeOf(layout["target"]));
+
+    /// <summary>The target's size, or null without a usable one (the web app owns the schema, so it isn't validated).</summary>
+    internal static LayoutTargetSize? TargetSizeOf(JsonNode? target)
+    {
+        if (target is not JsonObject obj) return null;
+        // A parsed number reads as any numeric type; one built in code (JsonValue.Create) only as its own.
+        static double? Number(JsonValue value) =>
+            value.TryGetValue<double>(out var d) ? d : value.TryGetValue<int>(out var i) ? i : value.TryGetValue<long>(out var l) ? l : null;
+        static int? Px(JsonNode? node) =>
+            node is JsonValue value && Number(value) is { } px && px is > 0 and < 100_000 ? (int)Math.Round(px) : null;
+        return Px(obj["width"]) is { } width && Px(obj["height"]) is { } height ? new LayoutTargetSize(width, height) : null;
+    }
+
     internal static string? Validate(string id, JsonNode? layout)
     {
         if (layout is not JsonObject obj) return "A layout must be a JSON object";

@@ -1,7 +1,6 @@
 import styled from "@emotion/styled";
 import type { InputAction, KeyCombo } from "../layout/types";
 import { ACTION_KINDS, actionOfKind, actionProblems, EMPTY_COMBO, LIMITS, type ActionKind } from "./actions";
-import type { PanelProps } from "./ContentPanel";
 import { Hint, Inline, NumberField, PanelSection, Problems, Row, SelectField, PanelButton, type Option } from "./controls";
 import { KeyComboField } from "./KeyComboField";
 import { useKeyNames } from "./useServerData";
@@ -32,9 +31,13 @@ type Tap = Extract<InputAction, { kind: "tap" }>;
 type LongPress = Extract<InputAction, { kind: "longPress" }>;
 type Sequence = Extract<InputAction, { kind: "sequence" }>;
 
-/** What pressing the widget does on the PC (docs/PLAN.md 2.7). The keys run on the PC, see InputService.cs. */
-export function ActionPanel({ widget, onPatch }: Pick<PanelProps, "widget" | "onPatch">) {
-  const action = widget.action;
+/** What pressing the widget does on the PC . The keys run on the PC, see InputService.cs. */
+interface Props {
+  action: InputAction | undefined;
+  onPatch: (patch: { action?: InputAction }, field: string) => void;
+}
+
+export function ActionPanel({ action, onPatch }: Props) {
   const { keys, known, error } = useKeyNames();
   const choices: Option<Choice>[] = [
     { value: "none", label: "Nothing (display only)" },

@@ -3,7 +3,7 @@ import type { InputAction, Widget } from "../layout/types";
 import { createHubDispatcher, type HubLike, type RejectedPress } from "./InputDispatcher";
 
 const tap: InputAction = { kind: "tap", keys: { modifiers: [], key: "n" } };
-const widget = (id: string): Widget => ({ id, type: "button", position: { x: 0, y: 0, w: 1, h: 1 }, action: tap });
+const widget = (id: string): Widget => ({ id, kind: "touch-button", label: id, position: { x: 0, y: 0, w: 1, h: 1 }, action: tap });
 
 class FakeHub implements HubLike {
   state: HubLike["state"] = "Connected";

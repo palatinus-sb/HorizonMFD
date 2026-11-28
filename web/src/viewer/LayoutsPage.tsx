@@ -1,8 +1,10 @@
-import { EditOutlined } from "@ant-design/icons";
+import styled from "@emotion/styled";
+import { EditOutlined, StarFilled } from "@ant-design/icons";
 import { App, Card, Empty, Flex, List, Spin, Typography } from "antd";
 import { Link } from "react-router";
 import { useHub } from "../hub/HubProvider";
-import { useScreenReport } from "../hub/useScreenReport";
+import { screenSize, useScreenReport } from "../hub/useScreenReport";
+import { madeForScreen } from "../layout/fit";
 import { AppShell, Intro } from "../ui/AppShell";
 import { LinkButton } from "../ui/LinkButton";
 import { LinkRow, RowLink } from "../ui/LinkRow";
@@ -10,6 +12,12 @@ import { useNotice } from "../ui/notices";
 import { useClientKind } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLayouts } from "./useLayouts";
+
+/** Marks a layout made for this device. */
+const Star = styled(StarFilled)`
+  margin-right: 8px;
+  color: var(--ant-color-warning);
+`;
 
 /** The layouts on the PC, to pick one to view. */
 export function LayoutsPage() {
@@ -19,6 +27,10 @@ export function LayoutsPage() {
   const { layouts, error } = useLayouts();
   const local = useClientKind() === "local";
   const { notification } = App.useApp();
+  // The layouts made for this screen first, each part still in name order (as the PC lists them).
+  const screen = screenSize();
+  const mine = new Set(layouts?.filter((l) => madeForScreen(l.target, screen)).map((l) => l.id));
+  const sorted = layouts && [...layouts.filter((l) => mine.has(l.id)), ...layouts.filter((l) => !mine.has(l.id))];
   useNotice(
     notification,
     "layouts-unpaired",
@@ -61,7 +73,7 @@ export function LayoutsPage() {
             />
           ) : (
             <List
-              dataSource={layouts}
+              dataSource={sorted ?? []}
               rowKey="id"
               renderItem={(l) => (
                 <LinkRow
@@ -74,6 +86,7 @@ export function LayoutsPage() {
                   ].filter(Boolean)}
                 >
                   <RowLink className="row-link" to={`/view/${encodeURIComponent(l.id)}`}>
+                    {mine.has(l.id) && <Star role="img" aria-label="Made for this device" title="Made for this device" />}
                     {l.name}
                   </RowLink>
                   <Typography.Text type="secondary">

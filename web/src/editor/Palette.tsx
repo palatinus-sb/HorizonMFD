@@ -1,35 +1,20 @@
 import styled from "@emotion/styled";
 import { CONTROL_BORDER } from "../ui/theme";
 import { Fragment, type DragEvent, type MouseEvent } from "react";
-import type { WidgetType } from "../layout/types";
+import type { WidgetKind } from "../layout/types";
+import { isKind, KIND_GROUPS, KINDS } from "../widgets/registry";
 
-/** Drag data from the palette: the type is in the format name, since drag-over can only read formats. */
+/** Drag data from the palette: the kind is in the format name, since drag-over can only read formats. */
 export const DRAG_PREFIX = "application/x-sc-widget-";
 
-export function draggedType(types: readonly string[]): WidgetType | null {
+/** The kind being dragged from the palette, if any. Drag formats come lowercased, as are the kinds. */
+export function draggedKind(types: readonly string[]): WidgetKind | null {
   const format = types.find((t) => t.startsWith(DRAG_PREFIX));
-  return format ? (format.slice(DRAG_PREFIX.length) as WidgetType) : null;
+  const kind = format?.slice(DRAG_PREFIX.length);
+  return isKind(kind) ? kind : null;
 }
 
-const GROUPS: Array<{ title: string; items: Array<{ type: WidgetType; label: string; hint: string }> }> = [
-  {
-    title: "Controls",
-    items: [
-      { type: "button", label: "Button", hint: "Presses a key" },
-      { type: "toggle", label: "Toggle", hint: "A button that shows an in-game state" },
-    ],
-  },
-  {
-    title: "Displays",
-    items: [
-      { type: "indicator", label: "Indicator", hint: "A lamp: on, off or blinking" },
-      { type: "bar", label: "Bar", hint: "A value as a fill" },
-      { type: "gauge", label: "Gauge", hint: "A value on a dial" },
-      { type: "readout", label: "Readout", hint: "A label and a number" },
-      { type: "label", label: "Label", hint: "Static text" },
-    ],
-  },
-];
+const GROUPS = KIND_GROUPS.map(({ group, title }) => ({ title, items: Object.values(KINDS).filter((k) => k.group === group) }));
 
 const Nav = styled.nav`
   display: flex;
@@ -83,16 +68,16 @@ const Item = styled.button`
 `;
 
 interface Props {
-  onAdd: (type: WidgetType) => void;
+  onAdd: (kind: WidgetKind) => void;
   disabled?: boolean;
 }
 
-/** The widget types: click one to put it in the first free spot, or drag it onto a cell. */
+/** The widget kinds: click one to put it in the first free spot, or drag it onto a cell. */
 export function Palette({ onAdd, disabled }: Props) {
-  const click = (e: MouseEvent<HTMLButtonElement>) => onAdd(e.currentTarget.dataset.type as WidgetType);
+  const click = (e: MouseEvent<HTMLButtonElement>) => onAdd(e.currentTarget.dataset.kind as WidgetKind);
   const dragStart = (e: DragEvent<HTMLButtonElement>) => {
-    const type = e.currentTarget.dataset.type!;
-    e.dataTransfer.setData(DRAG_PREFIX + type, type);
+    const kind = e.currentTarget.dataset.kind!;
+    e.dataTransfer.setData(DRAG_PREFIX + kind, kind);
     e.dataTransfer.effectAllowed = "copy";
   };
 
@@ -102,7 +87,7 @@ export function Palette({ onAdd, disabled }: Props) {
         <Fragment key={group.title}>
           <h3>{group.title}</h3>
           {group.items.map((item) => (
-            <Item key={item.type} type="button" data-type={item.type} draggable={!disabled} onClick={click} onDragStart={dragStart} disabled={disabled} title={`${item.hint}. Click to add, or drag onto the grid.`}>
+            <Item key={item.kind} type="button" data-kind={item.kind} draggable={!disabled} onClick={click} onDragStart={dragStart} disabled={disabled} title={`${item.hint}. Click to add, or drag onto the grid.`}>
               {item.label}
               <small>{item.hint}</small>
             </Item>

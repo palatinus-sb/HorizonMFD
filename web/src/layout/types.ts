@@ -1,12 +1,13 @@
-// The layout model (docs/PLAN.md 2.3, 2.5). Layouts are JSON files on the PC
+// The layout model. Layouts are JSON files on the PC
 // (server/src/ScDataTunnel.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
 // Grid positions are 0-based cells.
 
-export const LAYOUT_VERSION = 1;
+/** 2: widgets are kinds, each with only its own options (version 1 widgets aren't loaded). */
+export const LAYOUT_VERSION = 2;
 
 export interface Layout {
   id: string;
-  /** Schema version, for future migrations. */
+  /** Schema version. */
   version: number;
   name: string;
   grid: GridSize;
@@ -17,6 +18,21 @@ export interface Layout {
   theme?: Record<string, string>;
   /** Draw with the theme of the ship the player sits in (its manufacturer's preset, layout/presets.ts), when there is one. */
   themeFromVehicle?: boolean;
+  /**
+   * Widgets keep square cells (like `object-fit: contain`), centered in their space, instead of
+   * stretching with the screen.
+   */
+  squareCells?: boolean;
+  /** The text widgets draw with; each text widget can override it (Texted). See fonts.ts. */
+  font?: TextFont;
+}
+
+/** A font for widget text: a CSS font-family and a size relative to each widget's own sizes. */
+export interface TextFont {
+  /** A CSS font-family list; it must be installed on the device that shows the layout. */
+  family?: string;
+  /** % of each widget's own text sizes, 50–200. Default 100. */
+  size?: number;
 }
 
 export interface GridSize {
@@ -52,37 +68,246 @@ export interface Cell {
   h: number;
 }
 
-export type WidgetType =
-  | "button"
-  | "toggle" // interactive
-  | "indicator"
-  | "bar"
-  | "gauge"
-  | "readout"
-  | "label"; // display
+// ---------- Widgets ----------
+// Each kind has only its own options. Text fields are templates (template.ts): `{section.path}`
+// fills in a field, `{value}` the widget's own value. Colors are theme references
+// (`var(--theme-…)`) or any CSS color. A widget's kind never changes. The definitions (defaults,
+// how each is drawn and edited) are in web/src/widgets/.
 
-export const INTERACTIVE_TYPES: readonly WidgetType[] = ["button", "toggle"];
-
-export interface Widget {
+interface WidgetBase {
   id: string;
-  type: WidgetType;
   position: Cell;
-  /** Template, see template.ts. */
-  text?: string;
-  /** A second, smaller line under the text (a template too). */
-  subtitle?: string;
-  /** How the text lines up in the widget. Default: centered. */
-  align?: TextAlign;
-  icon?: IconRef;
-  /** The main value: bars, gauges, readouts, and `{value}` in text. */
-  binding?: DataBinding;
-  /** Omitted = fire-and-forget or static. */
-  states?: WidgetStates;
-  /** What pressing it does (button / toggle). */
-  action?: InputAction;
-  display?: ButtonOptions | BarOptions | GaugeOptions | ReadoutOptions;
-  style?: WidgetStyle;
 }
+
+/** Widgets that draw text: their own font over the layout's. */
+interface Texted {
+  font?: TextFont;
+}
+
+/** What pressing a control does on the PC. */
+interface Control {
+  action?: InputAction;
+}
+
+/**
+ * What a button's in-game state adds: active and processing (checked first) when their conditions
+ * match, and processing for a while after a press. Without conditions it's a plain push button.
+ */
+interface InGameState {
+  /** After a press, show processing until a condition changes or this runs out. */
+  pendingTimeoutMs?: number;
+}
+
+/** A state of a button: when it applies and what changes. */
+export interface ToggleState {
+  when: Condition;
+  label?: string;
+  sublabel?: string;
+  color?: string;
+  animation?: Animation;
+}
+
+/** A touchscreen button: an unfilled box whose frame lights while held, active or processing. */
+export interface TouchButton extends WidgetBase, Texted, Control, InGameState {
+  kind: "touch-button";
+  label: string;
+  sublabel?: string;
+  icon?: IconRef;
+  /** The frame in standby. Default: the theme's standby color. */
+  color?: string;
+  /** The frame while held. Default: `color`. */
+  pressedColor?: string;
+  active?: ToggleState;
+  processing?: ToggleState;
+}
+
+/** A cockpit key with a glowing frame inside its cap (lit when held, active or processing). */
+export interface LitKey extends WidgetBase, Texted, Control, InGameState {
+  kind: "lit-key";
+  label: string;
+  sublabel?: string;
+  /** The legend glows in the state's color instead of being painted white. */
+  litLegend?: boolean;
+  /** The frame. Default: the theme's standby color. */
+  color?: string;
+  active?: ToggleState;
+  processing?: ToggleState;
+}
+
+/** A cockpit key after an airliner's autopilot panel: the legend, and a light under it that shows the state. */
+export interface ApKey extends WidgetBase, Texted, Control, InGameState {
+  kind: "ap-key";
+  label: string;
+  /** LED cells (default) or one rounded bar. */
+  light?: "checker" | "solid";
+  /** The light. Default: the theme's standby color. */
+  color?: string;
+  active?: ToggleState;
+  processing?: ToggleState;
+}
+
+/** One switch of a rocker widget: a control of its own. */
+export interface RockerSwitch extends Control, InGameState {
+  /** Engraved under the switch. */
+  label: string;
+  active?: ToggleState;
+  processing?: ToggleState;
+  /** The pip lit in the frame color in standby, as a hint. */
+  armed?: boolean;
+}
+
+/** One or two rocker switches in a glowing slot, each with its own action and state. */
+export interface Rocker extends WidgetBase, Texted {
+  kind: "rocker";
+  switches: RockerSwitch[];
+  /** Where a single switch sits in the cell. Default: center. */
+  align?: TextAlign;
+  /** The slot's outline. Default: the theme's standby color. */
+  color?: string;
+  /** The pip when active. Default: the theme's standby color. */
+  onColor?: string;
+}
+
+/**
+ * One legend of a split-legend pushbutton: a lamp of its own. It lights while held (if asked),
+ * blinks during its pending time after a press or while `blinkWhen` matches, shines while
+ * `litWhen` matches, and is dark otherwise.
+ */
+export interface Legend {
+  text: string;
+  color?: string;
+  litWhen?: Condition;
+  blinkWhen?: Condition;
+  litWhileHeld?: boolean;
+  /** ms: blink after a press until this runs out or this legend's conditions change. */
+  pendingMs?: number;
+}
+
+/** A cockpit pushbutton with two legends, each lit on its own. */
+export interface SplitButton extends WidgetBase, Texted, Control {
+  kind: "split-button";
+  top: Legend;
+  bottom: Legend;
+}
+
+/** A lamp: a bar on the leading edge that lights. */
+export interface EdgeLamp extends WidgetBase, Texted {
+  kind: "edge-lamp";
+  label: string;
+  sublabel?: string;
+  lit?: Condition;
+  /** Default: the theme's active color. */
+  color?: string;
+}
+
+/** The game's HUD style: a label in a thin box over a value. */
+export interface HudTag extends WidgetBase, Texted {
+  kind: "hud-tag";
+  label: string;
+  value?: DataBinding;
+  lit?: Condition;
+  color?: string;
+}
+
+/** An icon, grey when off and in color when lit. */
+export interface IconLamp extends WidgetBase, Texted {
+  kind: "icon-lamp";
+  icon?: IconRef;
+  label?: string;
+  sublabel?: string;
+  lit?: Condition;
+  color?: string;
+}
+
+/** The game's MFD annunciator (PWR, WPN, SHLD…), driven by an AnnunciatorState field. */
+export interface Annunciator extends WidgetBase, Texted {
+  kind: "annunciator";
+  label: string;
+  sublabel?: string;
+  source?: ValueRef;
+  nominal?: string;
+  caution?: string;
+  warning?: string;
+}
+
+export interface MemoLine {
+  text: string;
+  /** Shown while this matches; always shown without one. */
+  when?: Condition;
+  /** Default: the theme's active color. */
+  color?: string;
+}
+
+/** Monospace lines on a black screen, each shown by its own condition. */
+export interface Memo extends WidgetBase, Texted {
+  kind: "memo";
+  lines: MemoLine[];
+}
+
+/** A 2-line character LCD. */
+export interface Lcd extends WidgetBase {
+  kind: "lcd";
+  lines: [string, string];
+  /**
+   * A telemetry value for each line (null for none). A line with one is justified: its text at the
+   * left, the formatted value at the right edge (`align` is for lines without one).
+   */
+  values?: [DataBinding | null, DataBinding | null];
+  align?: TextAlign;
+  /** The backlight is on while this matches; always without one. */
+  lit?: Condition;
+  backlight?: string;
+  /** Light characters on the backlight (the blue modules). */
+  negative?: boolean;
+  /** Characters per line. Default 16. */
+  columns?: number;
+}
+
+/** A colored end of a gauge's track. */
+export interface GaugeCap {
+  color: string;
+  /** How much of the track it takes, 1–50 %. */
+  percent: number;
+}
+
+/** A value as a fill along a track (the game's HUD bars): patterned, with colored ends and a mark at the value. */
+export interface Gauge extends WidgetBase, Texted {
+  kind: "gauge";
+  label?: string;
+  value?: DataBinding;
+  orientation: "horizontal" | "vertical";
+  /** Fill from the other end. */
+  reverse?: boolean;
+  /** Default `lines`. */
+  pattern?: "solid" | "lines" | "checker";
+  /** The low end (where the fill starts) and the high end. Always shown, brighter where filled. */
+  startCap?: GaugeCap;
+  endCap?: GaugeCap;
+  /** A line across the track at the value. */
+  marker?: boolean;
+  showValue?: "none" | "inside" | "end";
+  /** Animate the fill between values and calm the number. Default on; stored only as `false`. */
+  smooth?: boolean;
+  /** The body, when no zone applies. Default: the theme's active color. */
+  color?: string;
+}
+
+/** One line of text: fixed (with placeholders) or, with `source`, a value from telemetry. */
+export interface Label extends WidgetBase, Texted {
+  kind: "label";
+  text: string;
+  source?: DataBinding;
+  align?: TextAlign;
+  size?: "s" | "m" | "l" | "xl";
+  color?: string;
+}
+
+export type Widget = TouchButton | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label;
+
+export type WidgetKind = Widget["kind"];
+
+/** A widget's own fields: what its editor changes. */
+export type WidgetOwn<W extends Widget> = Omit<W, "id" | "position" | "kind">;
 
 export type TextAlign = "left" | "center" | "right";
 
@@ -127,57 +352,13 @@ export interface DataBinding extends ValueRef {
   zones?: Zone[];
 }
 
-/** Colors are for display widgets; buttons and toggles use only `fontSize` (their colors come from their states). */
-export interface WidgetStyle {
-  background?: string;
-  foreground?: string;
-  border?: string;
-  fontSize?: "s" | "m" | "l" | "xl";
-}
-
 /**
- * Buttons are idle or pressed (while held); toggles are idle, active or processing. Display widgets
- * have no states (always idle). See {@link statesFor}.
+ * Buttons are pressed while held, else processing or active by their conditions, else idle. Other
+ * widgets are always idle.
  */
 export type WidgetState = "idle" | "pressed" | "active" | "processing";
 
-/** The states a widget type has, in the order the editor shows them; empty for display widgets. */
-export function statesFor(type: WidgetType): readonly WidgetState[] {
-  if (type === "button") return ["idle", "pressed"];
-  if (type === "toggle") return ["idle", "active", "processing"];
-  return [];
-}
-
 export type Animation = "none" | "pulse" | "blink";
-
-export interface StateLook {
-  text?: string;
-  subtitle?: string;
-  icon?: IconRef;
-  /**
-   * The frame color in this state (the border and the touch look's inner line): a theme reference
-   * (`var(--theme-…)`) or any CSS color. Default: the theme's standby color, processing's color for processing.
-   */
-  color?: string;
-  animation?: Animation;
-}
-
-export interface StateRule extends StateLook {
-  when: Condition;
-}
-
-export interface WidgetStates {
-  /** The standby look: buttons when not held, toggles when no other state matches. */
-  idle?: StateLook;
-  /** Buttons: the look while held. */
-  pressed?: StateLook;
-  /** Toggles: active (on, powered) when this matches. */
-  active?: StateRule;
-  /** Toggles: processing when this matches (checked before `active`). */
-  processing?: StateRule;
-  /** Toggles: after a press, show `processing` until a condition changes or this runs out. */
-  pendingTimeoutMs?: number;
-}
 
 export type CompareOp = "==" | "!=" | ">" | ">=" | "<" | "<=";
 
@@ -201,44 +382,7 @@ export interface Group {
   disabledWhen?: Condition;
 }
 
-/** Buttons and toggles. */
-export interface ButtonOptions {
-  /** `touch` (the default when missing): a square touchscreen button; `plain`: the placeholder. */
-  look: ButtonLook;
-}
-
-export type ButtonLook = "touch" | "plain";
-
-export interface BarOptions {
-  orientation: "horizontal" | "vertical";
-  look: "continuous" | "segmented";
-  segments?: number;
-  showValue?: "none" | "inside" | "end";
-  reverse?: boolean;
-  /** Animate the fill between values and calm the number. Default on; stored only as `false`. */
-  smooth?: boolean;
-}
-
-export interface GaugeOptions {
-  look: "arc" | "ring" | "needle";
-  sweep?: number;
-  ticks?: { major: number; minor?: number; labels?: boolean };
-  showValue?: boolean;
-  /** Move the needle smoothly and calm the number. Default on; stored only as `false`. */
-  smooth?: boolean;
-}
-
-export interface ReadoutOptions {
-  label: string;
-  labelPlacement: "left" | "top";
-  screen: "lcd" | "segment" | "plain";
-  digits?: number;
-  showUnit?: boolean;
-  /** Update the digits at most ~5 times a second. Default on; stored only as `false`. */
-  smooth?: boolean;
-}
-
-// Key simulation (docs/PLAN.md 2.7, phase 5). Stored now so layouts don't change shape later.
+// Key simulation: what a control sends (server/src/ScDataTunnel.Core/Input/InputActions.cs).
 export type Modifier = "lctrl" | "rctrl" | "lalt" | "ralt" | "lshift" | "rshift";
 
 export interface KeyCombo {
@@ -259,4 +403,6 @@ export interface LayoutSummary {
   name: string;
   pages: number;
   updatedAt: string;
+  /** The size of the screen it was made for (LayoutTarget), when it has one. */
+  target?: { width: number; height: number } | null;
 }

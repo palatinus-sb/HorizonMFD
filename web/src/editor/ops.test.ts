@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { Layout } from "../layout/types";
+import type { Layout, TouchButton } from "../layout/types";
 import {
   addPage,
   addWidget,
-  changeType,
   deletePage,
   deleteWidget,
   duplicateWidget,
@@ -13,6 +12,7 @@ import {
   outsideGrid,
   placeWidget,
   renamePage,
+  setFont,
   setGrid,
   updateWidget,
   withPatch,
@@ -29,7 +29,7 @@ function layout(): Layout {
         id: "p1",
         name: "One",
         groups: [],
-        widgets: [{ id: "gear", type: "button", position: { x: 0, y: 0, w: 2, h: 1 }, text: "GEAR" }],
+        widgets: [{ id: "gear", kind: "touch-button", position: { x: 0, y: 0, w: 2, h: 1 }, label: "GEAR" }],
       },
     ],
   };
@@ -37,28 +37,29 @@ function layout(): Layout {
 
 describe("addWidget", () => {
   it("puts a widget in the first free spot, with a unique id and defaults", () => {
-    const result = addWidget(layout(), "p1", "button")!;
-    expect(result.id).toBe("button");
-    expect(findWidget(result.layout, "button")).toEqual({ id: "button", type: "button", position: { x: 2, y: 0, w: 1, h: 1 }, text: "BUTTON" });
-    const again = addWidget(result.layout, "p1", "button")!;
-    expect(again.id).toBe("button-2");
+    const result = addWidget(layout(), "p1", "touch-button")!;
+    expect(result.id).toBe("touch-button");
+    expect(findWidget(result.layout, "touch-button")).toEqual({ id: "touch-button", kind: "touch-button", position: { x: 2, y: 0, w: 1, h: 1 }, label: "BUTTON" });
+    const again = addWidget(result.layout, "p1", "touch-button")!;
+    expect(again.id).toBe("touch-button-2");
   });
 
   it("goes where it was dropped, or the nearest free spot", () => {
-    expect(findWidget(addWidget(layout(), "p1", "readout", { x: 1, y: 2 })!.layout, "readout")!.position).toEqual({ x: 1, y: 2, w: 2, h: 1 });
+    expect(findWidget(addWidget(layout(), "p1", "lcd", { x: 1, y: 2 })!.layout, "lcd")!.position).toEqual({ x: 1, y: 2, w: 2, h: 1 });
     // On top of "gear": moved next to it.
-    expect(findWidget(addWidget(layout(), "p1", "button", { x: 1, y: 0 })!.layout, "button")!.position).toEqual({ x: 2, y: 0, w: 1, h: 1 });
+    expect(findWidget(addWidget(layout(), "p1", "touch-button", { x: 1, y: 0 })!.layout, "touch-button")!.position).toEqual({ x: 2, y: 0, w: 1, h: 1 });
   });
 
   it("shrinks to one cell when the default size doesn't fit, and gives up on a full page", () => {
     const tiny: Layout = { ...layout(), grid: { columns: 3, rows: 1, gap: 8 } };
-    expect(findWidget(addWidget(tiny, "p1", "bar")!.layout, "bar")!.position).toEqual({ x: 2, y: 0, w: 1, h: 1 });
-    const full = addWidget(tiny, "p1", "button")!.layout;
-    expect(addWidget(full, "p1", "button")).toBeNull();
+    expect(findWidget(addWidget(tiny, "p1", "gauge")!.layout, "gauge")!.position).toEqual({ x: 2, y: 0, w: 1, h: 1 });
+    const full = addWidget(tiny, "p1", "touch-button")!.layout;
+    expect(addWidget(full, "p1", "touch-button")).toBeNull();
   });
 
-  it("starts display widgets with their options", () => {
-    expect(findWidget(addWidget(layout(), "p1", "gauge")!.layout, "gauge")!.display).toEqual({ look: "arc" });
+  it("starts each kind with its own defaults", () => {
+    expect(findWidget(addWidget(layout(), "p1", "gauge")!.layout, "gauge")).toMatchObject({ kind: "gauge", orientation: "horizontal", pattern: "lines" });
+    expect(findWidget(addWidget(layout(), "p1", "lcd")!.layout, "lcd")).toMatchObject({ kind: "lcd", lines: ["LINE 1", "LINE 2"] });
   });
 });
 
@@ -69,7 +70,7 @@ describe("placeWidget", () => {
   });
 
   it("refuses overlap and the outside of the grid, returning the same layout", () => {
-    const l = addWidget(layout(), "p1", "button", { x: 3, y: 0 })!.layout;
+    const l = addWidget(layout(), "p1", "touch-button", { x: 3, y: 0 })!.layout;
     expect(placeWidget(l, "gear", { x: 2, y: 0, w: 2, h: 1 })).toBe(l);
     expect(placeWidget(l, "gear", { x: 3, y: 1, w: 2, h: 1 })).toBe(l);
     expect(placeWidget(l, "gear", { x: -1, y: 0, w: 1, h: 1 })).toBe(l);
@@ -79,45 +80,21 @@ describe("placeWidget", () => {
 
 describe("widget edits", () => {
   it("patches fields, and removes the ones set to undefined", () => {
-    const l = updateWidget(layout(), "gear", { text: undefined, icon: { image: "gear.png" } });
-    expect(findWidget(l, "gear")).toEqual({ id: "gear", type: "button", position: { x: 0, y: 0, w: 2, h: 1 }, icon: { image: "gear.png" } });
-    expect("text" in findWidget(l, "gear")!).toBe(false);
+    const l = updateWidget(layout(), "gear", { sublabel: "UP", icon: { image: "gear.png" } });
+    const cleared = updateWidget(l, "gear", { sublabel: undefined });
+    expect(findWidget(cleared, "gear")).toEqual({ id: "gear", kind: "touch-button", position: { x: 0, y: 0, w: 2, h: 1 }, label: "GEAR", icon: { image: "gear.png" } });
+    expect("sublabel" in findWidget(cleared, "gear")!).toBe(false);
     expect(withPatch({ a: 1, b: 2 }, { b: undefined })).toEqual({ a: 1 });
   });
 
-  it("keeps the fields when the type changes, but not the display options", () => {
-    const bar = addWidget(layout(), "p1", "bar")!;
-    const l = updateWidget(bar.layout, bar.id, { binding: { section: "vehicle", path: "x" } });
-    const changed = findWidget(changeType(l, bar.id, "readout"), bar.id)!;
-    expect(changed.type).toBe("readout");
-    expect(changed.binding).toEqual({ section: "vehicle", path: "x" });
-    expect(changed.display).toEqual({ label: "VAL", labelPlacement: "left", screen: "lcd" });
-    expect("display" in findWidget(changeType(l, bar.id, "button"), bar.id)!).toBe(false);
-  });
-
-  it("keeps the look between a button and a toggle, but not into other types", () => {
-    const button = addWidget(layout(), "p1", "button")!;
-    const l = updateWidget(button.layout, button.id, { display: { look: "plain" } });
-    expect(findWidget(changeType(l, button.id, "toggle"), button.id)!.display).toEqual({ look: "plain" });
-    expect(findWidget(changeType(l, button.id, "gauge"), button.id)!.display).toEqual({ look: "arc" });
-  });
-
-  it("gives a bar or gauge a range when it has a binding without one", () => {
-    const readout = addWidget(layout(), "p1", "readout")!;
-    const l = updateWidget(readout.layout, readout.id, { binding: { section: "vehicle", path: "x" } });
-    expect(findWidget(changeType(l, readout.id, "gauge"), readout.id)!.binding).toEqual({ section: "vehicle", path: "x", range: { min: 0, max: 100 } });
-    const ranged = updateWidget(l, readout.id, { binding: { section: "vehicle", path: "x", range: { min: -5, max: 5 } } });
-    expect(findWidget(changeType(ranged, readout.id, "bar"), readout.id)!.binding!.range).toEqual({ min: -5, max: 5 });
-  });
-
   it("duplicates next to the original, deeply copied", () => {
-    const l = updateWidget(layout(), "gear", { style: { background: "#000" } });
+    const l = updateWidget(layout(), "gear", { icon: { image: "gear.png" } });
     const result = duplicateWidget(l, "gear")!;
-    const copy = findWidget(result.layout, result.id)!;
-    expect(result.id).toBe("button");
+    const copy = findWidget(result.layout, result.id) as TouchButton;
+    expect(result.id).toBe("touch-button");
     expect(copy.position).toEqual({ x: 2, y: 0, w: 2, h: 1 });
-    expect(copy.style).toEqual({ background: "#000" });
-    expect(copy.style).not.toBe(findWidget(l, "gear")!.style);
+    expect(copy.icon).toEqual({ image: "gear.png" });
+    expect(copy.icon).not.toBe((findWidget(l, "gear") as TouchButton).icon);
   });
 
   it("deletes", () => {
@@ -156,5 +133,14 @@ describe("grid", () => {
     expect(firstFree(page, layout().grid, { w: 2, h: 1 })).toEqual({ x: 2, y: 0, w: 2, h: 1 });
     expect(firstFree(page, layout().grid, { w: 1, h: 1 }, { x: 3, y: 2 })).toEqual({ x: 3, y: 2, w: 1, h: 1 });
     expect(firstFree(page, layout().grid, { w: 5, h: 1 })).toBeNull();
+  });
+});
+
+describe("setFont", () => {
+  it("sets the layout's font and drops it when nothing is set", () => {
+    const fonted = setFont(layout(), { family: "Arial", size: 120 });
+    expect(fonted.font).toEqual({ family: "Arial", size: 120 });
+    expect(setFont(fonted, { family: "Arial", size: 120 })).toBe(fonted);
+    expect("font" in setFont(fonted, { family: undefined, size: undefined })).toBe(false);
   });
 });

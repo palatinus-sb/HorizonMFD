@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { useState, type SyntheticEvent } from "react";
-import { iconImage, imageUrl } from "../../layout/icons";
-import type { IconRef, TextAlign } from "../../layout/types";
+import { iconImage, imageUrl } from "../layout/icons";
+import type { IconRef, TextAlign } from "../layout/types";
 
 // Content pieces the widget looks share: the text lines and the icon.
 
@@ -23,13 +23,13 @@ export const Body = styled.div<{ alignTo: TextAlign }>`
 `;
 
 export const Main = styled.span`
-  font-size: 15px;
+  font-size: calc(15px * var(--text-scale, 1));
   font-weight: 600;
   overflow-wrap: anywhere;
 `;
 
 export const Sub = styled.span`
-  font-size: 12px;
+  font-size: calc(12px * var(--text-scale, 1));
   color: var(--theme-muted);
 `;
 

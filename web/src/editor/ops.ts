@@ -2,52 +2,13 @@ import { uniqueId } from "../layout/fit";
 import { widgetsInGroup } from "../layout/groups";
 import type { ThemePreset } from "../layout/presets";
 import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef } from "../layout/theme";
-import { INTERACTIVE_TYPES, type Cell, type DataBinding, type GridSize, type Group, type Layout, type Page, type Widget, type WidgetType } from "../layout/types";
+import { cleanFont } from "../layout/fonts";
+import type { Cell, GridSize, Group, Layout, Page, TextFont, Widget, WidgetKind } from "../layout/types";
+import { KINDS, widgetName } from "../widgets/registry";
 
 // Edits to a layout, as pure functions: each returns a new layout and never changes its input. An
 // edit that isn't possible (a cell taken, outside the grid, the last page) returns the same object,
 // so callers can tell with `===`.
-
-/** The size a new widget starts with, in cells. */
-export const DEFAULT_SIZES: Record<WidgetType, { w: number; h: number }> = {
-  button: { w: 1, h: 1 },
-  toggle: { w: 1, h: 1 },
-  indicator: { w: 1, h: 1 },
-  bar: { w: 3, h: 1 },
-  gauge: { w: 2, h: 2 },
-  readout: { w: 2, h: 1 },
-  label: { w: 2, h: 1 },
-};
-
-/** What a new widget of each type starts with, besides its id and position. */
-function defaultsFor(type: WidgetType): Partial<Widget> {
-  switch (type) {
-    case "button":
-      return { text: "BUTTON" };
-    case "toggle":
-      return { text: "TOGGLE" };
-    case "indicator":
-      return { text: "LAMP" };
-    case "label":
-      return { text: "LABEL" };
-    default:
-      return displayDefaults(type) ? { display: displayDefaults(type) } : {};
-  }
-}
-
-/** The display options a bar, gauge or readout starts with. */
-export function displayDefaults(type: WidgetType): Widget["display"] {
-  switch (type) {
-    case "bar":
-      return { orientation: "horizontal", look: "continuous" };
-    case "gauge":
-      return { look: "arc" };
-    case "readout":
-      return { label: "VAL", labelPlacement: "left", screen: "lcd" };
-    default:
-      return undefined;
-  }
-}
 
 export function overlaps(a: Cell, b: Cell): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -100,20 +61,21 @@ export function findWidget(layout: Layout, widgetId: string): Widget | undefined
 }
 
 /**
- * Adds a widget of `type` at `at` (its top-left cell), or in the first free spot of its default
+ * Adds a widget of `kind` at `at` (its top-left cell), or in the first free spot of its default
  * size. Null when it doesn't fit.
  */
-export function addWidget(layout: Layout, pageId: string, type: WidgetType, at?: { x: number; y: number }): { layout: Layout; id: string } | null {
+export function addWidget(layout: Layout, pageId: string, kind: WidgetKind, at?: { x: number; y: number }): { layout: Layout; id: string } | null {
   const page = layout.pages.find((p) => p.id === pageId);
   if (!page) return null;
-  const size = DEFAULT_SIZES[type];
+  const def = KINDS[kind];
+  const size = def.size;
   let position: Cell | null = at ? { ...at, ...size } : firstFree(page, layout.grid, size);
   if (position && !isFree(page, layout.grid, position)) position = at ? firstFree(page, layout.grid, size, at) : null;
   // Nothing of the default size fits: a single cell may still.
   position ??= firstFree(page, layout.grid, { w: 1, h: 1 }, at);
   if (!position) return null;
-  const id = uniqueId(type, allWidgetIds(layout));
-  const widget: Widget = { id, type, position, ...defaultsFor(type) };
+  const id = uniqueId(kind, allWidgetIds(layout));
+  const widget = { id, kind, position, ...def.create() } as Widget;
   return { layout: mapPage(layout, pageId, (p) => ({ ...p, widgets: [...p.widgets, widget] })), id };
 }
 
@@ -140,35 +102,14 @@ export function withPatch<T extends object>(target: T, patch: Partial<T>): T {
   return next as T;
 }
 
-/** Changes a widget's fields (not its id or position: see placeWidget). */
-export function updateWidget(layout: Layout, widgetId: string, patch: Partial<Omit<Widget, "id" | "position">>): Layout {
+/** Changes a widget's own fields (not its id, kind or position: see placeWidget). */
+export function updateWidget(layout: Layout, widgetId: string, patch: object): Layout {
   const page = pageOf(layout, widgetId);
   if (!page) return layout;
   return mapPage(layout, page.id, (pg) => ({
     ...pg,
-    widgets: pg.widgets.map((w) => (w.id === widgetId ? withPatch<Widget>(w, patch) : w)),
+    widgets: pg.widgets.map((w) => (w.id === widgetId ? (withPatch(w, patch as Partial<Widget>) as Widget) : w)),
   }));
-}
-
-/** The range a bar or gauge starts with, so it shows a fill straight away. */
-export const DEFAULT_RANGE = { min: 0, max: 100 } as const;
-
-/** Bars and gauges need a range: a binding without one gets the default. */
-export function withDefaultRange(type: WidgetType, binding: DataBinding | undefined): DataBinding | undefined {
-  if (!binding || binding.range || (type !== "bar" && type !== "gauge")) return binding;
-  return { ...binding, range: { ...DEFAULT_RANGE } };
-}
-
-/**
- * Changes a widget's type. Text, binding, states, action and style stay (they may matter again
- * after switching back); the display options are per type, so they start over, except between a
- * button and a toggle, which share theirs (the look).
- */
-export function changeType(layout: Layout, widgetId: string, type: WidgetType): Layout {
-  const widget = findWidget(layout, widgetId);
-  if (!widget || widget.type === type) return layout;
-  const shared = INTERACTIVE_TYPES.includes(widget.type) && INTERACTIVE_TYPES.includes(type);
-  return updateWidget(layout, widgetId, { type, display: shared ? widget.display : displayDefaults(type), binding: withDefaultRange(type, widget.binding) });
 }
 
 export function deleteWidget(layout: Layout, widgetId: string): Layout {
@@ -185,7 +126,7 @@ export function duplicateWidget(layout: Layout, widgetId: string): { layout: Lay
   const { w, h, x, y } = widget.position;
   const position = firstFree(page, layout.grid, { w, h }, { x: x + w, y });
   if (!position) return null;
-  const id = uniqueId(widget.type, allWidgetIds(layout));
+  const id = uniqueId(widget.kind, allWidgetIds(layout));
   const copy: Widget = { ...structuredClone(widget), id, position };
   return { layout: mapPage(layout, page.id, (pg) => ({ ...pg, widgets: [...pg.widgets, copy] })), id };
 }
@@ -222,7 +163,7 @@ export function deletePage(layout: Layout, pageId: string): Layout {
 /** What would end up outside a smaller grid: "Page name: widget id" for each widget and group. */
 export function outsideGrid(layout: Layout, grid: GridSize): string[] {
   return layout.pages.flatMap((p) => [
-    ...p.widgets.filter((w) => !insideGrid(w.position, grid)).map((w) => `${p.name}: ${w.text?.trim() || w.id}`),
+    ...p.widgets.filter((w) => !insideGrid(w.position, grid)).map((w) => `${p.name}: ${widgetName(w)}`),
     ...p.groups.filter((g) => !insideGrid(g.position, grid)).map((g) => `${p.name}: group ${g.title?.trim() || g.id}`),
   ]);
 }
@@ -252,7 +193,7 @@ export function deleteWidgets(layout: Layout, widgetIds: readonly string[]): Lay
   return changed ? { ...layout, pages } : layout;
 }
 
-// Groups (docs/PLAN.md 2.5.5): frames behind widgets. Membership is by position (layout/groups.ts),
+// Groups: frames behind widgets. Membership is by position (layout/groups.ts),
 // groups never overlap each other, and nesting is out of scope.
 
 export function pageOfGroup(layout: Layout, groupId: string): Page | undefined {
@@ -402,6 +343,21 @@ export function setThemeFromVehicle(layout: Layout, on: boolean): Layout {
   if ((layout.themeFromVehicle ?? false) === on) return layout;
   const { themeFromVehicle: _, ...rest } = layout;
   return on ? { ...rest, themeFromVehicle: true } : rest;
+}
+
+/** Whether widgets keep square cells instead of stretching with the screen (Layout.squareCells). */
+export function setSquareCells(layout: Layout, on: boolean): Layout {
+  if ((layout.squareCells ?? false) === on) return layout;
+  const { squareCells: _, ...rest } = layout;
+  return on ? { ...rest, squareCells: true } : rest;
+}
+
+/** The layout's text font (Layout.font); dropped when nothing is set. */
+export function setFont(layout: Layout, font: TextFont | undefined): Layout {
+  const next = cleanFont(font);
+  if (JSON.stringify(next) === JSON.stringify(layout.font)) return layout;
+  const { font: _, ...rest } = layout;
+  return next ? { ...rest, font: next } : rest;
 }
 
 /** A name for a new named color: color, color-2, … */

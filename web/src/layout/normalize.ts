@@ -1,3 +1,5 @@
+import { isKind, upgradeWidget } from "../widgets/registry";
+import { normalizeFont } from "./fonts";
 import { normalizeTheme } from "./theme";
 import { LAYOUT_VERSION, type Layout, type Page } from "./types";
 
@@ -5,6 +7,20 @@ export interface NormalizedLayout {
   layout: Layout;
   /** Things the viewer had to fill in or skip, for a hint next to a hand-written layout. */
   warnings: string[];
+}
+
+/**
+ * Kinds that became part of another: the toggles are buttons with an in-game state now, same
+ * fields; the bar is a gauge (its look carries over: segments as lines, else solid).
+ */
+const RENAMED_KINDS: Record<string, string> = { "touch-toggle": "touch-button", "split-toggle": "split-button", bar: "gauge" };
+
+function withCurrentKind<T>(widget: T): T {
+  const w = widget as { kind?: unknown; segments?: unknown; pattern?: unknown } | null;
+  const kind = w?.kind;
+  if (typeof kind !== "string" || !(kind in RENAMED_KINDS)) return widget;
+  const renamed = { ...widget, kind: RENAMED_KINDS[kind] };
+  return kind === "bar" && w?.pattern === undefined ? { ...renamed, pattern: w?.segments ? "lines" : "solid" } : renamed;
 }
 
 function positiveInt(value: unknown, fallback: number): number {
@@ -30,11 +46,18 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
   const inGrid = (p: { x: number; y: number; w: number; h: number } | undefined) =>
     p !== undefined && p.x >= 0 && p.y >= 0 && p.w >= 1 && p.h >= 1 && p.x + p.w <= grid.columns && p.y + p.h <= grid.rows;
 
+  let older = 0;
   const pages: Page[] = (Array.isArray(input.pages) ? input.pages : []).map((page, index) => {
     const name = page?.name || `Page ${index + 1}`;
-    const widgets = (Array.isArray(page?.widgets) ? page.widgets : []).filter((w) => {
-      const ok = typeof w?.id === "string" && typeof w.type === "string" && inGrid(w.position);
-      if (!ok) warnings.push(`${name}: skipped widget "${w?.id ?? "?"}" (missing id or type, or outside the grid).`);
+    const raw = (Array.isArray(page?.widgets) ? page.widgets : []).map((w) => (w && typeof w === "object" ? upgradeWidget(withCurrentKind(w)) : w));
+    const widgets = raw.filter((w) => {
+      // Widgets made before widget kinds (layout version 1) have a `type` instead: they aren't converted.
+      if (w && !("kind" in w) && "type" in w) {
+        older++;
+        return false;
+      }
+      const ok = typeof w?.id === "string" && isKind(w.kind) && inGrid(w.position);
+      if (!ok) warnings.push(`${name}: skipped widget "${w?.id ?? "?"}" (missing id, unknown kind, or outside the grid).`);
       return ok;
     });
     const groups = (Array.isArray(page?.groups) ? page.groups : []).filter((g) => {
@@ -42,14 +65,24 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
       if (!ok) warnings.push(`${name}: skipped group "${g?.id ?? "?"}" (missing id, or outside the grid).`);
       return ok;
     });
-    return { id: page?.id || `page-${index + 1}`, name, widgets, groups: groups.map((g) => ({ ...g, frame: g.frame ?? "line" })) };
+    const fonted = widgets.map((w) => {
+      if (!("font" in w)) return w;
+      const font = normalizeFont(w.font, `${name}: widget "${w.id}"`, warnings);
+      const { font: _, ...rest } = w;
+      return (font ? { ...rest, font } : rest) as typeof w;
+    });
+    return { id: page?.id || `page-${index + 1}`, name, widgets: fonted, groups: groups.map((g) => ({ ...g, frame: g.frame ?? "line" })) };
   });
   if (pages.length === 0) pages.push({ id: "page-1", name: "Page 1", groups: [], widgets: [] });
+  if (older > 0) warnings.push(`Skipped ${older} widget${older === 1 ? "" : "s"} made with an older editor; add ${older === 1 ? "it" : "them"} again.`);
   const theme = normalizeTheme(input.theme, warnings);
   const themeFromVehicle = input.themeFromVehicle === true ? true : undefined;
+  const squareCells = input.squareCells === true ? true : undefined;
+  const font = normalizeFont(input.font, "Layout", warnings);
 
   return {
-    layout: { ...input, id: String(input.id ?? ""), version: input.version ?? LAYOUT_VERSION, name: String(input.name ?? "Layout"), grid, pages, theme, themeFromVehicle } as Layout,
+    // Saved again, it's a current layout (older widgets were left out above).
+    layout: { ...input, id: String(input.id ?? ""), version: Math.max(LAYOUT_VERSION, typeof input.version === "number" ? input.version : 0), name: String(input.name ?? "Layout"), grid, pages, theme, themeFromVehicle, squareCells, font } as Layout,
     warnings,
   };
 }

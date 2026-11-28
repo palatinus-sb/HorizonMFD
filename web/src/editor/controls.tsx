@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { CONTROL_BORDER } from "../ui/theme";
-import { Alert, Button, Checkbox, Input as AntInput, Select, Typography, type InputProps } from "antd";
-import { useEffect, useId, useState, type ButtonHTMLAttributes, type ChangeEvent, type MouseEventHandler, type ReactNode } from "react";
+import { Alert, Button, Checkbox, Input as AntInput, Select, Typography, type InputProps, type InputRef } from "antd";
+import { useEffect, useId, useState, type ButtonHTMLAttributes, type ChangeEvent, type MouseEventHandler, type ReactNode, type Ref } from "react";
 
 // The editor's side-panel controls: antd components, compact, with the value conventions the panels rely on
 // (empty text is undefined, numbers only pass on once they are valid). The panels build only on these.
@@ -71,8 +71,8 @@ export const inputStyles = `
   }
 `;
 
-/** An antd text input for the panels. */
-export function Input(props: InputProps) {
+/** An antd text input for the panels. `ref` reaches the antd input (caret, focus). */
+export function Input(props: InputProps & { ref?: Ref<InputRef> }) {
   return <AntInput {...props} />;
 }
 

@@ -24,8 +24,8 @@ describe("the editor store", () => {
   });
 
   it("undoes and redoes edits; selection isn't history", () => {
-    state().apply((l) => addWidget(l, "p1", "button")!.layout);
-    state().select("button");
+    state().apply((l) => addWidget(l, "p1", "touch-button")!.layout);
+    state().select("touch-button");
     expect(isDirty(state())).toBe(true);
     expect(history().pastStates).toHaveLength(1);
     undo();
@@ -66,22 +66,22 @@ describe("the editor store", () => {
   });
 
   it("selects one widget, or several with toggleSelect", () => {
-    state().apply((l) => addWidget(addWidget(l, "p1", "button")!.layout, "p1", "toggle")!.layout);
-    state().select("button");
-    expect(selectedWidget(state())!.id).toBe("button");
-    state().toggleSelect("toggle");
-    expect(selectedIds(state())).toEqual(["button", "toggle"]);
+    state().apply((l) => addWidget(addWidget(l, "p1", "touch-button")!.layout, "p1", "split-button")!.layout);
+    state().select("touch-button");
+    expect(selectedWidget(state())!.id).toBe("touch-button");
+    state().toggleSelect("split-button");
+    expect(selectedIds(state())).toEqual(["touch-button", "split-button"]);
     expect(selectedWidget(state())).toBeUndefined();
-    state().toggleSelect("button");
-    expect(selectedWidget(state())!.id).toBe("toggle");
-    state().toggleSelect("toggle");
+    state().toggleSelect("touch-button");
+    expect(selectedWidget(state())!.id).toBe("split-button");
+    state().toggleSelect("split-button");
     expect(state().selection).toBeNull();
   });
 
   it("selects a group instead of widgets, and drops the state preview", () => {
-    state().apply((l) => addGroup(addWidget(l, "p1", "button")!.layout, "p1", { x: 3, y: 2, w: 1, h: 1 })!.layout);
-    state().select("button");
-    state().setPreview({ id: "button", state: "pressed" });
+    state().apply((l) => addGroup(addWidget(l, "p1", "touch-button")!.layout, "p1", { x: 3, y: 2, w: 1, h: 1 })!.layout);
+    state().select("touch-button");
+    state().setPreview({ id: "touch-button", state: "pressed" });
     state().selectGroup("group");
     expect(selectedGroup(state())!.id).toBe("group");
     expect(selectedIds(state())).toEqual([]);
@@ -89,11 +89,11 @@ describe("the editor store", () => {
   });
 
   it("keeps only the selected widgets that still exist after a reload", () => {
-    state().apply((l) => addWidget(addWidget(l, "p1", "button")!.layout, "p1", "toggle")!.layout);
-    state().selectWidgets(["button", "toggle"]);
+    state().apply((l) => addWidget(addWidget(l, "p1", "touch-button")!.layout, "p1", "split-button")!.layout);
+    state().selectWidgets(["touch-button", "split-button"]);
     const l = state().layout!;
-    state().load({ ...l, pages: [{ ...l.pages[0], widgets: l.pages[0].widgets.filter((w) => w.id === "toggle") }] }, null);
-    expect(selectedIds(state())).toEqual(["toggle"]);
+    state().load({ ...l, pages: [{ ...l.pages[0], widgets: l.pages[0].widgets.filter((w) => w.id === "split-button") }] }, null);
+    expect(selectedIds(state())).toEqual(["split-button"]);
   });
 
   it("falls back to the first page when the current one is gone", () => {

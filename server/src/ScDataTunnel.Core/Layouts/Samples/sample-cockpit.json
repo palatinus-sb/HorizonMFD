@@ -1,8 +1,12 @@
 {
   "id": "sample-cockpit",
-  "version": 1,
+  "version": 2,
   "name": "Sample cockpit",
-  "grid": { "columns": 8, "rows": 5, "gap": 8 },
+  "grid": {
+    "columns": 8,
+    "rows": 5,
+    "gap": 8
+  },
   "pages": [
     {
       "id": "flight",
@@ -10,180 +14,562 @@
       "groups": [
         {
           "id": "g-flight",
-          "position": { "x": 0, "y": 0, "w": 4, "h": 2 },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
           "title": "FLIGHT",
           "titlePlacement": "top-left",
           "frame": "chamfer"
         },
         {
           "id": "g-landing",
-          "position": { "x": 0, "y": 3, "w": 4, "h": 2 },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "w": 4,
+            "h": 2
+          },
           "title": "LANDING",
           "titlePlacement": "top-left",
           "frame": "plate"
+        },
+        {
+          "id": "g-status",
+          "position": {
+            "x": 4,
+            "y": 3,
+            "w": 4,
+            "h": 2
+          },
+          "title": "STATUS",
+          "titlePlacement": "top-left",
+          "frame": "line"
         }
       ],
       "widgets": [
         {
           "id": "spd",
-          "type": "readout",
-          "position": { "x": 0, "y": 0, "w": 2, "h": 1 },
-          "binding": { "section": "vehicle", "path": "state.flight.instruments.speed", "format": { "decimals": 0, "unit": "m/s" } },
-          "display": { "label": "SPD", "labelPlacement": "left", "screen": "segment", "digits": 4, "showUnit": true }
+          "kind": "hud-tag",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 2,
+            "h": 1
+          },
+          "label": "SPD",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.speed",
+            "format": {
+              "decimals": 0,
+              "unit": "m/s"
+            }
+          }
         },
         {
           "id": "alt",
-          "type": "readout",
-          "position": { "x": 2, "y": 0, "w": 2, "h": 1 },
-          "binding": { "section": "vehicle", "path": "state.flight.instruments.altitude", "format": { "decimals": 2, "scale": 0.001, "unit": "km" } },
-          "display": { "label": "ALT", "labelPlacement": "left", "screen": "lcd", "digits": 6, "showUnit": true }
+          "kind": "hud-tag",
+          "position": {
+            "x": 2,
+            "y": 0,
+            "w": 2,
+            "h": 1
+          },
+          "label": "ALT",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.altitude",
+            "format": {
+              "decimals": 2,
+              "scale": 0.001,
+              "unit": "km"
+            }
+          }
         },
         {
           "id": "g",
-          "type": "readout",
-          "position": { "x": 0, "y": 1, "w": 2, "h": 1 },
-          "binding": { "section": "vehicle", "path": "state.flight.instruments.g_meter.current", "format": { "decimals": 1, "unit": "g" } },
-          "display": { "label": "G", "labelPlacement": "left", "screen": "plain", "digits": 4, "showUnit": true }
+          "kind": "hud-tag",
+          "position": {
+            "x": 0,
+            "y": 1,
+            "w": 2,
+            "h": 1
+          },
+          "label": "G",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.g_meter.current",
+            "format": {
+              "decimals": 1,
+              "unit": "g"
+            }
+          }
         },
         {
           "id": "hdg",
-          "type": "gauge",
-          "position": { "x": 2, "y": 1, "w": 2, "h": 1 },
-          "text": "HDG {value}",
-          "binding": { "section": "vehicle", "path": "state.flight.instruments.heading", "format": { "decimals": 0, "unit": "°" }, "range": { "min": 0, "max": 360 } },
-          "display": { "look": "ring", "showValue": true }
+          "kind": "hud-tag",
+          "position": {
+            "x": 2,
+            "y": 1,
+            "w": 2,
+            "h": 1
+          },
+          "label": "HDG",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.heading",
+            "format": {
+              "decimals": 0,
+              "unit": "°"
+            },
+            "range": {
+              "min": 0,
+              "max": 360
+            }
+          }
         },
         {
           "id": "h2",
-          "type": "bar",
-          "position": { "x": 4, "y": 0, "w": 1, "h": 3 },
-          "text": "H2",
-          "binding": {
-            "section": "vehicle", "path": "state.flight.instruments.hydrogen_fuel",
-            "format": { "decimals": 0, "scale": 100, "unit": "%" },
-            "range": { "min": 0, "max": 1 },
-            "zones": [ { "from": 0, "to": 0.1, "color": "#e5484d" }, { "from": 0.1, "to": 0.3, "color": "#f5a524" } ]
+          "kind": "gauge",
+          "position": {
+            "x": 4,
+            "y": 0,
+            "w": 1,
+            "h": 3
           },
-          "display": { "orientation": "vertical", "look": "continuous", "showValue": "end" }
+          "label": "H2",
+          "orientation": "vertical",
+          "showValue": "end",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.hydrogen_fuel",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            },
+            "range": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "pattern": "lines",
+          "marker": true,
+          "startCap": {
+            "color": "#e5484d",
+            "percent": 10
+          }
         },
         {
           "id": "qt",
-          "type": "bar",
-          "position": { "x": 5, "y": 0, "w": 1, "h": 3 },
-          "text": "QT",
-          "binding": {
-            "section": "vehicle", "path": "state.flight.instruments.quantum_fuel",
-            "format": { "decimals": 0, "scale": 100, "unit": "%" },
-            "range": { "min": 0, "max": 1 }
+          "kind": "gauge",
+          "position": {
+            "x": 5,
+            "y": 0,
+            "w": 1,
+            "h": 3
           },
-          "display": { "orientation": "vertical", "look": "segmented", "segments": 12, "showValue": "end" }
+          "label": "QT",
+          "orientation": "vertical",
+          "showValue": "end",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.quantum_fuel",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            },
+            "range": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "pattern": "checker",
+          "marker": true
         },
         {
           "id": "shields",
-          "type": "bar",
-          "position": { "x": 6, "y": 0, "w": 2, "h": 1 },
-          "text": "Shields",
-          "binding": {
-            "section": "vehicle", "path": "state.shields.level",
-            "format": { "decimals": 0, "scale": 100, "unit": "%" },
-            "range": { "min": 0, "max": 1 },
-            "zones": [ { "from": 0, "to": 0.25, "color": "#e5484d" } ]
+          "kind": "gauge",
+          "position": {
+            "x": 6,
+            "y": 0,
+            "w": 2,
+            "h": 1
           },
-          "display": { "orientation": "horizontal", "look": "segmented", "segments": 10, "showValue": "inside" }
+          "label": "Shields",
+          "orientation": "horizontal",
+          "showValue": "inside",
+          "value": {
+            "section": "vehicle",
+            "path": "state.shields.level",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            },
+            "range": {
+              "min": 0,
+              "max": 1
+            },
+            "zones": [
+              {
+                "from": 0,
+                "to": 0.25,
+                "color": "#e5484d"
+              }
+            ]
+          },
+          "pattern": "checker",
+          "marker": true
         },
         {
           "id": "hull",
-          "type": "bar",
-          "position": { "x": 6, "y": 1, "w": 2, "h": 1 },
-          "text": "Hull",
-          "binding": {
-            "section": "vehicle", "path": "state.health",
-            "format": { "decimals": 0, "scale": 100, "unit": "%" },
-            "range": { "min": 0, "max": 1 },
-            "zones": [ { "from": 0, "to": 0.2, "color": "#e5484d" }, { "from": 0.2, "to": 0.5, "color": "#f5a524" } ]
+          "kind": "gauge",
+          "position": {
+            "x": 6,
+            "y": 1,
+            "w": 2,
+            "h": 1
           },
-          "display": { "orientation": "horizontal", "look": "continuous", "showValue": "inside" }
+          "label": "Hull",
+          "orientation": "horizontal",
+          "showValue": "inside",
+          "value": {
+            "section": "vehicle",
+            "path": "state.health",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            },
+            "range": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "pattern": "lines",
+          "marker": true,
+          "startCap": {
+            "color": "#e5484d",
+            "percent": 20
+          }
         },
         {
           "id": "ship",
-          "type": "label",
-          "position": { "x": 6, "y": 2, "w": 2, "h": 1 },
+          "kind": "label",
+          "position": {
+            "x": 6,
+            "y": 2,
+            "w": 2,
+            "h": 1
+          },
           "text": "{vehicle.state.name}"
         },
         {
-          "id": "gear-lamp",
-          "type": "readout",
-          "position": { "x": 0, "y": 2, "w": 2, "h": 1 },
-          "binding": {
+          "id": "gear-tag",
+          "kind": "hud-tag",
+          "position": {
+            "x": 0,
+            "y": 2,
+            "w": 2,
+            "h": 1
+          },
+          "label": "GEAR",
+          "value": {
             "section": "vehicle",
             "path": "state.flight.state.gear",
-            "format": { "enumLabels": {
-              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED": "DOWN",
-              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED": "UP",
-              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING": "MOVING",
-              "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING": "MOVING"
-            } }
+            "format": {
+              "enumLabels": {
+                "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED": "DOWN",
+                "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED": "UP",
+                "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING": "MOVING",
+                "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING": "MOVING"
+              }
+            }
           },
-          "display": { "label": "GEAR", "labelPlacement": "left", "screen": "lcd" }
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.flight.state.gear"
+            },
+            "op": "==",
+            "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+          }
         },
         {
           "id": "landed",
-          "type": "indicator",
-          "position": { "x": 2, "y": 2, "w": 2, "h": 1 },
-          "text": "Landed",
-          "binding": { "section": "vehicle", "path": "state.flight.state.is_landed" }
+          "kind": "edge-lamp",
+          "position": {
+            "x": 2,
+            "y": 2,
+            "w": 2,
+            "h": 1
+          },
+          "label": "Landed",
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.flight.state.is_landed"
+            },
+            "op": "truthy"
+          }
         },
         {
           "id": "gear",
-          "type": "toggle",
-          "position": { "x": 0, "y": 3, "w": 2, "h": 2 },
-          "text": "GEAR",
-          "action": { "kind": "tap", "keys": { "modifiers": [], "key": "n" } },
-          "states": {
-            "pendingTimeoutMs": 3000,
-            "processing": {
-              "when": { "any": [
-                { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING" },
-                { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING" }
-              ] },
-              "text": "MOVING…",
-              "animation": "pulse"
+          "kind": "touch-button",
+          "position": {
+            "x": 0,
+            "y": 3,
+            "w": 2,
+            "h": 2
+          },
+          "label": "GEAR",
+          "sublabel": "UP",
+          "action": {
+            "kind": "tap",
+            "keys": {
+              "modifiers": [],
+              "key": "n"
+            }
+          },
+          "pendingTimeoutMs": 3000,
+          "processing": {
+            "when": {
+              "any": [
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.gear"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING"
+                },
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.gear"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING"
+                }
+              ]
             },
-            "active": {
-              "when": { "ref": { "section": "vehicle", "path": "state.flight.state.gear" }, "op": "==", "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" },
-              "text": "GEAR DOWN",
-              "color": "var(--theme-active)"
+            "sublabel": "MOVING…",
+            "animation": "pulse"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.state.gear"
+              },
+              "op": "==",
+              "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
             },
-            "idle": { "text": "GEAR UP" }
+            "sublabel": "DOWN",
+            "color": "var(--theme-active)"
           }
         },
         {
           "id": "lights",
-          "type": "toggle",
-          "position": { "x": 2, "y": 3, "w": 1, "h": 1 },
-          "text": "LIGHTS",
-          "action": { "kind": "tap", "keys": { "modifiers": [], "key": "l" } },
-          "states": {
-            "pendingTimeoutMs": 1000,
-            "active": { "when": { "ref": { "section": "vehicle", "path": "state.lights_enabled" }, "op": "truthy" }, "color": "#f5d90a" }
+          "kind": "touch-button",
+          "position": {
+            "x": 2,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "label": "LIGHTS",
+          "action": {
+            "kind": "tap",
+            "keys": {
+              "modifiers": [],
+              "key": "l"
+            }
+          },
+          "pendingTimeoutMs": 1000,
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.lights_enabled"
+              },
+              "op": "truthy"
+            },
+            "color": "#f5d90a"
           }
         },
         {
           "id": "cruise",
-          "type": "toggle",
-          "position": { "x": 3, "y": 3, "w": 1, "h": 1 },
-          "text": "CRUISE",
-          "action": { "kind": "tap", "keys": { "modifiers": ["lalt"], "key": "c" } },
-          "states": {
-            "active": { "when": { "ref": { "section": "vehicle", "path": "state.flight.settings.ifcs_cruise_mode.active" }, "op": "truthy" } }
+          "kind": "split-button",
+          "position": {
+            "x": 3,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "action": {
+            "kind": "tap",
+            "keys": {
+              "modifiers": [
+                "lalt"
+              ],
+              "key": "c"
+            }
+          },
+          "top": {
+            "text": "IFCS"
+          },
+          "bottom": {
+            "text": "CRUISE",
+            "litWhen": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.ifcs_cruise_mode.active"
+              },
+              "op": "truthy"
+            },
+            "litWhileHeld": true
           }
         },
         {
           "id": "flares",
-          "type": "button",
-          "position": { "x": 2, "y": 4, "w": 2, "h": 1 },
-          "text": "FLARES {weapons.countermeasures.0.amount:0}",
-          "action": { "kind": "tap", "keys": { "modifiers": [], "key": "g" } }
+          "kind": "touch-button",
+          "position": {
+            "x": 2,
+            "y": 4,
+            "w": 2,
+            "h": 1
+          },
+          "label": "FLARES {weapons.countermeasures.0.amount:0}",
+          "action": {
+            "kind": "tap",
+            "keys": {
+              "modifiers": [],
+              "key": "g"
+            }
+          }
+        },
+        {
+          "id": "ann-pwr",
+          "kind": "annunciator",
+          "position": {
+            "x": 4,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "label": "PWR",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.pwr"
+          }
+        },
+        {
+          "id": "ann-wpn",
+          "kind": "annunciator",
+          "position": {
+            "x": 5,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "label": "WPN",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.wpn"
+          }
+        },
+        {
+          "id": "ann-shld",
+          "kind": "annunciator",
+          "position": {
+            "x": 6,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "label": "SHLD",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.shld"
+          }
+        },
+        {
+          "id": "ann-cool",
+          "kind": "annunciator",
+          "position": {
+            "x": 7,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "label": "COOL",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.cool"
+          }
+        },
+        {
+          "id": "memo",
+          "kind": "memo",
+          "position": {
+            "x": 4,
+            "y": 4,
+            "w": 2,
+            "h": 1
+          },
+          "lines": [
+            {
+              "text": "LANDED",
+              "when": {
+                "ref": {
+                  "section": "vehicle",
+                  "path": "state.flight.state.is_landed"
+                },
+                "op": "truthy"
+              }
+            },
+            {
+              "text": "LIGHTS ON",
+              "when": {
+                "ref": {
+                  "section": "vehicle",
+                  "path": "state.lights_enabled"
+                },
+                "op": "truthy"
+              }
+            },
+            {
+              "text": "QT SPOOLED",
+              "color": "#f5a524",
+              "when": {
+                "ref": {
+                  "section": "vehicle",
+                  "path": "state.master_mode.spooled"
+                },
+                "op": "truthy"
+              }
+            }
+          ]
+        },
+        {
+          "id": "lcd",
+          "kind": "lcd",
+          "position": {
+            "x": 6,
+            "y": 4,
+            "w": 2,
+            "h": 1
+          },
+          "lines": [
+            "SPD {vehicle.state.flight.instruments.speed:0}",
+            "{vehicle.state.name}"
+          ]
         }
       ]
     },
@@ -193,7 +579,12 @@
       "groups": [
         {
           "id": "g-vitals",
-          "position": { "x": 0, "y": 0, "w": 4, "h": 3 },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
           "title": "VITALS",
           "titlePlacement": "top-left",
           "frame": "brackets"
@@ -202,88 +593,207 @@
       "widgets": [
         {
           "id": "health",
-          "type": "bar",
-          "position": { "x": 0, "y": 0, "w": 4, "h": 1 },
-          "text": "Health",
-          "binding": {
-            "section": "actor", "path": "vitals.health.current",
-            "format": { "decimals": 0 },
-            "range": { "min": 0, "max": { "section": "actor", "path": "vitals.health.max" } },
-            "zones": [ { "from": 0, "to": 25, "color": "#e5484d" } ]
+          "kind": "gauge",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 1
           },
-          "display": { "orientation": "horizontal", "look": "continuous", "showValue": "end" }
+          "label": "Health",
+          "orientation": "horizontal",
+          "showValue": "end",
+          "value": {
+            "section": "actor",
+            "path": "vitals.health.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.health.max"
+              }
+            },
+            "zones": [
+              {
+                "from": 0,
+                "to": 25,
+                "color": "#e5484d"
+              }
+            ]
+          },
+          "pattern": "lines",
+          "marker": true
         },
         {
           "id": "oxygen",
-          "type": "bar",
-          "position": { "x": 0, "y": 1, "w": 4, "h": 1 },
-          "text": "O₂",
-          "binding": {
-            "section": "actor", "path": "vitals.oxygen.current",
-            "format": { "decimals": 0 },
-            "range": { "min": 0, "max": { "section": "actor", "path": "vitals.oxygen.max" } }
+          "kind": "gauge",
+          "position": {
+            "x": 0,
+            "y": 1,
+            "w": 4,
+            "h": 1
           },
-          "display": { "orientation": "horizontal", "look": "segmented", "segments": 10, "showValue": "end" }
+          "label": "O₂",
+          "orientation": "horizontal",
+          "showValue": "end",
+          "value": {
+            "section": "actor",
+            "path": "vitals.oxygen.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.oxygen.max"
+              }
+            }
+          },
+          "pattern": "checker",
+          "marker": true
         },
         {
           "id": "heart",
-          "type": "readout",
-          "position": { "x": 0, "y": 2, "w": 2, "h": 1 },
-          "binding": { "section": "actor", "path": "vitals.heart_rate", "format": { "decimals": 0, "unit": "bpm" } },
-          "display": { "label": "HR", "labelPlacement": "left", "screen": "segment", "digits": 3, "showUnit": true }
+          "kind": "hud-tag",
+          "position": {
+            "x": 0,
+            "y": 2,
+            "w": 2,
+            "h": 1
+          },
+          "label": "HR",
+          "value": {
+            "section": "actor",
+            "path": "vitals.heart_rate",
+            "format": {
+              "decimals": 0,
+              "unit": "bpm"
+            }
+          }
         },
         {
           "id": "temp",
-          "type": "gauge",
-          "position": { "x": 2, "y": 2, "w": 2, "h": 1 },
-          "binding": {
-            "section": "actor", "path": "vitals.body_temperature.current",
-            "format": { "decimals": 1, "unit": "°C" },
-            "range": { "min": 30, "max": 42 },
-            "zones": [ { "from": 30, "to": 35, "color": "#3e63dd" }, { "from": 38.5, "to": 42, "color": "#e5484d" } ]
+          "kind": "hud-tag",
+          "position": {
+            "x": 2,
+            "y": 2,
+            "w": 2,
+            "h": 1
           },
-          "display": { "look": "arc", "showValue": true }
+          "label": "TEMP",
+          "value": {
+            "section": "actor",
+            "path": "vitals.body_temperature.current",
+            "format": {
+              "decimals": 1,
+              "unit": "°C"
+            },
+            "range": {
+              "min": 30,
+              "max": 42
+            },
+            "zones": [
+              {
+                "from": 30,
+                "to": 35,
+                "color": "#3e63dd"
+              },
+              {
+                "from": 38.5,
+                "to": 42,
+                "color": "#e5484d"
+              }
+            ]
+          }
         },
         {
           "id": "locomotion",
-          "type": "readout",
-          "position": { "x": 4, "y": 0, "w": 4, "h": 1 },
-          "binding": {
-            "section": "actor", "path": "state.locomotion",
-            "format": { "enumLabels": {
-              "ACTOR_LOCOMOTION_STATE_ON_FOOT": "ON FOOT",
-              "ACTOR_LOCOMOTION_STATE_EVA": "EVA",
-              "ACTOR_LOCOMOTION_STATE_SEATED": "SEATED"
-            } }
+          "kind": "hud-tag",
+          "position": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 1
           },
-          "display": { "label": "MODE", "labelPlacement": "top", "screen": "lcd" }
+          "label": "MODE",
+          "value": {
+            "section": "actor",
+            "path": "state.locomotion",
+            "format": {
+              "enumLabels": {
+                "ACTOR_LOCOMOTION_STATE_ON_FOOT": "ON FOOT",
+                "ACTOR_LOCOMOTION_STATE_EVA": "EVA",
+                "ACTOR_LOCOMOTION_STATE_SEATED": "SEATED"
+              }
+            }
+          }
         },
         {
           "id": "seat",
-          "type": "label",
-          "position": { "x": 4, "y": 1, "w": 4, "h": 1 },
+          "kind": "label",
+          "position": {
+            "x": 4,
+            "y": 1,
+            "w": 4,
+            "h": 1
+          },
           "text": "Seat: {actor.state.seat_name}"
         },
         {
           "id": "uec",
-          "type": "readout",
-          "position": { "x": 4, "y": 2, "w": 4, "h": 1 },
-          "binding": { "section": "actor", "path": "state.uec_balance", "format": { "decimals": 0, "unit": "aUEC" } },
-          "display": { "label": "BALANCE", "labelPlacement": "top", "screen": "plain", "showUnit": true }
+          "kind": "hud-tag",
+          "position": {
+            "x": 4,
+            "y": 2,
+            "w": 4,
+            "h": 1
+          },
+          "label": "BALANCE",
+          "value": {
+            "section": "actor",
+            "path": "state.uec_balance",
+            "format": {
+              "decimals": 0,
+              "unit": "aUEC"
+            }
+          }
         },
         {
           "id": "preset",
-          "type": "readout",
-          "position": { "x": 0, "y": 4, "w": 4, "h": 1 },
-          "binding": { "section": "weapons", "path": "preset_name" },
-          "display": { "label": "PRESET", "labelPlacement": "left", "screen": "lcd" }
+          "kind": "hud-tag",
+          "position": {
+            "x": 0,
+            "y": 4,
+            "w": 4,
+            "h": 1
+          },
+          "label": "PRESET",
+          "value": {
+            "section": "weapons",
+            "path": "preset_name"
+          }
         },
         {
           "id": "breathable",
-          "type": "indicator",
-          "position": { "x": 4, "y": 4, "w": 4, "h": 1 },
-          "text": "Breathable air",
-          "binding": { "section": "actor", "path": "environment.breathable_atmosphere" }
+          "kind": "edge-lamp",
+          "position": {
+            "x": 4,
+            "y": 4,
+            "w": 4,
+            "h": 1
+          },
+          "label": "Breathable air",
+          "lit": {
+            "ref": {
+              "section": "actor",
+              "path": "environment.breathable_atmosphere"
+            },
+            "op": "truthy"
+          }
         }
       ]
     }

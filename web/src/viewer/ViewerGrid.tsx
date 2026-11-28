@@ -1,16 +1,15 @@
 import styled from "@emotion/styled";
-import { useRef, type PointerEvent } from "react";
+import { useRef, type MouseEvent, type PointerEvent } from "react";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { fitBox, rotateDelta } from "../layout/fit";
 import { groupOf, isGroupDisabled } from "../layout/groups";
-import { buttonLook } from "../layout/looks";
-import { resolveWidget, type PendingPress } from "../layout/states";
-import { INTERACTIVE_TYPES, type Group, type Layout, type Page, type Widget } from "../layout/types";
+import type { PendingPress } from "../widgets/kind";
+import { isControl, kindOf, resolveWidget } from "../widgets/registry";
+import type { Group, Layout, Page, Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
-import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "./gridParts";
+import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "./gridParts";
 import { usePress } from "./usePress";
-import { rendererFor } from "./widgets/registry";
 
 const Stage = styled.div<{ rotated: boolean }>`
   position: relative;
@@ -21,7 +20,12 @@ const Stage = styled.div<{ rotated: boolean }>`
   touch-action: ${(p) => (p.rotated ? "pan-x" : "pan-y")};
   user-select: none;
   -webkit-user-select: none;
+  /* No long-press callout on iOS: holding a button must keep it held. */
+  -webkit-touch-callout: none;
 `;
+
+/** No context menu (right-click, or a long press on Android): it would cut off a held button. */
+const noMenu = (e: MouseEvent) => e.preventDefault();
 
 interface WidgetViewProps {
   widget: Widget;
@@ -29,28 +33,28 @@ interface WidgetViewProps {
   pending: PendingPress | undefined;
   groupDisabled: boolean;
   rejected: boolean;
+  square: SquareCells | null;
   dispatcher: InputDispatcher;
-  onPress: (widget: Widget) => void;
+  onPress: (widget: Widget, part: number) => void;
 }
 
-function WidgetView({ widget, ctx, pending, groupDisabled, rejected, dispatcher, onPress }: WidgetViewProps) {
-  const interactive = INTERACTIVE_TYPES.includes(widget.type);
-  const { pressed, handlers } = usePress(widget, groupDisabled || !interactive, dispatcher, onPress);
-  const resolved = resolveWidget(widget, ctx, { pending, groupDisabled, pressed });
-  const Renderer = rendererFor(widget);
+function WidgetView({ widget, ctx, pending, groupDisabled, rejected, square, dispatcher, onPress }: WidgetViewProps) {
+  const interactive = isControl(widget);
+  const { pressed, part, handlers } = usePress(widget, groupDisabled || !interactive, dispatcher, onPress);
+  const resolved = resolveWidget(widget, ctx, { pending, groupDisabled, pressed, part });
+  const Renderer = kindOf(widget).Renderer;
   return (
     <WidgetCell
       data-widget-id={widget.id}
-      data-widget-type={widget.type}
-      data-type={widget.type}
-      data-look={buttonLook(widget)}
+      data-widget-kind={widget.kind}
+      data-kind={widget.kind}
       data-state={resolved.state}
       data-inert={resolved.inert || undefined}
       data-pressed={pressed}
       data-rejected={rejected || undefined}
       data-animation={resolved.animation}
       data-interactive={interactive}
-      style={cellStyle(widget, resolved)}
+      style={cellStyle(widget, resolved, square)}
       role={interactive ? "button" : undefined}
       aria-disabled={interactive ? resolved.inert : undefined}
       {...(interactive ? handlers : {})}
@@ -68,7 +72,7 @@ interface Props {
   /** The widget whose last press didn't reach the game, flashed briefly. */
   rejectedId?: string | null;
   dispatcher: InputDispatcher;
-  onPress: (widget: Widget) => void;
+  onPress: (widget: Widget, part: number) => void;
   /** Swipes on the empty parts of the page (not on a button). */
   onSwipe: (direction: 1 | -1) => void;
   /** The viewer is turned a quarter turn (fit.ts, needsRotation): swipes run down the screen. */
@@ -87,7 +91,9 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
   const { columns, rows } = layout.grid;
 
-  const gridStyle = gridTemplate(pageGutters(layout.grid, page.groups));
+  const gutters = pageGutters(layout.grid, page.groups);
+  const gridStyle = gridTemplate(gutters);
+  const square = squareCells(box, gutters, layout.squareCells);
 
   const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
 
@@ -113,7 +119,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
   };
 
   return (
-    <Stage ref={ref} rotated={rotated} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}>
+    <Stage ref={ref} rotated={rotated} onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel} onContextMenu={noMenu}>
       {size.width > 0 && (
         <Box style={{ left: box.left, top: box.top, width: box.width, height: box.height }} data-page-id={page.id}>
           {page.widgets.length === 0 && (
@@ -146,6 +152,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
                 pending={pending[widget.id]}
                 groupDisabled={groupDisabled(widget)}
                 rejected={widget.id === rejectedId}
+                square={square}
                 dispatcher={dispatcher}
                 onPress={onPress}
               />

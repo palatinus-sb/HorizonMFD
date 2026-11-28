@@ -6,10 +6,12 @@ import { useLocation, useNavigate, useParams } from "react-router";
 import { useHub } from "../hub/HubProvider";
 import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
-import { useScreenReport } from "../hub/useScreenReport";
-import { aspectMismatch, needsRotation, rotatedSize, type Size } from "../layout/fit";
-import { isPendingOver, startPending, type PendingPress } from "../layout/states";
+import { screenSize, useScreenReport } from "../hub/useScreenReport";
+import { aspectMismatch, gridSpace, madeForScreen, needsRotation, rotatedSize, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
+import type { PendingPress } from "../widgets/kind";
+import { isPendingOver, startPending } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
+import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
 import type { Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -51,13 +53,17 @@ const Screen = styled.div<{ turn: Size | null }>`
   overflow: hidden;
 `;
 
-const Toolbar = styled.header`
+/** Its height is fixed (VIEWER_TOOLBAR_HEIGHT): layouts are fitted to the space under it (layout/fit.ts). */
+const Toolbar = styled.header<{ touch: boolean }>`
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
+  gap: ${(p) => (p.touch ? 12 : 10)}px;
+  box-sizing: border-box;
+  height: ${VIEWER_TOOLBAR_HEIGHT}px;
+  padding: 0 ${(p) => (p.touch ? 8 : 10)}px;
   border-bottom: 1px solid var(--theme-frame);
-  font-size: 14px;
+  font-size: ${(p) => (p.touch ? 16 : 14)}px;
 
   & > strong {
     overflow: hidden;
@@ -130,8 +136,8 @@ export function ViewerPage() {
   const theme = effectiveTheme(layout, ctx);
 
   const [pending, setPending] = useState<Record<string, PendingPress>>({});
-  const onPress = (widget: Widget) => {
-    const started = startPending(widget, ctx);
+  const onPress = (widget: Widget, part: number) => {
+    const started = startPending(widget, ctx, part);
     if (started) setPending((current) => ({ ...current, [widget.id]: started }));
   };
 
@@ -178,14 +184,18 @@ export function ViewerPage() {
   const problem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
   // "No data" is only information: whether presses can reach the game still matters.
   const keysProblem = problem && problem.tone !== "info" ? null : inputProblem(telemetry.status, layoutHasActions);
-  const mismatch = layout?.target && aspectMismatch(rotated ? rotatedSize(viewport) : viewport, layout.target);
+  // On the screen it was made for, the layout only letterboxes while browser bars take some of it: no note then.
+  const mismatch =
+    layout?.target &&
+    !madeForScreen(layout.target, screenSize()) &&
+    aspectMismatch(gridSpace(rotated ? rotatedSize(viewport) : viewport), layout.target);
 
   const local = useClientKind() === "local";
 
   // Messages float over the grid instead of pushing it down. They render inside the screen, so they turn with it, and
   // under the layout's theme.
   const screen = useRef<HTMLDivElement>(null);
-  const [notices, noticeHolder] = useNotices({ top: 48, container: () => screen.current });
+  const [notices, noticeHolder] = useNotices({ top: VIEWER_TOOLBAR_HEIGHT + 8, container: () => screen.current });
   useNotice(notices, "viewer-connection", problemNotice(problem));
   useNotice(
     notices,
@@ -227,8 +237,10 @@ export function ViewerPage() {
   return (
     // The viewer's own controls take the layout's colors; the widgets use its --theme-* variables directly.
     <ConfigProvider theme={antThemeFor(theme)}>
-      <Screen ref={screen} turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={themeVars(theme)}>
-        <Toolbar>
+      <Screen ref={screen} turn={rotated ? viewport : null} data-rotated={rotated || undefined} style={{ ...themeVars(theme), ...layoutFontVars(layout?.font) }}>
+        {/* On a touch screen, finger-sized buttons (40 px, the toolbar keeps its height). */}
+        <ConfigProvider componentSize={touch ? "large" : "middle"}>
+        <Toolbar touch={touch}>
           <LinkButton type="text" icon={<ArrowLeftOutlined />} to="/view" aria-label="All layouts" />
           <strong>{layout?.name ?? id}</strong>
           {wakeLock.held && (
@@ -264,6 +276,7 @@ export function ViewerPage() {
           )}
           <NoticeIndicator />
         </Toolbar>
+        </ConfigProvider>
         {noticeHolder}
 
         {layoutStatus === "loading" && (

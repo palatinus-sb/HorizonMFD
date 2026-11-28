@@ -1,0 +1,74 @@
+import styled from "@emotion/styled";
+import { iconImage } from "../layout/icons";
+import { renderTemplate } from "../layout/template";
+import type { IconLamp } from "../layout/types";
+import { PanelSection } from "../editor/controls";
+import { ColorRow, TemplateRow } from "../editor/fields";
+import { IconField } from "../editor/IconField";
+import { Body, Icon, Main, Sub } from "./parts";
+import { glow, LAMP_COLOR, LitSection, type LampResolved } from "./edgeLamp";
+import { base, defineKind, litBy, type EditorProps } from "./kind";
+
+const IconBody = styled(Body)`
+  & img {
+    transition: filter 0.2s, opacity 0.2s;
+  }
+  &[data-lit="false"] img {
+    filter: grayscale(1) brightness(0.8);
+    opacity: 0.45;
+  }
+  &[data-lit="true"] img {
+    filter: drop-shadow(${glow(6)});
+  }
+  &[data-lit="false"] > span {
+    color: var(--theme-muted);
+  }
+  &[data-lit="true"] > span + span {
+    color: color-mix(in srgb, var(--widget-color) 65%, white);
+  }
+`;
+
+function IconLampEditor({ widget, ctx, theme, onPatch }: EditorProps<IconLamp>) {
+  return (
+    <>
+      <PanelSection>
+        <h3>Icon lamp</h3>
+        <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
+        <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label }, "label")} placeholder="optional" ctx={ctx} />
+        <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="optional" ctx={ctx} />
+        <ColorRow label="Glow" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
+      </PanelSection>
+      <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} />
+    </>
+  );
+}
+
+/** An icon: grey and dim when off, in full color with a glow when lit. */
+export const iconLampKind = defineKind<IconLamp, LampResolved>({
+  kind: "icon-lamp",
+  label: "Icon lamp",
+  hint: "An icon that lights up",
+  group: "readouts",
+  text: "sans",
+  size: { w: 1, h: 1 },
+  create: () => ({}),
+  name: (w) => w.label,
+  resolve: (w, ctx, o) => ({
+    ...base("idle", o, { color: w.color ?? LAMP_COLOR }),
+    lit: litBy(w.lit, ctx),
+    label: w.label === undefined ? undefined : renderTemplate(w.label, ctx),
+    sublabel: w.sublabel === undefined ? undefined : renderTemplate(w.sublabel, ctx),
+  }),
+  Renderer: ({ widget, resolved }) => (
+    <IconBody alignTo="center" data-lit={resolved.lit}>
+      <Icon icon={widget.icon} />
+      {resolved.label && <Main>{resolved.label}</Main>}
+      {resolved.sublabel && <Sub>{resolved.sublabel}</Sub>}
+    </IconBody>
+  ),
+  Editor: IconLampEditor,
+  images: (w) => {
+    const image = iconImage(w.icon);
+    return image ? [image] : [];
+  },
+});

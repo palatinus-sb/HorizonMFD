@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { Button, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
 import { useState, type ChangeEvent } from "react";
-import { fitGrid, GRID_PADDING, type Size } from "../layout/fit";
+import { fitGrid, GRID_PADDING, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
 import type { GridSize } from "../layout/types";
 
 /** Screens to make a blank layout for (CSS px). A paired device's own screen is on /devices. */
@@ -65,8 +65,10 @@ function GridPreview({ screen, grid }: { screen: Size; grid: GridSize }) {
     const left = Math.max(0, inner - count * cell - (count - 1) * gap);
     return { cell, before: pad + Math.floor(left / 2), after: pad + Math.ceil(left / 2) };
   };
+  // The viewer's toolbar across the top; the grid gets the rest (layout/fit.ts, gridSpace).
+  const bar = Math.max(2, Math.round(VIEWER_TOOLBAR_HEIGHT * scale));
   const x = fit(width, grid.columns);
-  const y = fit(height, grid.rows);
+  const y = fit(height - bar, grid.rows);
   const cells = Array.from({ length: grid.columns * grid.rows }, (_, i) => i);
   return (
     <PreviewFrame>
@@ -76,7 +78,8 @@ function GridPreview({ screen, grid }: { screen: Size; grid: GridSize }) {
         style={{
           width,
           height,
-          padding: `${y.before}px ${x.after}px ${y.after}px ${x.before}px`,
+          padding: `${bar + y.before}px ${x.after}px ${y.after}px ${x.before}px`,
+          background: `linear-gradient(var(--ant-color-fill-secondary) ${bar}px, transparent ${bar}px), var(--ant-color-bg-container)`,
           gap,
           gridTemplateColumns: `repeat(${grid.columns}, ${x.cell}px)`,
           gridTemplateRows: `repeat(${grid.rows}, ${y.cell}px)`,

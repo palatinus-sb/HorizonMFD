@@ -60,7 +60,7 @@ const ORIENTATIONS = [
 ];
 
 /**
- * "New layout for this screen": an empty layout whose grid fits the whole screen, in the chosen
+ * "New layout for this screen": an empty layout whose grid fits the screen (below the viewer's toolbar), in the chosen
  * orientation, at a touch-friendly cell size (fit.ts). The viewer keeps that orientation (it locks
  * or turns the page). It has no widgets yet; the editor (/edit) fills it.
  */

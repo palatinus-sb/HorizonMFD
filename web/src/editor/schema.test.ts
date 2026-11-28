@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childrenOf, fieldAt, searchFields, sectionNodes, suggestType, typesFor, type Schema, type SchemaField } from "./schema";
+import { childrenOf, fieldAt, searchFields, sectionNodes, type Schema, type SchemaField } from "./schema";
 
 function f(name: string, type: string, extra: Partial<SchemaField> = {}): SchemaField {
   const jsonType: SchemaField["jsonType"] =
@@ -76,14 +76,5 @@ describe("searchFields", () => {
   it("stops at the limits", () => {
     expect(searchFields(schema, "seats", { limit: 1 })).toHaveLength(1);
     expect(searchFields(schema, "seats", { maxNodes: 3 })).toEqual([]);
-  });
-});
-
-describe("suggestions", () => {
-  it("suggests a lamp for booleans and offers bars and gauges for numbers only", () => {
-    expect(suggestType("boolean")).toBe("indicator");
-    expect(suggestType("enum")).toBe("readout");
-    expect(typesFor("number")).toContain("gauge");
-    expect(typesFor("enum")).not.toContain("bar");
   });
 });

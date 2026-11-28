@@ -2,18 +2,18 @@ import styled from "@emotion/styled";
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from "react";
 import { fitBox } from "../layout/fit";
 import { contains, groupOf, isGroupDisabled } from "../layout/groups";
-import { buttonLook } from "../layout/looks";
-import { resolveWidget, type ResolvedWidget } from "../layout/states";
+import type { Resolved } from "../widgets/kind";
+import { kindOf, KINDS, resolveWidget, widgetName } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
+import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
-import type { Cell, Layout, Page, Widget, WidgetType } from "../layout/types";
+import type { Cell, Layout, Page, Widget, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
-import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, useElementSize, WidgetCell } from "../viewer/gridParts";
-import { rendererFor } from "../viewer/widgets/registry";
+import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
-import { DEFAULT_SIZES, groupFits, isFree, placeGroup } from "./ops";
-import { draggedType } from "./Palette";
+import { groupFits, isFree, placeGroup } from "./ops";
+import { draggedKind } from "./Palette";
 import type { Selection, StatePreview } from "./store";
 
 const Stage = styled.div`
@@ -111,27 +111,27 @@ const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.w === b.w
 
 interface CellProps {
   widget: Widget;
-  resolved: ResolvedWidget;
+  resolved: Resolved;
   selected: boolean;
   handles: boolean;
   dragging: boolean;
+  square: SquareCells | null;
 }
 
-function EditorWidget({ widget, resolved, selected, handles, dragging }: CellProps) {
-  const Renderer = rendererFor(widget);
+function EditorWidget({ widget, resolved, selected, handles, dragging, square }: CellProps) {
+  const Renderer = kindOf(widget).Renderer;
   return (
     <EditCell
       data-widget-id={widget.id}
-      data-widget-type={widget.type}
-      data-type={widget.type}
-      data-look={buttonLook(widget)}
+      data-widget-kind={widget.kind}
+      data-kind={widget.kind}
       data-state={resolved.state}
       data-inert={resolved.inert || undefined}
       data-animation={resolved.animation}
       data-selected={selected}
       data-dragging={dragging || undefined}
-      style={cellStyle(widget, resolved)}
-      aria-label={`${widget.type} ${widget.text ?? widget.id}`}
+      style={cellStyle(widget, resolved, square)}
+      aria-label={`${kindOf(widget).label} ${widgetName(widget)}`}
       aria-selected={selected}
       role="option"
     >
@@ -161,7 +161,7 @@ interface Props {
   /** A group drawn over empty cells; only called when it fits. */
   onAddGroup: (cell: Cell) => void;
   /** A palette item dropped on the grid, its top-left corner at `at`. */
-  onAdd: (type: WidgetType, at: { x: number; y: number }) => void;
+  onAdd: (kind: WidgetKind, at: { x: number; y: number }) => void;
 }
 
 /**
@@ -178,8 +178,9 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const { columns, rows } = layout.grid;
   const gutters = pageGutters(layout.grid, page.groups);
   const gridStyle = gridTemplate(gutters);
+  const square = squareCells(box, gutters, layout.squareCells);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [drop, setDrop] = useState<{ type: WidgetType; cell: Cell } | null>(null);
+  const [drop, setDrop] = useState<{ kind: WidgetKind; cell: Cell } | null>(null);
 
   const selectedWidgets = selection?.kind === "widgets" ? selection.ids : [];
   const selectedGroupId = selection?.kind === "group" ? selection.id : null;
@@ -277,19 +278,19 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drag]);
 
-  const dropCell = (e: DragEvent<HTMLDivElement>): { type: WidgetType; cell: Cell } | null => {
-    const type = draggedType(e.dataTransfer.types);
-    if (!type || !(type in DEFAULT_SIZES)) return null;
-    const size = DEFAULT_SIZES[type];
+  const dropCell = (e: DragEvent<HTMLDivElement>): { kind: WidgetKind; cell: Cell } | null => {
+    const kind = draggedKind(e.dataTransfer.types);
+    if (!kind) return null;
+    const size = KINDS[kind].size;
     const cell = moveCell({ x: 0, y: 0, ...size }, { col: 0, row: 0 }, pointCell(e.clientX, e.clientY), layout.grid);
-    return { type, cell };
+    return { kind, cell };
   };
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
     const next = dropCell(e);
     if (!next) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "copy";
-    setDrop((current) => (current && current.type === next.type && sameCell(current.cell, next.cell) ? current : next));
+    setDrop((current) => (current && current.kind === next.kind && sameCell(current.cell, next.cell) ? current : next));
   };
   const onDragLeave = (e: DragEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrop(null);
@@ -300,7 +301,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     if (!next) return;
     e.preventDefault();
     // addWidget finds the nearest free spot (or a single cell) if this one is taken.
-    onAdd(next.type, { x: next.cell.x, y: next.cell.y });
+    onAdd(next.kind, { x: next.cell.x, y: next.cell.y });
   };
 
   let ghost: { cell: Cell; ok: boolean; kind: "widget" | "group" } | null = null;
@@ -320,7 +321,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
 
   return (
     // The layout theme as CSS variables, for the grid parts (gridParts.tsx), as in the viewer.
-    <Stage ref={ref} style={themeVars(effectiveTheme(layout, ctx))} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <Stage ref={ref} style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {size.width > 0 && (
         <Box
           ref={boxRef}
@@ -364,6 +365,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
                   selected={selected}
                   handles={selected && selectedWidgets.length === 1}
                   dragging={movingId === widget.id}
+                  square={square}
                 />
               );
             })}

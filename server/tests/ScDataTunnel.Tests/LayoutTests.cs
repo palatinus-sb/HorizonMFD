@@ -169,6 +169,22 @@ public sealed class LayoutStoreTests
         Assert.False(store.Delete("test"));
     }
 
+    [Fact]
+    public void Lists_the_size_of_the_screen_a_layout_was_made_for()
+    {
+        Directory.CreateDirectory(Path.Combine(_dataDir, LayoutStore.DirName));
+        using var store = NewStore();
+        var layout = SampleLayouts.Minimal("tablet");
+        layout["target"] = new JsonObject { ["width"] = 1180, ["height"] = 820.4, ["orientation"] = "landscape" };
+        Assert.Null(store.Put("tablet", layout, out var saved));
+        Assert.Equal(new LayoutTargetSize(1180, 820), saved!.Target);
+        Assert.Equal(new LayoutTargetSize(1180, 820), Assert.Single(store.List()).Target);
+
+        Assert.Null(LayoutStore.TargetSizeOf(null));
+        Assert.Null(LayoutStore.TargetSizeOf(new JsonObject { ["width"] = "wide", ["height"] = 800 }));
+        Assert.Null(LayoutStore.TargetSizeOf(new JsonObject { ["width"] = 0, ["height"] = 800 }));
+    }
+
     [Theory]
     [InlineData("..")]
     [InlineData("../devices")]

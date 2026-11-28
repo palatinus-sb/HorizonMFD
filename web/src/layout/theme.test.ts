@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { removeThemeColor, renameThemeColor, setThemeColor, themeColorUses } from "../editor/ops";
 import { normalizeLayout } from "./normalize";
 import { colorInputText, customColors, DEFAULT_THEME, parseColorInput, resolveColor, themeKeyOf, themeRef, themeVars } from "./theme";
-import type { Layout } from "./types";
+import type { Gauge, Layout, TouchButton } from "./types";
 
 function layout(theme?: Record<string, string>): Layout {
   return {
@@ -19,12 +19,14 @@ function layout(theme?: Record<string, string>): Layout {
         widgets: [
           {
             id: "w1",
-            type: "button",
+            kind: "touch-button",
+            label: "T",
             position: { x: 0, y: 0, w: 1, h: 1 },
-            style: { background: themeRef("brand"), border: "#123456" },
-            states: { pressed: { color: themeRef("brand") } },
+            color: themeRef("brand"),
+            sublabel: "#123456",
+            active: { when: { ref: { section: "s", path: "on" }, op: "truthy" }, color: themeRef("brand") },
           },
-          { id: "w2", type: "bar", position: { x: 1, y: 0, w: 3, h: 1 }, binding: { section: "s", path: "v", zones: [{ from: 0, to: 1, color: themeRef("standby") }] } },
+          { id: "w2", kind: "gauge", orientation: "horizontal", position: { x: 1, y: 0, w: 3, h: 1 }, value: { section: "s", path: "v", zones: [{ from: 0, to: 1, color: themeRef("standby") }] } },
         ],
       },
     ],
@@ -85,8 +87,8 @@ describe("theme ops", () => {
     expect(after.theme).toEqual({ team: "#abc" });
     expect(themeColorUses(after, "team")).toBe(3);
     expect(themeColorUses(after, "brand")).toBe(0);
-    const w1 = after.pages[0].widgets[0];
-    expect(w1.style?.border).toBe("#123456");
+    const w1 = after.pages[0].widgets[0] as TouchButton;
+    expect(w1.sublabel).toBe("#123456");
     // Roles and taken names can't be the target.
     expect(renameThemeColor(before, "brand", "standby")).toBe(before);
     expect(renameThemeColor(layout({ brand: "#abc", team: "#def" }), "brand", "team").theme).toEqual({ brand: "#abc", team: "#def" });
@@ -95,9 +97,9 @@ describe("theme ops", () => {
   it("removes a named color, leaving its color where it was used", () => {
     const after = removeThemeColor(layout({ brand: "#abc" }), "brand");
     expect("theme" in after).toBe(false);
-    expect(after.pages[0].widgets[0].style?.background).toBe("#abc");
+    expect((after.pages[0].widgets[0] as TouchButton).color).toBe("#abc");
     expect(after.pages[0].groups[0].style?.border).toBe("#abc");
     // A role reference elsewhere stays.
-    expect(after.pages[0].widgets[1].binding?.zones?.[0].color).toBe(themeRef("standby"));
+    expect((after.pages[0].widgets[1] as Gauge).value?.zones?.[0].color).toBe(themeRef("standby"));
   });
 });

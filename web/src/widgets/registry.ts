@@ -1,0 +1,104 @@
+import type { InputAction, Layout, Widget, WidgetKind } from "../layout/types";
+import type { ValueContext } from "../layout/values";
+import { annunciatorKind } from "./annunciator";
+import { gaugeKind } from "./gauge";
+import { edgeLampKind } from "./edgeLamp";
+import { hudTagKind } from "./hudTag";
+import { iconLampKind } from "./iconLamp";
+import { type KindDef, type KindGroup, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
+import { labelKind } from "./label";
+import { lcdKind } from "./lcd";
+import { memoKind } from "./memo";
+import { apKeyKind, litKeyKind } from "./physical";
+import { rockerKind } from "./rocker";
+import { splitButtonKind } from "./split";
+import { touchButtonKind } from "./touch";
+
+// Every widget kind, in palette order. Generic code (viewer, editor) only goes through here.
+
+// The definitions take their own widget type; the registry hands them any widget of their kind.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyKind = KindDef<any, any>;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, any> } = {
+  "touch-button": touchButtonKind,
+  "split-button": splitButtonKind,
+  "lit-key": litKeyKind,
+  "ap-key": apKeyKind,
+  rocker: rockerKind,
+  "edge-lamp": edgeLampKind,
+  "hud-tag": hudTagKind,
+  "icon-lamp": iconLampKind,
+  annunciator: annunciatorKind,
+  memo: memoKind,
+  lcd: lcdKind,
+  gauge: gaugeKind,
+  label: labelKind,
+};
+
+export const KIND_GROUPS: Array<{ group: KindGroup; title: string }> = [
+  { group: "controls", title: "Controls" },
+  { group: "readouts", title: "Readouts" },
+];
+
+export function isKind(kind: unknown): kind is WidgetKind {
+  return typeof kind === "string" && Object.hasOwn(KINDS, kind);
+}
+
+/** A widget's kind definition. */
+export function kindOf(widget: Pick<Widget, "kind">): AnyKind {
+  return KINDS[widget.kind] as AnyKind;
+}
+
+export function resolveWidget(widget: Widget, ctx: ValueContext, options: ResolveOptions = {}): Resolved {
+  return kindOf(widget).resolve(widget, ctx, options);
+}
+
+/** Whether it takes presses and sends its action. */
+export function isControl(widget: Widget): boolean {
+  return kindOf(widget).control === true;
+}
+
+/** A name for the widget in the editor: its label, else its id. */
+export function widgetName(widget: Widget): string {
+  return kindOf(widget).name(widget)?.split("\n")[0].trim() || widget.id;
+}
+
+/** Starts the pending window after a press, or undefined when the widget has none (buttons with a pending time do). */
+export function startPending(widget: Widget, ctx: ValueContext, part?: number): PendingPress | undefined {
+  return kindOf(widget).pending?.start(widget, ctx, part);
+}
+
+/** What pressing the widget (or one of its parts) sends. */
+export function actionOf(widget: Widget, part = 0): InputAction | undefined {
+  const def = kindOf(widget);
+  if (def.actionOf) return def.actionOf(widget, part);
+  return "action" in widget ? widget.action : undefined;
+}
+
+/** Every action the widget can send. */
+export function widgetActions(widget: Widget): InputAction[] {
+  const def = kindOf(widget);
+  if (def.actions) return def.actions(widget);
+  return "action" in widget && widget.action ? [widget.action] : [];
+}
+
+export function isPendingOver(pending: PendingPress, widget: Widget, ctx: ValueContext): boolean {
+  return kindOf(widget).pending?.isOver(pending, widget, ctx) ?? true;
+}
+
+/** A saved widget in its kind's current shape (normalize.ts). */
+export function upgradeWidget<T extends { kind?: unknown }>(raw: T): T {
+  return isKind(raw.kind) ? ((kindOf({ kind: raw.kind }).upgrade?.(raw as Record<string, unknown>) ?? raw) as T) : raw;
+}
+
+/** The uploaded images a widget shows. */
+export function widgetImages(widget: Widget): string[] {
+  return kindOf(widget).images?.(widget) ?? [];
+}
+
+/** True when a widget on any page shows the uploaded image. */
+export function layoutUsesImage(layout: Layout, name: string): boolean {
+  return layout.pages.some((page) => page.widgets.some((w) => widgetImages(w).includes(name)));
+}

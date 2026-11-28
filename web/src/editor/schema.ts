@@ -1,4 +1,3 @@
-import type { WidgetType } from "../layout/types";
 
 // The GET /schema body (server/src/ScDataTunnel.Core/Protos/SchemaBuilder.cs) and the field tree the
 // editor's field picker is built from. Paths are the ones bindings use (values.ts, getPath): proto
@@ -143,17 +142,6 @@ export function fieldAt(schema: Schema, section: string, path: string): FieldInf
 /** Whether a value of this kind can be shown or compared by a widget (not a whole message or list). */
 export function isBindable(kind: ValueKind): boolean {
   return kind === "number" || kind === "boolean" || kind === "enum" || kind === "string";
-}
-
-/** The widget type to suggest for a value (docs/PLAN.md 2.5.6): a lamp for a boolean, else a readout. */
-export function suggestType(kind: ValueKind): WidgetType {
-  return kind === "boolean" ? "indicator" : "readout";
-}
-
-/** The widget types that can show a value of this kind: bars and gauges need a number. */
-export function typesFor(kind: ValueKind): WidgetType[] {
-  const common: WidgetType[] = ["readout", "indicator", "button", "toggle", "label"];
-  return kind === "number" ? ["bar", "gauge", ...common] : common;
 }
 
 /**

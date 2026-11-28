@@ -75,10 +75,20 @@ Scripts can pair too: `POST /pair/claim` with `{ "code": "123456", "name": "…"
 telemetry (swipe or use the tabs to change pages). Layouts are JSON files in
 `%APPDATA%\sc-data-tunnel\layouts\`. The first run writes a sample (`sample-cockpit.json`). Open
 viewers pick up a saved change straight away, from the editor or from a hand edit of the file. Widgets
-always show the last value received; when frames stop coming for 5 s, the page says so on top. The model
-is described in [docs/PLAN.md](docs/PLAN.md) (2.3, 2.5), and the TypeScript types are in
-[web/src/layout/types.ts](web/src/layout/types.ts). Every widget still uses a plain placeholder
-look.
+always show the last value received; when frames stop coming for 5 s, the page says so on top. The
+TypeScript types are in [web/src/layout/types.ts](web/src/layout/types.ts). Each widget is a *kind*
+with only its own options; each kind (its defaults, drawing and editor) is one file in
+[web/src/widgets/](web/src/widgets/).
+
+| Group | Kinds |
+|---|---|
+| Controls | Touch button, split-legend button, lit-frame key, autopilot key, rocker switch (one or two) |
+| Readouts | Edge lamp, HUD tag, icon lamp, annunciator (master warning / caution), memo, character LCD, gauge, label |
+
+A widget's kind can't be changed; to try another one, add it and remove the old one. Layouts saved
+before widget kinds (layout version 1) open without their widgets, with a note saying how many were
+left out; so do gauges and readouts, which were removed. The viewer shows no context menu (right-click
+or long press), so holding a button keeps it held.
 
 #### Editing layouts
 
@@ -87,18 +97,25 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 - Add widgets from the palette (click, or drag onto the grid). Drag a widget to move it, and the
   handles of the selected one to resize it. Widgets can't overlap; a red outline shows where one
   can't go.
-- The side panel edits the selected widget: *Content* (text with `{value}` placeholders, a
-  smaller subtitle line, alignment and text size, the icon, the telemetry field from a searchable field picker
-  with live values, format, range and zones, display options), *Look* (colors, display widgets only) and *Action* (the key to press, with *Record key*). With
-  nothing selected it edits the layout's name, grid and theme.
-- *States* (buttons and toggles only) sets each state's own text, subtitle, icon, animation
-  and one *color* for the button's frame (the theme's colors, or a custom one; default: the theme's standby
-  color, or the processing color). Buttons and toggles otherwise draw with the theme. A button has a *standby* look and a *pressed* look (while held). A toggle is *processing*
-  or *active* (checked in that order) when a condition over any telemetry fields matches (rules joined
-  by *all* or *any*, each one negatable, with a live ✓/✗), *standby* otherwise, and can show
-  processing for a *pending* time after a press. *Preview* shows any state on the canvas without
-  changing the layout. Display widgets have no states; an indicator's lamp is lit when its field is
-  truthy.
+- The side panel edits the selected widget: *Options* (only that kind's own: e.g. a lamp's label,
+  color and *Lit when*, a memo's lines, an LCD's two lines and backlight, a bar's field, range and
+  zones) and, for controls, *Action* (the key to press, with *Record key*). With nothing selected it
+  edits the layout's name, grid and theme. Text fields take placeholders: `{vehicle.some.field:1}`
+  shows a field with 1 decimal, `{value}` the widget's own value.
+- Conditions (a lamp's *Lit when*, a button's *Active* and *Processing*, a memo line, a split legend)
+  are rules over any telemetry fields, joined by *all* or *any*, each one negatable, with a live ✓/✗.
+  Fields come from a searchable field picker with live values.
+- Buttons are *pressed* while held. Given *Active* or *Processing* conditions, they also show an
+  in-game state: *processing* or *active* (checked in that order) when the condition matches,
+  *standby* otherwise, and they can show processing for a *pending* time after a press. Without
+  conditions they're plain push buttons. A touch button's states each set their own label, second
+  line, frame color and animation. The split-legend button's upper and lower legends are lamps of
+  their own: each has its text and color, *Light while held*, *Lit when* and *Blinking when*
+  conditions, and a time to blink after a press (until it runs out or that legend's conditions
+  change), so the lower legend can stay lit while the upper one blinks. The preview strip at the
+  top of the panel shows any state on the canvas without changing the layout.
+- A label is one line: fixed text (with placeholders) or a value, written with the value's format
+  (decimals, unit, labels for the choices), with its own alignment, size and color.
 - Groups: drag over empty cells to draw one, or Ctrl/Shift-click widgets and choose *Group*. Click an
   empty spot inside a group to select it; dragging it moves its widgets along, its handles resize
   only the frame. Its panel sets the title, frame and colors, and *Dimmed when* (a condition that
@@ -106,13 +123,19 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
 - Icons are images (a symbol or emoji can go in the text instead): *Upload…* adds PNG, JPEG, GIF, WebP or SVG files (up
   to 1 MB) to the PC, in `%APPDATA%\sc-data-tunnel\layouts\images\`, shared by all layouts. Layouts
   refer to them by name (`"icon": { "image": "gear.png" }`). Uploading and removing work on this PC only.
-- Bars and gauge needles glide between values, and the numbers of bars, gauges and readouts change
-  at most about 5 times a second so they stay readable. *Smooth changes* turns this off per widget
-  (`"smooth": false` in `display`).
+- Gauges fill a track drawn as lines, checker squares or solid, in the body color (the theme's
+  active by default), with optional colored caps at either end (dim, bright where filled) and a line
+  at the value. They glide between values, and their numbers change at most about 5 times a second
+  so they stay readable. *Smooth changes* turns this off per gauge (`"smooth": false`).
+- The physical cockpit buttons behave like the touch button (held, and optional Active / Processing
+  conditions and a pending time). The *lit-frame key*'s frame glows when on, and its legend can be
+  white paint or lit. The *autopilot key* has a light under the legend, as LED cells or a solid bar.
+  A *rocker switch* cell holds one switch (aligned left, center or right) or two, each with its own
+  label, action and states; the Action tab has one section per switch.
 - Themes: the colors the viewer draws with (background, group frames, text, dim text, and the
   standby, active, processing and not-sent states; active is also the viewer's highlight), plus
-  named colors of the layout's own. Widget fills and borders aren't theme colors: each widget design
-  brings its own (display widgets are a placeholder outline in the active color for now). The first swatches in any color field are the theme's: picking
+  named colors of the layout's own. Each kind picks its default colors from the theme (a touch
+  button's frame is standby, a lamp is active) and can set its own. The first swatches in any color field are the theme's: picking
   one stores a reference (shown as `theme: standby`, saved as `var(--theme-standby)`), so the widget
   follows the theme when that color changes.
 - Theme presets after the ship manufacturers (RSI, Drake, Aegis, Anvil, Origin, MISC, Crusader,

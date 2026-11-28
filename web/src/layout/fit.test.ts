@@ -3,6 +3,7 @@ import {
   aspectMismatch,
   fitBox,
   fitGrid,
+  madeForScreen,
   needsRotation,
   newLayoutFor,
   orientationOf,
@@ -10,6 +11,7 @@ import {
   rotatedSize,
   slugify,
   uniqueId,
+  VIEWER_TOOLBAR_HEIGHT,
 } from "./fit";
 import { normalizeLayout } from "./normalize";
 
@@ -18,7 +20,7 @@ const tablet = { width: 1180, height: 820, orientation: "landscape" as const };
 
 describe("fitGrid", () => {
   it("fits touch-sized cells", () => {
-    expect(fitGrid(phone)).toEqual({ columns: 4, rows: 8, gap: 8 });
+    expect(fitGrid(phone)).toEqual({ columns: 4, rows: 7, gap: 8 });
     expect(fitGrid(tablet)).toEqual({ columns: 12, rows: 8, gap: 8 });
   });
 
@@ -26,7 +28,7 @@ describe("fitGrid", () => {
     for (const size of [phone, tablet, { width: 500, height: 300 }]) {
       const { columns, rows, gap } = fitGrid(size);
       expect((size.width - 24 - gap * (columns - 1)) / columns).toBeGreaterThanOrEqual(64);
-      expect((size.height - 24 - gap * (rows - 1)) / rows).toBeGreaterThanOrEqual(64);
+      expect((size.height - VIEWER_TOOLBAR_HEIGHT - 24 - gap * (rows - 1)) / rows).toBeGreaterThanOrEqual(64);
     }
     expect(fitGrid({ width: 50, height: 50 })).toMatchObject({ columns: 1, rows: 1 });
   });
@@ -43,7 +45,7 @@ describe("fitBox", () => {
     const box = fitBox({ width: 1600, height: 900 }, phone);
     expect(aspectMismatch({ width: 1600, height: 900 }, phone)).toBe(true);
     expect(box.height).toBe(900);
-    expect(box.width).toBe(Math.round((390 / 760) * 900));
+    expect(box.width).toBe(Math.round((390 / (760 - VIEWER_TOOLBAR_HEIGHT)) * 900));
     expect(box.left).toBe(Math.round((1600 - box.width) / 2));
     expect(box.top).toBe(0);
   });
@@ -52,6 +54,20 @@ describe("fitBox", () => {
     const fullPhone = { width: 390, height: 844, orientation: "portrait" as const };
     expect(aspectMismatch({ width: 390, height: 700 }, fullPhone)).toBe(false);
     expect(aspectMismatch({ width: 820, height: 1180 }, fullPhone)).toBe(true);
+  });
+});
+
+describe("madeForScreen", () => {
+  it("matches the same screen, either way round", () => {
+    expect(madeForScreen(tablet, { width: 820, height: 1180 })).toBe(true);
+    expect(madeForScreen(tablet, { width: 1180, height: 820 })).toBe(true);
+    expect(madeForScreen(tablet, { width: 824, height: 1176 })).toBe(true);
+  });
+  it("tells other screens apart", () => {
+    expect(madeForScreen(tablet, { width: 390, height: 844 })).toBe(false);
+    expect(madeForScreen(tablet, { width: 834, height: 1194 })).toBe(false);
+    expect(madeForScreen(undefined, { width: 820, height: 1180 })).toBe(false);
+    expect(madeForScreen(tablet, { width: 0, height: 0 })).toBe(false);
   });
 });
 
@@ -91,7 +107,7 @@ describe("ids", () => {
 describe("newLayoutFor", () => {
   it("builds an empty, valid layout for the screen", () => {
     const layout = newLayoutFor("pad", "Pad", { ...tablet, deviceName: "iPad" });
-    expect(layout).toMatchObject({ id: "pad", version: 1, name: "Pad", grid: { columns: 12, rows: 8 }, target: { deviceName: "iPad" } });
+    expect(layout).toMatchObject({ id: "pad", version: 2, name: "Pad", grid: { columns: 12, rows: 8 }, target: { deviceName: "iPad" } });
     expect(layout.pages).toHaveLength(1);
     expect(normalizeLayout(layout).warnings).toEqual([]);
   });
@@ -101,15 +117,16 @@ describe("normalizeLayout", () => {
   it("fills in what hand-written files leave out and skips what it can't place", () => {
     const { layout, warnings } = normalizeLayout({
       id: "x",
-      version: 2,
+      version: 3,
       name: "X",
       grid: { columns: 2, rows: 2 },
       pages: [
         {
           widgets: [
-            { id: "ok", type: "label", position: { x: 0, y: 0, w: 1, h: 1 } },
-            { id: "out", type: "label", position: { x: 1, y: 1, w: 2, h: 1 } },
-            { type: "label", position: { x: 0, y: 0, w: 1, h: 1 } },
+            { id: "ok", kind: "label", text: "OK", position: { x: 0, y: 0, w: 1, h: 1 } },
+            { id: "out", kind: "label", text: "OUT", position: { x: 1, y: 1, w: 2, h: 1 } },
+            { kind: "label", text: "?", position: { x: 0, y: 0, w: 1, h: 1 } },
+            { id: "odd", kind: "sparkler", position: { x: 0, y: 0, w: 1, h: 1 } },
           ],
         },
       ],
@@ -117,8 +134,56 @@ describe("normalizeLayout", () => {
     expect(layout.grid).toEqual({ columns: 2, rows: 2, gap: 8 });
     expect(layout.pages[0]).toMatchObject({ id: "page-1", name: "Page 1", groups: [] });
     expect(layout.pages[0].widgets.map((w) => w.id)).toEqual(["ok"]);
-    expect(warnings).toHaveLength(3);
+    expect(warnings).toHaveLength(4);
     expect(warnings[0]).toContain("newer version");
+  });
+
+  it("skips widgets made before widget kinds, with one warning, and saves as the current version", () => {
+    const { layout, warnings } = normalizeLayout({
+      id: "x",
+      version: 1,
+      name: "X",
+      grid: { columns: 4, rows: 2 },
+      pages: [
+        {
+          groups: [{ id: "g", position: { x: 0, y: 0, w: 2, h: 2 }, frame: "line" }],
+          widgets: [
+            { id: "old1", type: "button", position: { x: 0, y: 0, w: 1, h: 1 }, text: "GEAR" },
+            { id: "old2", type: "indicator", position: { x: 1, y: 0, w: 1, h: 1 } },
+            { id: "new", kind: "edge-lamp", label: "LAMP", position: { x: 2, y: 0, w: 1, h: 1 } },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0].widgets.map((w) => w.id)).toEqual(["new"]);
+    expect(layout.pages[0].groups).toHaveLength(1);
+    expect(warnings).toEqual(["Skipped 2 widgets made with an older editor; add them again."]);
+    expect(layout.version).toBe(2);
+  });
+
+  it("keeps toggles as buttons, and skips the kinds that are gone", () => {
+    const active = { when: { ref: { section: "vehicle", path: "on" }, op: "truthy" } };
+    const { layout, warnings } = normalizeLayout({
+      id: "x",
+      version: 2,
+      name: "X",
+      grid: { columns: 4, rows: 1 },
+      pages: [
+        {
+          widgets: [
+            { id: "t", kind: "touch-toggle", label: "GEAR", active, position: { x: 0, y: 0, w: 1, h: 1 } },
+            { id: "s", kind: "split-toggle", top: { text: "F" }, bottom: { text: "ON" }, position: { x: 1, y: 0, w: 1, h: 1 } },
+            { id: "g", kind: "readout", label: "SPD", position: { x: 2, y: 0, w: 1, h: 1 } },
+          ],
+        },
+      ],
+    });
+    expect(layout.pages[0].widgets).toMatchObject([
+      { id: "t", kind: "touch-button", label: "GEAR", active },
+      { id: "s", kind: "split-button" },
+    ]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain('"g"');
   });
 
   it("always has a page", () => {

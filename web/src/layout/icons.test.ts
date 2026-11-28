@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { iconImage, imageUrl, layoutUsesImage } from "./icons";
+import { iconImage, imageUrl } from "./icons";
+import { layoutUsesImage } from "../widgets/registry";
 import type { IconRef, Layout } from "./types";
 
 describe("icons", () => {
@@ -27,8 +28,8 @@ describe("icons", () => {
           name: "P",
           groups: [],
           widgets: [
-            { id: "a", type: "button", position: { x: 0, y: 0, w: 1, h: 1 }, icon: { image: "a.png" } },
-            { id: "b", type: "button", position: { x: 1, y: 0, w: 1, h: 1 }, states: { idle: { icon: { image: "b.png" } } } },
+            { id: "a", kind: "touch-button", label: "A", position: { x: 0, y: 0, w: 1, h: 1 }, icon: { image: "a.png" } },
+            { id: "b", kind: "icon-lamp", position: { x: 1, y: 0, w: 1, h: 1 }, icon: { image: "b.png" } },
           ],
         },
       ],

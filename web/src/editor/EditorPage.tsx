@@ -4,7 +4,7 @@ import { App, Breadcrumb, Button, Divider, Flex, Result, Spin, Tag, Tooltip } fr
 import { useEffect, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
-import type { Cell, WidgetType } from "../layout/types";
+import type { Cell, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { LinkButton } from "../ui/LinkButton";
 import { problemNotice, useNotice } from "../ui/notices";
@@ -110,16 +110,16 @@ export function EditorPage() {
   const overwrite = () => void save(true);
   const reload = () => void load();
 
-  const onAdd = (type: WidgetType, at?: { x: number; y: number }) => {
+  const onAdd = (kind: WidgetKind, at?: { x: number; y: number }) => {
     const state = useEditor.getState();
     const target = currentPage(state);
     if (!state.layout || !target) return;
-    const result = addWidget(state.layout, target.id, type, at);
+    const result = addWidget(state.layout, target.id, kind, at);
     if (!result) return;
     apply(() => result.layout);
     select(result.id);
   };
-  const onPaletteAdd = (type: WidgetType) => onAdd(type);
+  const onPaletteAdd = (kind: WidgetKind) => onAdd(kind);
   const onPlace = (widgetId: string, cell: Cell) => apply((l) => placeWidget(l, widgetId, cell));
   const onPlaceGroup = (groupId: string, cell: Cell) => apply((l) => placeGroup(l, groupId, cell));
   const onAddGroup = (cell: Cell) => {

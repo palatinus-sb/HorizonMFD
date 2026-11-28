@@ -1,0 +1,163 @@
+import type { ComponentType } from "react";
+import { evaluate } from "../layout/conditions";
+import type { Animation, Condition, InputAction, Widget, WidgetOwn, WidgetState } from "../layout/types";
+import type { ValueContext } from "../layout/values";
+
+// What every widget kind provides (one file per kind in this folder, listed in registry.ts), and
+// the state logic the buttons and toggles share.
+
+export type KindGroup = "controls" | "readouts";
+
+/**
+ * A press waiting for the game to react: a button shows processing (a split legend blinks) until a
+ * condition changes or the time runs out.
+ */
+export interface PendingPress {
+  /** Epoch ms of the press. */
+  at: number;
+  /** Epoch ms when it ends regardless. */
+  until: number;
+  /** The watched conditions' results at press time: it ends as soon as they change. */
+  signature: string;
+  /** Widgets with several controls (a rocker's switches): the one pressed. */
+  part?: number;
+}
+
+/** How a kind reacts after a press: when a pending window starts and when it's over. */
+export interface PendingRules<W extends Widget> {
+  start(widget: W, ctx: ValueContext, part?: number): PendingPress | undefined;
+  isOver(pending: PendingPress, widget: W, ctx: ValueContext): boolean;
+}
+
+/** The pending rules of a button with one in-game state: watches `conditions` for `timeoutMs`. */
+export function pendingOn<W extends Widget>(conditions: (w: W) => (Condition | undefined)[], timeoutMs: (w: W) => number | undefined): PendingRules<W> {
+  return {
+    start: (w, ctx) => {
+      const ms = timeoutMs(w);
+      return ms && ms > 0 ? { at: ctx.now, until: ctx.now + ms, signature: signatureOf(conditions(w), ctx) } : undefined;
+    },
+    isOver: (p, w, ctx) => isPendingOver(p, signatureOf(conditions(w), ctx), ctx.now),
+  };
+}
+
+export interface ResolveOptions {
+  /** Buttons with an in-game state: a press waiting for the game to react. */
+  pending?: PendingPress;
+  /** The widget's group is dimmed. */
+  groupDisabled?: boolean;
+  /** Buttons: held down right now. */
+  pressed?: boolean;
+  /** Shows this state whatever the conditions say: the editor's state preview. Ignored when the kind has no such state. */
+  forced?: WidgetState;
+  /** Widgets with several controls: the one held (with `pressed`). */
+  part?: number;
+}
+
+/** What every kind works out; each adds its own. */
+export interface Resolved {
+  state: WidgetState;
+  /** Presses are ignored: the widget is in a dimmed group. */
+  inert: boolean;
+  animation: Animation;
+  /** The cell's `--widget-color`: a frame, a lamp or a fill, as the kind draws it. */
+  color?: string;
+}
+
+export interface RendererProps<W extends Widget, R extends Resolved> {
+  widget: W;
+  resolved: R;
+  /** The finger (or mouse) is down on it. */
+  pressed: boolean;
+}
+
+export interface EditorProps<W extends Widget> {
+  widget: W;
+  ctx: ValueContext;
+  theme?: Record<string, string>;
+  /** `field` names what changed, so quick changes to one field are one undo step. */
+  onPatch: (patch: Partial<WidgetOwn<W>>, field: string) => void;
+}
+
+export interface KindDef<W extends Widget, R extends Resolved> {
+  kind: W["kind"];
+  /** The name in the palette and the side panel, e.g. "Edge lamp". */
+  label: string;
+  /** One line for the palette. */
+  hint: string;
+  group: KindGroup;
+  /**
+   * Kinds that draw text: they take the layout's font (Layout.font) or their own (`font`), and scale
+   * their text sizes by `var(--text-scale)`. Mono kinds keep a monospace font unless their own is set.
+   */
+  text?: "sans" | "mono";
+  /** Cells a new one takes. */
+  size: { w: number; h: number };
+  /** A new one's fields. */
+  create(): WidgetOwn<W>;
+  /** A short name for this widget, e.g. its label. */
+  name(widget: W): string | undefined;
+  resolve(widget: W, ctx: ValueContext, options: ResolveOptions): R;
+  Renderer: ComponentType<RendererProps<W, R>>;
+  Editor: ComponentType<EditorProps<W>>;
+  /** The states the editor previews; none for kinds that are always idle. */
+  states?: readonly WidgetState[];
+  /** Controls take presses and send their action. */
+  control?: boolean;
+  /** Buttons that show the game reacting to a press. */
+  pending?: PendingRules<W>;
+  /** Uploaded images it shows (icons.ts). */
+  images?(widget: W): string[];
+  /**
+   * Widgets with several controls (a rocker's switches): what the part pressed sends, and every
+   * action (to tell whether a layout sends keys). The renderer marks each part with `data-part`.
+   * Without these, the widget's `action`.
+   */
+  actionOf?(widget: W, part: number): InputAction | undefined;
+  actions?(widget: W): InputAction[];
+  /** The Action tab, for widgets with several actions. */
+  ActionEditor?: ComponentType<EditorProps<W>>;
+  /** Brings a saved widget of this kind from an older shape to the current one (normalize.ts). */
+  upgrade?(raw: Record<string, unknown>): Record<string, unknown>;
+}
+
+/** Types a kind definition (the registry keeps them loosely typed). */
+export function defineKind<W extends Widget, R extends Resolved>(def: KindDef<W, R>): KindDef<W, R> {
+  return def;
+}
+
+/** The states a button with an in-game state previews in the editor. */
+export const CONTROL_STATES: readonly WidgetState[] = ["idle", "pressed", "active", "processing"];
+/** The states a plain push button previews. */
+export const PUSH_STATES: readonly WidgetState[] = ["idle", "pressed"];
+
+/** The results of a button's conditions, to notice when the game reacted to a press. */
+export function signatureOf(conditions: (Condition | undefined)[], ctx: ValueContext): string {
+  return conditions.map((c) => (c ? (evaluate(c, ctx) ? "1" : "0") : "-")).join("");
+}
+
+export function isPendingOver(pending: PendingPress, signature: string, now: number): boolean {
+  return now >= pending.until || signature !== pending.signature;
+}
+
+/**
+ * A button's state: pressed while held, then a pending press, then processing, then active, else
+ * idle; the first match wins. Without conditions it's pressed or idle, a plain push button.
+ */
+export function controlState(processing: Condition | undefined, active: Condition | undefined, ctx: ValueContext, { pending, pressed, forced }: ResolveOptions): WidgetState {
+  if (forced) return forced;
+  if (pressed) return "pressed";
+  if (pending && !isPendingOver(pending, signatureOf([processing, active], ctx), ctx.now)) return "processing";
+  if (processing && evaluate(processing, ctx)) return "processing";
+  if (active && evaluate(active, ctx)) return "active";
+  return "idle";
+}
+
+/** The common part of a resolved widget. */
+export function base(state: WidgetState, options: ResolveOptions, extra: Partial<Resolved> = {}): Resolved {
+  return { state, inert: options.groupDisabled ?? false, animation: "none", ...extra };
+}
+
+/** Whether a lamp's condition matches (no condition: off). */
+export function litBy(condition: Condition | undefined, ctx: ValueContext): boolean {
+  return condition ? evaluate(condition, ctx) : false;
+}

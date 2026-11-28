@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Status } from "../types";
-import { inputProblem } from "./inputStatus";
+import type { Layout, Widget } from "../layout/types";
+import { hasActions, inputProblem } from "./inputStatus";
 
 const status = (input: Partial<NonNullable<Status["input"]>>, running = true): Status => ({
   connected: true,
@@ -40,5 +41,17 @@ describe("inputProblem", () => {
 
   it("says when the PC can't send input at all", () => {
     expect(inputProblem(status({ supported: false }), true)).toMatch(/can't send key presses/);
+  });
+});
+
+describe("hasActions", () => {
+  const layout = (widgets: Widget[]): Layout => ({ id: "l", version: 2, name: "L", grid: { columns: 2, rows: 1, gap: 8 }, pages: [{ id: "p", name: "P", groups: [], widgets }] });
+  const position = { x: 0, y: 0, w: 1, h: 1 };
+  const tap = { kind: "tap" as const, keys: { modifiers: [], key: "e" } };
+
+  it("counts a button's action and a rocker switch's", () => {
+    expect(hasActions(layout([{ id: "a", kind: "touch-button", label: "A", position }]))).toBe(false);
+    expect(hasActions(layout([{ id: "a", kind: "touch-button", label: "A", position, action: tap }]))).toBe(true);
+    expect(hasActions(layout([{ id: "r", kind: "rocker", position, switches: [{ label: "ENG" }, { label: "SENS", action: tap }] }]))).toBe(true);
   });
 });

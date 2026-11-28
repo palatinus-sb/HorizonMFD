@@ -2,8 +2,9 @@ import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Size } from "../layout/fit";
+import { widgetFontVars } from "../layout/fonts";
 import { groupRoom, TITLE_HEIGHT, type Gutters } from "../layout/spacing";
-import type { ResolvedWidget } from "../layout/states";
+import type { Resolved } from "../widgets/kind";
 import type { Cell, Group, Widget } from "../layout/types";
 
 // The pieces of a layout grid, shared by the viewer (ViewerGrid) and the editor (EditorCanvas), so a
@@ -77,47 +78,26 @@ export const GroupFrame = styled.div`
   }
 `;
 
-/** The touchscreen button's outer border and corner radius, px (widgets/TouchButton.tsx draws inside them). */
-export const TOUCH_BORDER = 3;
-export const TOUCH_RADIUS = 8;
-
+/**
+ * A widget's cell. Each kind draws its own frame (web/src/widgets/); the cell carries the state
+ * hooks (`data-*`) and the kind's color as `--widget-color` (cellStyle).
+ */
 export const WidgetCell = styled.div`
   position: relative;
   min-width: 0;
   min-height: 0;
   box-sizing: border-box;
-  /* Each widget design brings its own fill and border; until then, a placeholder line. */
-  border: 1px solid var(--theme-active);
   border-radius: 6px;
   background: transparent;
   color: var(--theme-text);
+  /* The text font: the widget's own, else the layout's (layout/fonts.ts). Kinds scale their text sizes by --text-scale. */
+  --text-scale: var(--widget-text-scale, var(--layout-text-scale, 1));
+  font-family: var(--widget-font, var(--layout-font, inherit));
   transition: filter 80ms, opacity 150ms;
 
   &[data-interactive="true"] {
     cursor: pointer;
     touch-action: none;
-  }
-  &[data-type="label"] {
-    border-color: transparent;
-  }
-  /*
-   * Buttons and toggles: the frame takes the state's color (--button-color, cellStyle). Tinted in
-   * standby; full when pressed, active or processing. Only these types have those states.
-   */
-  &[data-type="button"],
-  &[data-type="toggle"] {
-    border-color: var(--button-color);
-    border-color: color-mix(in srgb, var(--button-color) 55%, var(--theme-background));
-  }
-  &[data-state="pressed"],
-  &[data-state="active"],
-  &[data-state="processing"] {
-    border-color: var(--button-color);
-  }
-  /* The touchscreen button (widgets/TouchButton.tsx): a thicker, rounder border, no fill. */
-  &[data-look="touch"] {
-    border-width: ${TOUCH_BORDER}px;
-    border-radius: ${TOUCH_RADIUS}px;
   }
   /* In a dimmed group (Group.disabledWhen): presses are ignored. */
   &[data-inert="true"] {
@@ -130,9 +110,8 @@ export const WidgetCell = styled.div`
   &[data-state="pressed"] {
     filter: none;
   }
-  /* A press that didn't reach the game (InputDispatcher, PressRejection). */
+  /* A press that didn't reach the game (InputDispatcher, PressRejection): the kind shows it, the cell blinks. */
   &[data-rejected="true"] {
-    border-color: var(--theme-rejected);
     animation: ${blink} 0.25s steps(1) 2;
   }
   &[data-animation="pulse"] {
@@ -171,19 +150,42 @@ export function gridTemplate(gutters: Gutters): CSSProperties {
   return { gridTemplateColumns: tracks(gutters.columns), gridTemplateRows: tracks(gutters.rows) };
 }
 
+/** Square cells (Layout.squareCells): the side of each, px, and the gutters between them. */
+export interface SquareCells {
+  side: number;
+  gutters: Gutters;
+}
+
 /**
- * Where the cell goes and its colors: buttons and toggles get their state's frame color (as
- * `--button-color`); display widgets their own colors and the zone color for bindings.
+ * The square cells a grid of `box` has (Layout.squareCells): as big as the smaller side of its
+ * cells, like `object-fit: contain`. Null without the option, or before the box has a size.
  */
-export function cellStyle(widget: Widget, resolved: ResolvedWidget): CSSProperties {
-  if (resolved.color !== undefined) return { ...area(widget.position), "--button-color": resolved.color } as CSSProperties;
-  const style = resolved.style;
+export function squareCells(box: Size, gutters: Gutters, on: boolean | undefined): SquareCells | null {
+  if (!on) return null;
+  const cell = (length: number, list: number[]) => (length - list.reduce((sum, g) => sum + g, 0)) / Math.max(1, list.length - 1);
+  const side = Math.min(cell(box.width, gutters.columns), cell(box.height, gutters.rows));
+  return side > 0 ? { side, gutters } : null;
+}
+
+/** A widget's size on square cells: its cells and the gutters between them, centered in its area. */
+function squareStyle(p: Cell, { side, gutters }: SquareCells): CSSProperties {
+  const inner = (list: number[], from: number, count: number) => list.slice(from + 1, from + count).reduce((sum, g) => sum + g, 0);
   return {
-    ...area(widget.position),
-    background: style.background,
-    color: style.foreground ?? resolved.zoneColor,
-    borderColor: style.border ?? resolved.zoneColor,
+    width: p.w * side + inner(gutters.columns, p.x, p.w),
+    height: p.h * side + inner(gutters.rows, p.y, p.h),
+    justifySelf: "center",
+    alignSelf: "center",
   };
+}
+
+/**
+ * Where the cell goes (on square cells, its square part of it), and the kind's color (a frame, a
+ * lamp or a fill) as `--widget-color`.
+ */
+export function cellStyle(widget: Widget, resolved: Resolved, square: SquareCells | null = null): CSSProperties {
+  const placed = square ? { ...area(widget.position), ...squareStyle(widget.position, square) } : area(widget.position);
+  const style = "font" in widget && widget.font ? { ...placed, ...widgetFontVars(widget.font) } : placed;
+  return resolved.color === undefined ? style : ({ ...style, "--widget-color": resolved.color } as CSSProperties);
 }
 
 /** The size of an element, kept current with a ResizeObserver. */

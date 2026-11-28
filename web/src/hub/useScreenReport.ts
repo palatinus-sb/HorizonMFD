@@ -29,6 +29,12 @@ export function measureScreen(): ScreenReport {
   return normalizeScreen(window.screen.width, window.screen.height, window.devicePixelRatio);
 }
 
+/** This device's whole screen in CSS px, short side first (as measureScreen). */
+export function screenSize(): { width: number; height: number } {
+  const { screenWidth, screenHeight } = measureScreen();
+  return { width: screenWidth, height: screenHeight };
+}
+
 /**
  * Tells the PC this device's screen once per connection, for devices that paired before pairing
  * sent it, or whose display changed. The PC ignores its own reports.

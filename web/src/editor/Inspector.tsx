@@ -2,16 +2,16 @@ import styled from "@emotion/styled";
 import { Tabs as AntTabs } from "antd";
 import { useState } from "react";
 import { groupOf, isGroupDisabled } from "../layout/groups";
-import { INTERACTIVE_TYPES, statesFor, type Layout, type Page, type WidgetType } from "../layout/types";
+import type { InputAction, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
+import { isControl, kindOf, widgetName } from "../widgets/registry";
 import { ActionPanel } from "./ActionPanel";
-import { ContentPanel, type WidgetPatch } from "./ContentPanel";
-import { PanelButton } from "./controls";
+import { FONT_SIZE, layoutFamilyName } from "../layout/fonts";
+import { Hint, PanelButton, PanelSection } from "./controls";
+import { FontFields } from "./FontFields";
 import { GroupPanel, MultiPanel } from "./GroupPanel";
 import { LayoutPanel } from "./LayoutPanel";
-import { LookPanel } from "./LookPanel";
-import { changeType, deleteWidget, duplicateWidget, updateWidget } from "./ops";
-import { StatesPanel } from "./StatesPanel";
+import { deleteWidget, duplicateWidget, updateWidget } from "./ops";
 import { StateStrip } from "./StateStrip";
 import { selectedGroup, selectedIds, selectedWidget, useEditor } from "./store";
 
@@ -62,7 +62,7 @@ const Tabs = styled(AntTabs)`
   }
 `;
 
-type Tab = "content" | "look" | "action" | "states";
+type Tab = "options" | "action";
 
 interface Props {
   layout: Layout;
@@ -80,12 +80,11 @@ export function Inspector({ layout, page, ctx }: Props) {
   const ids = useEditor(selectedIds);
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
-  const [tab, setTab] = useState<Tab>("content");
+  const [tab, setTab] = useState<Tab>("options");
 
   const onTab = (key: string) => setTab(key as Tab);
   const id = widget?.id;
-  const onPatch = (patch: WidgetPatch, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`);
-  const onChangeType = (type: WidgetType) => id && apply((l) => changeType(l, id, type));
+  const onPatch = (patch: object, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`);
   const duplicate = () => {
     if (!id) return;
     const result = duplicateWidget(useEditor.getState().layout!, id);
@@ -141,18 +140,16 @@ export function Inspector({ layout, page, ctx }: Props) {
     );
   }
 
-  const interactive = INTERACTIVE_TYPES.includes(widget.type);
-  const hasStates = statesFor(widget.type).length > 0;
-  // Buttons and toggles take their colors from their states, so only display widgets have a Look tab.
-  const hasLook = !interactive;
-  const hidden = (tab === "action" && !interactive) || (tab === "states" && !hasStates) || (tab === "look" && !hasLook);
-  const shown: Tab = hidden ? "content" : tab;
+  const kind = kindOf(widget);
+  const control = isControl(widget);
+  const shown: Tab = tab === "action" && !control ? "options" : tab;
+  const Editor = kind.Editor;
 
   return (
     <Aside aria-label="Widget settings">
       <Header>
         <strong>
-          {widget.text?.split("\n")[0] || widget.id} <small>{widget.type}</small>
+          {widgetName(widget)} <small>{kind.label}</small>
         </strong>
         <PanelButton type="button" onClick={duplicate} title="Duplicate (Ctrl+D)">
           Duplicate
@@ -168,19 +165,27 @@ export function Inspector({ layout, page, ctx }: Props) {
         centered
         activeKey={shown}
         onChange={onTab}
-        items={[
-          { key: "content", label: "Content" },
-          ...(hasLook ? [{ key: "look", label: "Look" }] : []),
-          ...(interactive ? [{ key: "action", label: "Action" }] : []),
-          ...(hasStates ? [{ key: "states", label: "States" }] : []),
-        ]}
+        items={[{ key: "options", label: "Options" }, ...(control ? [{ key: "action", label: "Action" }] : [])]}
       />
-      {hasStates && <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />}
+      {kind.states && <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />}
       <Scroll>
-        {shown === "content" && <ContentPanel widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} onChangeType={onChangeType} />}
-        {shown === "look" && <LookPanel widget={widget} theme={layout.theme} onPatch={onPatch} />}
-        {shown === "action" && <ActionPanel widget={widget} onPatch={onPatch} />}
-        {shown === "states" && <StatesPanel widget={widget} ctx={ctx} theme={layout.theme} groupDisabled={groupDisabled} onPatch={onPatch} />}
+        {shown === "options" && <Editor key={widget.id} widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} />}
+        {shown === "options" && kind.text && (
+          <PanelSection>
+            <h3>Text</h3>
+            <FontFields
+              key={widget.id}
+              font={"font" in widget ? widget.font : undefined}
+              onChange={(font, field) => onPatch({ font }, field)}
+              inheritLabel={kind.text === "mono" ? "Monospace (default)" : `Layout's (${layoutFamilyName(layout.font)})`}
+              inheritSize={layout.font?.size ?? FONT_SIZE.default}
+            />
+            <Hint>Leave empty to use the layout's text settings{kind.text === "mono" ? " (its size; this widget keeps a monospace font)" : ""}.</Hint>
+          </PanelSection>
+        )}
+        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} />}
+        {/* New controls have no `action` key yet: the panel is where they get one. */}
+        {shown === "action" && !kind.ActionEditor && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
       </Scroll>
     </Aside>
   );

@@ -1,13 +1,12 @@
 import styled from "@emotion/styled";
 import type { MouseEvent } from "react";
-import { buttonLook } from "../layout/looks";
-import { resolveWidget } from "../layout/states";
+import { kindOf, resolveWidget } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
+import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
-import { statesFor, type Layout, type Widget, type WidgetState } from "../layout/types";
+import type { Layout, Widget, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { cellStyle, useElementSize, WidgetCell } from "../viewer/gridParts";
-import { rendererFor } from "../viewer/widgets/registry";
 import { useEditor } from "./store";
 
 // The selected widget in each state, side by side, drawn like the canvas draws it (same cell and
@@ -101,7 +100,7 @@ export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const preview = useEditor((s) => (s.preview?.id === widget.id ? s.preview.state : null));
   const setPreview = useEditor((s) => s.setPreview);
-  const states = statesFor(widget.type);
+  const states = kindOf(widget).states ?? [];
   const live = resolveWidget(widget, ctx, { groupDisabled }).state;
 
   const onPick = (e: MouseEvent<HTMLButtonElement>) => {
@@ -113,10 +112,10 @@ export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
   // The strip's content width (its padding is 12px a side), shared by the tiles.
   const column = (size.width - 24 - GAP * (states.length - 1)) / states.length;
   const scale = Math.min(1, column / design.width, MAX_TILE_HEIGHT / design.height);
-  const Renderer = rendererFor(widget);
+  const Renderer = kindOf(widget).Renderer;
 
   return (
-    <Strip ref={ref} style={themeVars(effectiveTheme(layout, ctx))} role="group" aria-label="The widget in each state (click to show it on the canvas)">
+    <Strip ref={ref} style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} role="group" aria-label="The widget in each state (click to show it on the canvas)">
       {size.width > 0 &&
         states.map((state) => {
           const label = STATE_LABELS[state];
@@ -125,8 +124,7 @@ export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
             <Tile key={state} type="button" data-state={state} aria-pressed={preview === state} onClick={onPick} title={`Show ${label.toLowerCase()} on the canvas`}>
               <Frame style={{ width: design.width * scale, height: design.height * scale }} aria-hidden>
                 <WidgetCell
-                  data-type={widget.type}
-                  data-look={buttonLook(widget)}
+                  data-kind={widget.kind}
                   data-state={state}
                   data-inert={resolved.inert || undefined}
                   data-pressed={state === "pressed"}

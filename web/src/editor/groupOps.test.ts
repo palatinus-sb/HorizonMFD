@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Layout, Widget } from "../layout/types";
 import { addGroup, deleteGroup, deleteWidgets, findGroup, groupWidgets, placeGroup, updateGroup } from "./ops";
 
-const w = (id: string, x: number, y: number, ww = 1, h = 1): Widget => ({ id, type: "button", position: { x, y, w: ww, h } });
+const w = (id: string, x: number, y: number, ww = 1, h = 1): Widget => ({ id, kind: "touch-button", label: id, position: { x, y, w: ww, h } });
 
 // 6 × 4 grid: a and b side by side at the top left, c far right.
 function layout(): Layout {

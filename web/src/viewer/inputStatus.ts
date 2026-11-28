@@ -1,10 +1,11 @@
 import type { PressRejection } from "../hub/InputDispatcher";
 import type { Layout } from "../layout/types";
+import { widgetActions } from "../widgets/registry";
 import type { Status } from "../types";
 
 /** True when any widget on any page sends keys. */
 export function hasActions(layout: Layout): boolean {
-  return layout.pages.some((page) => page.widgets.some((w) => w.action !== undefined));
+  return layout.pages.some((page) => page.widgets.some((w) => widgetActions(w).length > 0));
 }
 
 /**

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { fitGrid } from "../layout/fit";
-import type { GridSize, Layout } from "../layout/types";
+import { FONT_SIZE } from "../layout/fonts";
+import type { GridSize, Layout, TextFont } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { Hint, Inline, NumberField, PanelSection, Problems, Row, PanelButton, TextField } from "./controls";
-import { outsideGrid, setGrid, setName } from "./ops";
+import { CheckField, Hint, Inline, NumberField, PanelSection, Problems, Row, PanelButton, TextField } from "./controls";
+import { FontFields } from "./FontFields";
+import { outsideGrid, setFont, setGrid, setName, setSquareCells } from "./ops";
 import { ThemeSection } from "./ThemeSection";
 
 interface Props {
@@ -25,6 +27,8 @@ export function LayoutPanel({ layout, ctx, apply }: Props) {
   const onColumns = (columns: number | undefined) => columns && resize({ ...layout.grid, columns }, "columns");
   const onRows = (rows: number | undefined) => rows && resize({ ...layout.grid, rows }, "rows");
   const onGap = (gap: number | undefined) => resize({ ...layout.grid, gap: gap ?? 8 }, "gap");
+  const onSquare = (on: boolean) => apply((l) => setSquareCells(l, on));
+  const onFont = (font: TextFont | undefined, field: string) => apply((l) => setFont(l, font), `layout.${field}`);
   const target = layout.target;
   const fit = () => target && resize({ ...fitGrid(target), gap: layout.grid.gap }, "fit");
 
@@ -43,6 +47,8 @@ export function LayoutPanel({ layout, ctx, apply }: Props) {
         <Row label="Columns">{(id) => <NumberField id={id} value={layout.grid.columns} onChange={onColumns} min={1} max={48} integer />}</Row>
         <Row label="Rows">{(id) => <NumberField id={id} value={layout.grid.rows} onChange={onRows} min={1} max={48} integer />}</Row>
         <Row label="Gap (px)">{(id) => <NumberField id={id} value={layout.grid.gap} onChange={onGap} min={0} max={40} integer />}</Row>
+        <CheckField checked={layout.squareCells ?? false} onChange={onSquare} label="Square buttons" />
+        <Hint>Widgets keep square cells, centered in their space, instead of stretching to fill the screen.</Hint>
         {blocked.length > 0 && (
           <Problems aria-label="In the way">
             <li>Move or shrink these first, they wouldn't fit:</li>
@@ -64,6 +70,11 @@ export function LayoutPanel({ layout, ctx, apply }: Props) {
             </Inline>
           </>
         )}
+      </PanelSection>
+      <PanelSection>
+        <h3>Text</h3>
+        <FontFields font={layout.font} onChange={onFont} inheritLabel="System (default)" inheritSize={FONT_SIZE.default} />
+        <Hint>The font and size of the widgets' text. Widgets with text can set their own.</Hint>
       </PanelSection>
       <ThemeSection layout={layout} ctx={ctx} apply={apply} />
       <PanelSection>

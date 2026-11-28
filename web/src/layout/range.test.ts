@@ -46,8 +46,8 @@ describe("groups", () => {
     frame: "line",
     disabledWhen: { ref: { section: "vehicle", path: "seated" }, op: "falsy" },
   };
-  const inside: Widget = { id: "a", type: "button", position: { x: 1, y: 1, w: 1, h: 1 } };
-  const across: Widget = { id: "b", type: "button", position: { x: 1, y: 1, w: 2, h: 1 } };
+  const inside: Widget = { id: "a", kind: "touch-button", label: "A", position: { x: 1, y: 1, w: 1, h: 1 } };
+  const across: Widget = { id: "b", kind: "touch-button", label: "B", position: { x: 1, y: 1, w: 2, h: 1 } };
 
   it("finds members by position", () => {
     expect(contains(group.position, inside.position)).toBe(true);
