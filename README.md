@@ -93,7 +93,7 @@ or long press), so holding a button keeps it held.
 #### Editing layouts
 
 `/edit` lists the layouts, with *Duplicate*, *Export* (a JSON file), *Delete*, *Import a file…* and a
-new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or tablet:
+new blank layout for a paired device's screen (either way round) or a size typed in. `/edit/<id>` is the editor, made for a PC or tablet:
 - Add widgets from the palette (click, or drag onto the grid). Drag a widget to move it, and the
   handles of the selected one to resize it. Widgets can't overlap; a red outline shows where one
   can't go.
@@ -112,13 +112,18 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
   line, frame color and animation. The split-legend button's upper and lower legends are lamps of
   their own: each has its text and color, *Light while held*, *Lit when* and *Blinking when*
   conditions, and a time to blink after a press (until it runs out or that legend's conditions
-  change), so the lower legend can stay lit while the upper one blinks. The preview strip at the
+  change), so the lower legend can stay lit while the upper one blinks; a legend can have a box
+  around it. The lit-frame and autopilot keys, rockers and split buttons can show processing (or a
+  pending press) steadily instead of blinking. The preview strip at the
   top of the panel shows any state on the canvas without changing the layout.
 - A label is one line: fixed text (with placeholders) or a value, written with the value's format
-  (decimals, unit, labels for the choices), with its own alignment, size and color.
+  (decimals, unit, labels for the choices), with its own alignment (across and up/down), size and color.
+- An edge lamp's bar sits on any side (the text aligns to it), and is as long as the cell, the text
+  or a percentage, at any thickness. A memo's lines are rows that open to edit and reorder by dragging.
 - Groups: drag over empty cells to draw one, or Ctrl/Shift-click widgets and choose *Group*. Click an
   empty spot inside a group to select it; dragging it moves its widgets along, its handles resize
-  only the frame. Its panel sets the title, frame and colors, and *Dimmed when* (a condition that
+  only the frame. Its panel sets the frame (line, none, chamfer, brackets, plate or hazard stripes)
+  with its colors and line width, the title (text, place, color, font, size, stencil capitals), and *Dimmed when* (a condition that
   dims the group and ignores presses inside it). *Ungroup* (or Del) removes only the frame.
 - Icons are images (a symbol or emoji can go in the text instead): *Upload…* adds PNG, JPEG, GIF, WebP or SVG files (up
   to 1 MB) to the PC, in `%APPDATA%\sc-data-tunnel\layouts\images\`, shared by all layouts. Layouts
@@ -132,16 +137,18 @@ new blank layout for a screen size. `/edit/<id>` is the editor, made for a PC or
   white paint or lit. The *autopilot key* has a light under the legend, as LED cells or a solid bar.
   A *rocker switch* cell holds one switch (aligned left, center or right) or two, each with its own
   label, action and states; the Action tab has one section per switch.
-- Themes: the colors the viewer draws with (background, group frames, text, dim text, and the
-  standby, active, processing and not-sent states; active is also the viewer's highlight), plus
+- Themes: the colors the viewer draws with (background, group frames, text, dim text, the
+  standby, active, processing and not-sent states, and *available*, a green for success states;
+  active is also the viewer's highlight), plus
   named colors of the layout's own. Each kind picks its default colors from the theme (a touch
   button's frame is standby, a lamp is active) and can set its own. The first swatches in any color field are the theme's: picking
   one stores a reference (shown as `theme: standby`, saved as `var(--theme-standby)`), so the widget
-  follows the theme when that color changes.
+  follows the theme when that color changes. A custom color can be picked or typed as a hex code.
 - Theme presets after the ship manufacturers (RSI, Drake, Aegis, Anvil, Origin, MISC, Crusader,
   ARGO, Consolidated Outland, Greycat, Aopoa, Gatac, Esperia, Banu, Mirai). CIG publishes no
   per-manufacturer HUD colors, so each is read off in-game screenshots of that manufacturer's MFDs. *Match the ship you're in* draws the layout with the
-  preset of the current ship's manufacturer (from live telemetry), and with its own colors outside a ship.
+  preset of the current ship's manufacturer (from live telemetry: the vehicle's manufacturer, else its
+  class name or name), and with its own colors outside a ship.
 - Pages: add, rename (double-click a tab), move and delete.
 - Undo and redo (Ctrl+Z, Ctrl+Y), Delete, Ctrl+D (duplicate), arrow keys (move; with Shift, resize).
 - **Save** (Ctrl+S) writes the layout to the PC. If it was changed elsewhere in the meantime
@@ -153,9 +160,9 @@ channel, game folder and telemetry address, LAN access and port, bringing the ga
 sending key presses when the game isn't focused, and update checks. Most changes apply after a restart, which *Restart now* does from the page.
 It also has:
 - *Protos*: which protos decode the telemetry and for which build, *Re-extract now* (scans the game's
-  exe again, for when the telemetry looks wrong after a patch) and *Export .proto files* (a zip of
+  exe again, for when the telemetry looks wrong after a patch) and *Export protos in use* (a zip of
   the `.proto` files rebuilt from the protos in use, plus `descriptors.binpb` for
-  `protoc --descriptor_set_in`).
+  `protoc --descriptor_set_in`). Each cached build (LIVE, PTU, …) has its own *Export* in the table.
 - *Backups*: *Back up now* writes a zip of the layouts, their images and `settings.json` to
   `Documents\sc-data-tunnel\backups\`, named with the date and time. Paired devices aren't included.
   The list has *Restore*, which asks first, then replaces the current layouts and settings. Backups are
@@ -169,7 +176,8 @@ Buttons press keys on the PC. An `action` names keys with Star Citizen's names (
 `{ "kind": "tap", "keys": { "modifiers": ["lalt"], "key": "c" } }`. The kinds are `tap`, `hold`,
 `longPress` and `sequence`; Star Citizen actions by name (`scAction`) come with the keybinds later.
 - Keys only go to Star Citizen when it is the **focused window** on the PC. Otherwise the press is
-  dropped and the viewer says why, so nothing gets typed into another app. A phone or tablet
+  dropped, so nothing gets typed into another app. While the focus check is on, the viewer's toolbar
+  shows whether the game is focused (it flashes when a press is dropped for it). A phone or tablet
   doesn't take focus away from the game; a browser on the same PC does. With
   *Bring the game to the front* on the settings page (`"bringGameToFront": true`) the app tries to bring the game to the front first,
   which Windows doesn't always allow.
@@ -319,7 +327,7 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `GET /devices/list`    | This PC only: `lan`, `urls` (addresses for other devices), `pairing` (the active code and `expiresAt`, or `null`), `devices` (`id`, `name`, `pairedAt`, `lastSeen`, `screen`: `width` ≤ `height` in CSS px and `pixelRatio`, or `null` until the device reports it) |
 | `POST /devices/pairing` | This PC only, with `X-Sc-Data-Tunnel: 1`: starts pairing, returns `{ code, expiresAt, urls }` |
 | `DELETE /devices/<id>` | This PC only, with `X-Sc-Data-Tunnel: 1`: revokes a device (`204`) |
-| `GET /pair/status`     | `client` (`local`, `paired` or `anonymous`), `name`, `suggestedName` |
+| `GET /pair/status`     | `client` (`local`, `paired` or `anonymous`), `name`, `deviceId` (both when paired), `suggestedName` |
 | `POST /pair/claim`     | JSON `{ code, name?, screen? }` (`screen`: `screenWidth`, `screenHeight`, `pixelRatio`; a bad one is ignored). Sets the token cookie and returns `{ id, name, token }`, or `401` |
 | `GET /`                           | Home page: a card for each page |
 | `GET /debug/`                     | Debug page |
@@ -339,7 +347,7 @@ A section's unset nested messages are left out rather than sent as `null`.
 | `POST /settings/restart` | This PC only, with `X-Sc-Data-Tunnel: 1`: restarts the tray app (`202`), or `409` when it can't (headless) |
 | `GET /settings/protos` | This PC only: `source`, `build`, `extracting`, `lastError`, `lastExtractedAt`, `install` (`channel`, `exePath`), `cached` builds, `cacheDir` |
 | `POST /settings/protos/reextract` | This PC only, with `X-Sc-Data-Tunnel: 1`: scans the game's exe again (`202`; `409` while one runs). Poll `GET /settings/protos` for the result |
-| `GET /settings/protos/export` | This PC only: a zip of the `.proto` files rebuilt from the protos in use, and `descriptors.binpb` |
+| `GET /settings/protos/export` | This PC only: a zip of the `.proto` files rebuilt from the protos in use (or a cached build's, with `?channel=&buildKey=`), and `descriptors.binpb` |
 | `GET /settings/backups` | This PC only: `folder`, `canOpenFolder`, `backups` (`name`, `size`, `createdAt`, newest first) |
 | `POST /settings/backups` | This PC only, with `X-Sc-Data-Tunnel: 1`: writes a backup, `201 { backup }` |
 | `POST /settings/backups/<name>/restore` | This PC only, with `X-Sc-Data-Tunnel: 1`: replaces the layouts, images and settings with the backup's. `{ restartRequired, layouts, images }`, or `400 { error }` with nothing changed |

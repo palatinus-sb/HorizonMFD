@@ -8,7 +8,7 @@ import { isControl, kindOf, resolveWidget } from "../widgets/registry";
 import type { Group, Layout, Page, Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
-import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "./gridParts";
+import { area, Box, CellOutline, cellAtIndex, cellStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "./gridParts";
 import { usePress } from "./usePress";
 
 const Stage = styled.div<{ rotated: boolean }>`
@@ -24,6 +24,8 @@ const Stage = styled.div<{ rotated: boolean }>`
   -webkit-touch-callout: none;
 `;
 
+export type RejectedTone = "error" | "warning";
+
 /** No context menu (right-click, or a long press on Android): it would cut off a held button. */
 const noMenu = (e: MouseEvent) => e.preventDefault();
 
@@ -32,7 +34,8 @@ interface WidgetViewProps {
   ctx: ValueContext;
   pending: PendingPress | undefined;
   groupDisabled: boolean;
-  rejected: boolean;
+  /** Its last press didn't reach the game: an error, or only a warning (the game isn't focused). */
+  rejected: RejectedTone | null;
   square: SquareCells | null;
   dispatcher: InputDispatcher;
   onPress: (widget: Widget, part: number) => void;
@@ -51,7 +54,8 @@ function WidgetView({ widget, ctx, pending, groupDisabled, rejected, square, dis
       data-state={resolved.state}
       data-inert={resolved.inert || undefined}
       data-pressed={pressed}
-      data-rejected={rejected || undefined}
+      data-rejected={rejected !== null || undefined}
+      data-rejected-tone={rejected ?? undefined}
       data-animation={resolved.animation}
       data-interactive={interactive}
       style={cellStyle(widget, resolved, square)}
@@ -71,6 +75,8 @@ interface Props {
   pending: Record<string, PendingPress>;
   /** The widget whose last press didn't reach the game, flashed briefly. */
   rejectedId?: string | null;
+  /** How that widget shows it: "warning" when the game only isn't focused. */
+  rejectedTone?: RejectedTone;
   dispatcher: InputDispatcher;
   onPress: (widget: Widget, part: number) => void;
   /** Swipes on the empty parts of the page (not on a button). */
@@ -85,7 +91,7 @@ const SWIPE_MIN_PX = 60;
  * One page of a layout on its grid, scaled into the space available (fit.ts): it fills it, or
  * keeps the aspect ratio of the screen the layout was made for. Groups are drawn under the widgets.
  */
-export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, dispatcher, onPress, onSwipe, rotated = false }: Props) {
+export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, rejectedTone = "error", dispatcher, onPress, onSwipe, rotated = false }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const box = fitBox(size, layout.target);
   const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
@@ -131,14 +137,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
           )}
           <Layer style={gridStyle} aria-hidden>
             {page.groups.map((g: Group) => (
-              <GroupFrame
-                key={g.id}
-                data-group-id={g.id}
-                data-frame={g.frame}
-                data-title-placement={g.titlePlacement ?? "top-left"}
-                data-disabled={groupStates.get(g.id) ?? false}
-                style={{ ...frameStyle(g), background: g.style?.background, borderColor: g.style?.border }}
-              >
+              <GroupFrame key={g.id} {...groupFrameProps(g)} data-disabled={groupStates.get(g.id) ?? false}>
                 {g.title && <span>{g.title}</span>}
               </GroupFrame>
             ))}
@@ -151,7 +150,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, disp
                 ctx={ctx}
                 pending={pending[widget.id]}
                 groupDisabled={groupDisabled(widget)}
-                rejected={widget.id === rejectedId}
+                rejected={widget.id === rejectedId ? rejectedTone : null}
                 square={square}
                 dispatcher={dispatcher}
                 onPress={onPress}

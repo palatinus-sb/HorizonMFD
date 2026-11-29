@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Status } from "../types";
 import type { Layout, Widget } from "../layout/types";
-import { hasActions, inputProblem } from "./inputStatus";
+import { focusState, hasActions, inputProblem } from "./inputStatus";
 
 const status = (input: Partial<NonNullable<Status["input"]>>, running = true): Status => ({
   connected: true,
@@ -25,13 +25,8 @@ describe("inputProblem", () => {
     expect(inputProblem(null, true)).toBeNull();
   });
 
-  it("names the focus problem", () => {
-    expect(inputProblem(status({ gameFocused: false }), true)).toMatch(/isn't the focused window/);
-  });
-
-  it("says nothing about focus when the focus check is off", () => {
-    expect(inputProblem(status({ gameFocused: false, focusCheck: false }), true)).toBeNull();
-    expect(inputProblem(status({ gameFocused: false, focusCheck: true }), true)).toMatch(/isn't the focused window/);
+  it("leaves focus to the toolbar's indicator", () => {
+    expect(inputProblem(status({ gameFocused: false }), true)).toBeNull();
     expect(inputProblem(status({ gameFocused: false, gameElevated: true, focusCheck: false }), true)).toMatch(/administrator/);
   });
 
@@ -41,6 +36,22 @@ describe("inputProblem", () => {
 
   it("says when the PC can't send input at all", () => {
     expect(inputProblem(status({ supported: false }), true)).toMatch(/can't send key presses/);
+  });
+});
+
+describe("focusState", () => {
+  it("says whether the game has the focus while the focus check is on", () => {
+    expect(focusState(status({}), true)).toBe("focused");
+    expect(focusState(status({ gameFocused: false }), true)).toBe("unfocused");
+    expect(focusState(status({ gameFocused: false, focusCheck: true }), true)).toBe("unfocused");
+  });
+
+  it("is hidden when focus doesn't matter", () => {
+    expect(focusState(status({ gameFocused: false, focusCheck: false }), true)).toBeNull();
+    expect(focusState(status({ gameFocused: false }), false)).toBeNull();
+    expect(focusState(status({ gameFocused: false }, false), true)).toBeNull();
+    expect(focusState(status({ gameFocused: false, gameElevated: true }), true)).toBeNull();
+    expect(focusState(null, true)).toBeNull();
   });
 });
 

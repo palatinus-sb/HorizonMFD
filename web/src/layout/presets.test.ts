@@ -42,16 +42,21 @@ describe("theme presets", () => {
     expect(id("")).toBeUndefined();
   });
 
-  it("read the ship from telemetry: the manufacturer, else the class name", () => {
+  it("read the ship from telemetry: the manufacturer, else the class name, else the name", () => {
     expect(vehicleMatch(ctxWith({}))).toEqual({ source: undefined, preset: undefined });
-    expect(vehicleMatch(ctxWith({ vehicle: { manufacturer: "Origin Jumpworks GmbH" } })).preset?.id).toBe("origin");
-    const byClass = vehicleMatch(ctxWith({ vehicle: { manufacturer: "", class_name: "ANVL_Hornet_F7C_Mk2" } }));
+    expect(vehicleMatch(ctxWith({ vehicle: { state: { manufacturer: "Origin Jumpworks GmbH" } } })).preset?.id).toBe("origin");
+    const byClass = vehicleMatch(ctxWith({ vehicle: { state: { manufacturer: "", class_name: "ANVL_Hornet_F7C_Mk2" } } }));
     expect(byClass).toMatchObject({ source: "ANVL_Hornet_F7C_Mk2", preset: { id: "anvil" } });
+    const byName = vehicleMatch(ctxWith({ vehicle: { state: { manufacturer: "Unknown Co", class_name: "", name: "Drake Cutlass Black" } } }));
+    expect(byName).toMatchObject({ source: "Drake Cutlass Black", preset: { id: "drake" } });
+    expect(vehicleMatch(ctxWith({ vehicle: { state: { manufacturer: "Tumbril" } } }))).toEqual({ source: "Tumbril", preset: undefined });
+    // A flat section (a proto source that leaves out the frame) still matches.
+    expect(vehicleMatch(ctxWith({ vehicle: { manufacturer: "RSI" } })).preset?.id).toBe("rsi");
   });
 });
 
 describe("effectiveTheme", () => {
-  const drake = ctxWith({ vehicle: { manufacturer: "Drake Interplanetary" } });
+  const drake = ctxWith({ vehicle: { state: { manufacturer: "Drake Interplanetary" } } });
 
   it("is the layout's own theme unless it follows the ship", () => {
     const own = { standby: "#123456" };

@@ -22,7 +22,7 @@ export function antThemeFor(layoutTheme: Record<string, string> | undefined): Th
       colorPrimary: active,
       colorInfo: active,
       colorLink: active,
-      colorSuccess: active,
+      colorSuccess: role(layoutTheme, "success"),
       colorWarning: role(layoutTheme, "processing"),
       colorError: role(layoutTheme, "rejected"),
       colorBgBase: role(layoutTheme, "background"),

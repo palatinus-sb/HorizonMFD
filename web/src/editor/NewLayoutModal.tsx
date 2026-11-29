@@ -1,19 +1,70 @@
 import styled from "@emotion/styled";
 import { Button, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
-import { useState, type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
+import { Link } from "react-router";
+import { settle } from "../api";
+import type { DevicesInfo, PairedDevice } from "../devices/types";
 import { fitGrid, GRID_PADDING, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
-import type { GridSize } from "../layout/types";
+import type { GridSize, Orientation } from "../layout/types";
 
-/** Screens to make a blank layout for (CSS px). A paired device's own screen is on /devices. */
-export const SCREEN_PRESETS: Record<string, { label: string; size: Size }> = {
-  "phone-portrait": { label: "Phone, portrait (390×844)", size: { width: 390, height: 844 } },
-  "phone-landscape": { label: "Phone, landscape (844×390)", size: { width: 844, height: 390 } },
-  "tablet-landscape": { label: "Tablet, landscape (1180×820)", size: { width: 1180, height: 820 } },
-  "tablet-portrait": { label: "Tablet, portrait (820×1180)", size: { width: 820, height: 1180 } },
-  "pc-1080p": { label: "PC screen, 1080p (1920×1080)", size: { width: 1920, height: 1080 } },
-};
-type Preset = keyof typeof SCREEN_PRESETS;
-const PRESET_OPTIONS = Object.entries(SCREEN_PRESETS).map(([value, p]) => ({ value, label: p.label }));
+// The screens a new layout can be made for: each paired device's, as it reported it, either way
+// round, or a size typed in. No built-in device sizes: real devices rarely match them.
+
+const CUSTOM = "custom";
+/** The custom size to start from. */
+const CUSTOM_START: Size = { width: 1280, height: 800 };
+/** The smallest and largest screen side, CSS px (as the server takes screen reports). */
+const SIDE = { min: 100, max: 10000 };
+
+interface ScreenChoice {
+  value: string;
+  label: string;
+  size: Size;
+  device: { deviceId: string; deviceName: string };
+}
+
+/** The screen turned to an orientation. */
+function oriented(screen: Size, orientation: Orientation): Size {
+  const short = Math.min(screen.width, screen.height);
+  const long = Math.max(screen.width, screen.height);
+  return orientation === "portrait" ? { width: short, height: long } : { width: long, height: short };
+}
+
+/** Each paired device that reported its screen, landscape first, then portrait. */
+export function screenChoices(devices: readonly PairedDevice[]): ScreenChoice[] {
+  return devices.flatMap((d) => {
+    if (!d.screen) return [];
+    return (["landscape", "portrait"] as const).map((orientation) => {
+      const size = oriented(d.screen!, orientation);
+      return {
+        value: `${d.id}:${orientation}`,
+        label: `${d.name}, ${orientation} (${size.width}×${size.height})`,
+        size,
+        device: { deviceId: d.id, deviceName: d.name },
+      };
+    });
+  });
+}
+
+/** The paired devices, read once each time the modal opens; null until read. */
+function usePairedDevices(open: boolean): PairedDevice[] | null {
+  const [devices, setDevices] = useState<PairedDevice[] | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void settle(async () => {
+      const res = await fetch("/devices/list", { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return ((await res.json()) as DevicesInfo).devices;
+    }).then((result) => {
+      if (!cancelled) setDevices(result.ok ? result.value : []);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+  return devices;
+}
 
 /** The editor's limits for a grid (LayoutPanel.tsx). */
 const MAX_CELLS = 48;
@@ -99,6 +150,8 @@ export interface NewLayoutRequest {
   name: string;
   screen: Size;
   grid: GridSize;
+  /** The paired device it's made for, if one was chosen. */
+  device?: { deviceId: string; deviceName: string };
 }
 
 interface Props {
@@ -111,26 +164,45 @@ interface Props {
 /** "Create": the new layout's name, screen and grid, with a preview of the grid on that screen. */
 export function NewLayoutModal({ open, busy, onCreate, onCancel }: Props) {
   const [name, setName] = useState("");
-  const [preset, setPreset] = useState<Preset>("tablet-landscape");
-  const screen = SCREEN_PRESETS[preset].size;
-  const [grid, setGrid] = useState<GridSize>(() => fitGrid(screen));
+  const devices = usePairedDevices(open);
+  const choices = screenChoices(devices ?? []);
+  // Until one is picked: the first paired device's screen, else a size of one's own.
+  const [picked, setPicked] = useState<string | null>(null);
+  const choiceValue = picked !== null && (picked === CUSTOM || choices.some((c) => c.value === picked)) ? picked : (choices[0]?.value ?? CUSTOM);
+  const choice = choices.find((c) => c.value === choiceValue);
+  const [custom, setCustom] = useState<Size>(CUSTOM_START);
+  const screen = choice?.size ?? custom;
+  // Null: the grid that fits the screen, until columns or rows are changed.
+  const [ownGrid, setOwnGrid] = useState<GridSize | null>(null);
   const fitted = fitGrid(screen);
+  const grid = ownGrid ?? fitted;
   const isFitted = grid.columns === fitted.columns && grid.rows === fitted.rows;
 
   const onName = (e: ChangeEvent<HTMLInputElement>) => setName(e.target.value);
   // Another screen: the grid that fits it (a count picked for the old one rarely suits the new one).
-  const onPreset = (next: Preset) => {
-    setPreset(next);
-    setGrid(fitGrid(SCREEN_PRESETS[next].size));
+  const onChoice = (next: string) => {
+    setPicked(next);
+    setOwnGrid(null);
   };
-  const onColumns = (v: number | null) => v !== null && setGrid((g) => ({ ...g, columns: v }));
-  const onRows = (v: number | null) => v !== null && setGrid((g) => ({ ...g, rows: v }));
-  const refit = () => setGrid(fitted);
+  const onWidth = (v: number | null) => {
+    if (v === null) return;
+    setCustom((s) => ({ ...s, width: v }));
+    setOwnGrid(null);
+  };
+  const onHeight = (v: number | null) => {
+    if (v === null) return;
+    setCustom((s) => ({ ...s, height: v }));
+    setOwnGrid(null);
+  };
+  const onColumns = (v: number | null) => v !== null && setOwnGrid({ ...grid, columns: v });
+  const onRows = (v: number | null) => v !== null && setOwnGrid({ ...grid, rows: v });
+  const refit = () => setOwnGrid(null);
 
   const trimmed = name.trim();
   const create = () => {
-    if (trimmed) onCreate({ name: trimmed, screen, grid });
+    if (trimmed) onCreate({ name: trimmed, screen, grid, ...(choice ? { device: choice.device } : {}) });
   };
+  const options = [...choices.map(({ value, label }) => ({ value, label })), { value: CUSTOM, label: "Custom size…" }];
 
   return (
     <Modal
@@ -149,10 +221,27 @@ export function NewLayoutModal({ open, busy, onCreate, onCancel }: Props) {
         </Form.Item>
         <Form.Item
           label="Screen"
-          extra="For a paired phone or tablet's exact screen, use New layout… on the devices page."
+          extra={
+            devices !== null && choices.length === 0 ? (
+              <>
+                No paired device has reported its screen yet. <Link to="/devices">Pair a phone or tablet</Link> and open the viewer on it, or type a size.
+              </>
+            ) : (
+              "Paired devices' screens, as they reported them. Open the viewer on a device to report it again."
+            )
+          }
         >
-          <Select value={preset} options={PRESET_OPTIONS} onChange={onPreset} />
+          <Select value={choiceValue} options={options} onChange={onChoice} loading={devices === null} />
         </Form.Item>
+        {choiceValue === CUSTOM && (
+          <Form.Item label="Size (CSS px)">
+            <Flex gap={8} align="center" wrap>
+              <InputNumber aria-label="Width" suffix="wide" value={custom.width} onChange={onWidth} min={SIDE.min} max={SIDE.max} precision={0} style={{ width: 140 }} />
+              <Typography.Text type="secondary">×</Typography.Text>
+              <InputNumber aria-label="Height" suffix="high" value={custom.height} onChange={onHeight} min={SIDE.min} max={SIDE.max} precision={0} style={{ width: 140 }} />
+            </Flex>
+          </Form.Item>
+        )}
         <Form.Item
           label="Grid"
           extra={`Sized for this screen: ${fitted.columns} × ${fitted.rows} cells of about 88 px, big enough to touch.`}

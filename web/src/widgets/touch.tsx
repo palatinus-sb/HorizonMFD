@@ -47,7 +47,7 @@ const Frame = styled.span`
   }
   /* A press that didn't reach the game (the cell's data-rejected). */
   [data-rejected="true"] > & {
-    border-color: var(--theme-rejected);
+    border-color: var(--press-rejected, var(--theme-rejected));
   }
 `;
 

@@ -71,7 +71,11 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
       const { font: _, ...rest } = w;
       return (font ? { ...rest, font } : rest) as typeof w;
     });
-    return { id: page?.id || `page-${index + 1}`, name, widgets: fonted, groups: groups.map((g) => ({ ...g, frame: g.frame ?? "line" })) };
+    return { id: page?.id || `page-${index + 1}`, name, widgets: fonted, groups: groups.map((g) => {
+      const { font: rawFont, ...rest } = g;
+      const font = normalizeFont(rawFont, `${name}: group "${g.id}"`, warnings);
+      return { ...rest, frame: g.frame ?? "line", ...(font ? { font } : {}) };
+    }) };
   });
   if (pages.length === 0) pages.push({ id: "page-1", name: "Page 1", groups: [], widgets: [] });
   if (older > 0) warnings.push(`Skipped ${older} widget${older === 1 ? "" : "s"} made with an older editor; add ${older === 1 ? "it" : "them"} again.`);

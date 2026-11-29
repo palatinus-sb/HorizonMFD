@@ -2,6 +2,7 @@ import styled from "@emotion/styled";
 import { Tabs as AntTabs } from "antd";
 import { useState } from "react";
 import { groupOf, isGroupDisabled } from "../layout/groups";
+import { effectiveTheme } from "../layout/presets";
 import type { InputAction, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { isControl, kindOf, widgetName } from "../widgets/registry";
@@ -169,7 +170,7 @@ export function Inspector({ layout, page, ctx }: Props) {
       />
       {kind.states && <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />}
       <Scroll>
-        {shown === "options" && <Editor key={widget.id} widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} />}
+        {shown === "options" && <Editor key={widget.id} widget={widget} ctx={ctx} theme={effectiveTheme(layout, ctx)} onPatch={onPatch} />}
         {shown === "options" && kind.text && (
           <PanelSection>
             <h3>Text</h3>
@@ -183,7 +184,7 @@ export function Inspector({ layout, page, ctx }: Props) {
             <Hint>Leave empty to use the layout's text settings{kind.text === "mono" ? " (its size; this widget keeps a monospace font)" : ""}.</Hint>
           </PanelSection>
         )}
-        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={ctx} theme={layout.theme} onPatch={onPatch} />}
+        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={ctx} theme={effectiveTheme(layout, ctx)} onPatch={onPatch} />}
         {/* New controls have no `action` key yet: the panel is where they get one. */}
         {shown === "action" && !kind.ActionEditor && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
       </Scroll>

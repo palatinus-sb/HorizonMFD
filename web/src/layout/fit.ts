@@ -90,6 +90,21 @@ export function madeForScreen(target: Size | null | undefined, screen: Size): bo
 }
 
 /**
+ * Whether to note that a layout was made for another device. Not on the device it was made for (by
+ * id, as reported to it on pairing), nor on a screen with its sides; otherwise only when the screen's
+ * shape differs, turned the layout's way. The whole screen is compared, not the space the browser
+ * leaves now, so browser bars (not in full screen) never make it show on the right device.
+ */
+export function madeForAnother(target: LayoutTarget | null | undefined, screen: Size, deviceId: string | null | undefined): boolean {
+  if (!target || screen.width <= 0 || screen.height <= 0) return false;
+  if (target.deviceId && deviceId && target.deviceId === deviceId) return false;
+  if (madeForScreen(target, screen)) return false;
+  const [short, long] = [Math.min(screen.width, screen.height), Math.max(screen.width, screen.height)];
+  const turned = target.width >= target.height ? { width: long, height: short } : { width: short, height: long };
+  return aspectMismatch(gridSpace(turned), target);
+}
+
+/**
  * Whether the viewer turns the page a quarter turn so the layout shows in its own orientation: on a
  * touch device (one held in the hand, which the user can turn) whose screen is currently the other
  * way round, where the browser couldn't lock the orientation. A PC letterboxes instead.

@@ -3,6 +3,7 @@ import {
   aspectMismatch,
   fitBox,
   fitGrid,
+  madeForAnother,
   madeForScreen,
   needsRotation,
   newLayoutFor,
@@ -14,6 +15,7 @@ import {
   VIEWER_TOOLBAR_HEIGHT,
 } from "./fit";
 import { normalizeLayout } from "./normalize";
+import type { LayoutTarget } from "./types";
 
 const phone = { width: 390, height: 760, orientation: "portrait" as const };
 const tablet = { width: 1180, height: 820, orientation: "landscape" as const };
@@ -188,5 +190,24 @@ describe("normalizeLayout", () => {
 
   it("always has a page", () => {
     expect(normalizeLayout({ id: "x", version: 1, name: "X", pages: [] }).layout.pages).toHaveLength(1);
+  });
+});
+
+describe("madeForAnother", () => {
+  const phone: LayoutTarget = { width: 412, height: 915, orientation: "portrait", deviceId: "dev-1", deviceName: "Pixel" };
+
+  it("is never shown on the device the layout was made for", () => {
+    expect(madeForAnother(phone, { width: 1280, height: 800 }, "dev-1")).toBe(false);
+  });
+
+  it("compares the whole screen, so browser bars don't count", () => {
+    // The same phone, unpaired or reporting other sides (zoom): its shape matches either way round.
+    expect(madeForAnother(phone, { width: 420, height: 900 }, null)).toBe(false);
+    expect(madeForAnother(phone, { width: 900, height: 420 }, "dev-2")).toBe(false);
+  });
+
+  it("is shown on a differently shaped screen", () => {
+    expect(madeForAnother(phone, { width: 1280, height: 800 }, "dev-2")).toBe(true);
+    expect(madeForAnother(undefined, { width: 1280, height: 800 }, null)).toBe(false);
   });
 });

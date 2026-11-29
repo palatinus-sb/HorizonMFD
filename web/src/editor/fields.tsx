@@ -2,13 +2,13 @@ import styled from "@emotion/styled";
 import type { InputRef } from "antd";
 import { useRef, useState, type ChangeEvent, type MouseEvent, type ReactNode } from "react";
 import { insertAt, placeholderFor, renderTemplate } from "../layout/template";
-import type { Animation, Condition, DataBinding, Legend, MemoLine, TextAlign, ToggleState, ValueFormat, ValueRef, Zone } from "../layout/types";
+import type { Animation, Condition, DataBinding, Legend, TextAlign, ToggleState, VerticalAlign, ValueFormat, ValueRef, Zone } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ColorField, ThemeColorPicker } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
 import { FieldPicker } from "./FieldPicker";
 import { CheckField, Hint, Inline, Input, NumberField, PanelButton, PanelSection, Row, SelectField, TextField, type Option } from "./controls";
-import { moveBy, removeAt, replaceAt } from "./listOps";
+import { removeAt, replaceAt } from "./listOps";
 import { withPatch } from "./ops";
 import { fieldAt, type FieldNode, type ValueKind } from "./schema";
 import { useSchema } from "./useServerData";
@@ -32,10 +32,6 @@ const ZoneRow = styled.div`
   grid-template-columns: 64px 64px minmax(0, 1fr) auto;
   gap: 4px;
   align-items: start;
-`;
-
-const SectionHead = styled(Inline)`
-  justify-content: space-between;
 `;
 
 /** The hint under a template field. */
@@ -161,6 +157,22 @@ const ALIGNMENTS: Option<TextAlign>[] = [
   { value: "center", label: "Center" },
   { value: "right", label: "Right" },
 ];
+
+const VERTICAL_ALIGNMENTS: Option<VerticalAlign>[] = [
+  { value: "top", label: "Top" },
+  { value: "middle", label: "Middle" },
+  { value: "bottom", label: "Bottom" },
+];
+
+export function VAlignRow({ value, fallback, onChange }: { value: VerticalAlign | undefined; fallback: VerticalAlign; onChange: (align: VerticalAlign | undefined) => void }) {
+  const onAlign = (align: VerticalAlign) => onChange(align === fallback ? undefined : align);
+  return <Row label="Vertical">{(id) => <SelectField id={id} value={value ?? fallback} options={VERTICAL_ALIGNMENTS} onChange={onAlign} />}</Row>;
+}
+
+/** The steady-processing option of buttons that blink while processing. */
+export function SteadyField({ value, onChange, label = "Steady while processing (no blinking)" }: { value: boolean | undefined; onChange: (steady: true | undefined) => void; label?: string }) {
+  return <CheckField checked={value ?? false} onChange={(on) => onChange(on || undefined)} label={label} />;
+}
 
 export function AlignRow({ value, fallback, onChange }: { value: TextAlign | undefined; fallback: TextAlign; onChange: (align: TextAlign | undefined) => void }) {
   const onAlign = (align: TextAlign) => onChange(align === fallback ? undefined : align);
@@ -347,6 +359,8 @@ interface LegendProps {
   ctx: ValueContext;
   theme?: Record<string, string>;
   onChange: (legend: Legend, field: string) => void;
+  /** Offer a box around the legend (the lower one, as on an airliner's panel). */
+  boxable?: boolean;
 }
 
 const SubHead = styled.h4`
@@ -357,19 +371,21 @@ const SubHead = styled.h4`
 `;
 
 /** One legend of a split-legend button: a lamp of its own. */
-export function LegendSection({ title, legend, defaultLabel, defaultColor, ctx, theme, onChange }: LegendProps) {
+export function LegendSection({ title, legend, defaultLabel, defaultColor, ctx, theme, onChange, boxable }: LegendProps) {
   const set = (patch: Partial<Legend>, field: string) => onChange(withPatch(legend, patch), field);
   const onText = (text: string | undefined) => set({ text: text ?? "" }, "text");
   const onColor = (color: string | undefined) => set({ color }, "color");
   const onLit = (litWhen: Condition | undefined) => set({ litWhen }, "litWhen");
   const onBlink = (blinkWhen: Condition | undefined) => set({ blinkWhen }, "blinkWhen");
   const onHeld = (held: boolean) => set({ litWhileHeld: held || undefined }, "litWhileHeld");
+  const onBoxed = (boxed: boolean) => set({ boxed: boxed || undefined }, "boxed");
   const onPending = (pendingMs: number | undefined) => set({ pendingMs: pendingMs || undefined }, "pendingMs");
   return (
     <PanelSection>
       <h3>{title}</h3>
       <TemplateRow label="Legend" value={legend.text} onChange={onText} placeholder="e.g. FAULT" ctx={ctx} maxLength={24} />
       <ColorRow label="Color" value={legend.color} onChange={onColor} theme={theme} defaultLabel={defaultLabel} defaultColor={defaultColor} />
+      {boxable && <CheckField checked={legend.boxed ?? false} onChange={onBoxed} label="Box around the legend" />}
       <CheckField checked={legend.litWhileHeld ?? false} onChange={onHeld} label="Light while held" />
       <SubHead>Lit when</SubHead>
       <ConditionEditor value={legend.litWhen} onChange={onLit} ctx={ctx} emptyText="Not by a condition. Choose a field to light it when…" />
@@ -437,66 +453,6 @@ export function PendingField({ value, onChange }: { value: number | undefined; o
       <h3>Pending after a press</h3>
       <Row label="Timeout (ms)">{(id) => <NumberField id={id} value={value} onChange={onMs} min={0} max={10000} integer placeholder="off" />}</Row>
       <Hint>Shows processing right after a press, until a state's condition changes or this runs out. Gives instant feedback while the game catches up.</Hint>
-    </PanelSection>
-  );
-}
-
-// ---------- Memo lines ----------
-
-interface MemoProps {
-  lines: MemoLine[];
-  defaultColor: string;
-  ctx: ValueContext;
-  theme?: Record<string, string>;
-  onChange: (lines: MemoLine[], field: string) => void;
-}
-
-export function MemoLinesFields({ lines, defaultColor, ctx, theme, onChange }: MemoProps) {
-  const add = () => onChange([...lines, { text: "MEMO" }], "add");
-  return (
-    <>
-      {lines.map((line, i) => (
-        <MemoLineSection key={i} index={i} line={line} lines={lines} defaultColor={defaultColor} ctx={ctx} theme={theme} onChange={onChange} />
-      ))}
-      <PanelSection>
-        {lines.length === 0 && <Hint>No lines yet.</Hint>}
-        <Inline>
-          <PanelButton type="button" onClick={add}>
-            Add a line
-          </PanelButton>
-        </Inline>
-      </PanelSection>
-    </>
-  );
-}
-
-function MemoLineSection({ index, line, lines, defaultColor, ctx, theme, onChange }: MemoProps & { index: number; line: MemoLine }) {
-  const set = (patch: Partial<MemoLine>, field: string) => onChange(replaceAt(lines, index, withPatch(line, patch)), `${index}.${field}`);
-  const onText = (text: string | undefined) => set({ text: text ?? "" }, "text");
-  const onColor = (color: string | undefined) => set({ color }, "color");
-  const onWhen = (when: Condition | undefined) => set({ when }, "when");
-  const up = () => onChange(moveBy(lines, index, -1), "move");
-  const down = () => onChange(moveBy(lines, index, 1), "move");
-  const remove = () => onChange(removeAt(lines, index), "remove");
-  return (
-    <PanelSection>
-      <SectionHead>
-        <h3>Line {index + 1}</h3>
-        <Inline>
-          <PanelButton type="button" onClick={up} disabled={index === 0} aria-label={`Move line ${index + 1} up`}>
-            ↑
-          </PanelButton>
-          <PanelButton type="button" onClick={down} disabled={index === lines.length - 1} aria-label={`Move line ${index + 1} down`}>
-            ↓
-          </PanelButton>
-          <PanelButton type="button" onClick={remove} aria-label={`Remove line ${index + 1}`}>
-            Remove
-          </PanelButton>
-        </Inline>
-      </SectionHead>
-      <TemplateRow label="Text" value={line.text} onChange={onText} placeholder="e.g. PARK BRK" ctx={ctx} />
-      <ColorRow label="Color" value={line.color} onChange={onColor} theme={theme} defaultLabel="Active" defaultColor={defaultColor} />
-      <ConditionEditor value={line.when} onChange={onWhen} ctx={ctx} emptyText="Always shown. Choose a field to show it only when…" />
     </PanelSection>
   );
 }

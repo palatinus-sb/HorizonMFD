@@ -6,11 +6,12 @@ import { themeRef } from "../layout/theme";
 import type { Condition, Legend, SplitButton } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { Hint, PanelSection } from "../editor/controls";
-import { LegendSection } from "../editor/fields";
+import { LegendSection, SteadyField } from "../editor/fields";
 import { base, defineKind, litBy, PUSH_STATES, signatureOf, type EditorProps, type PendingPress, type RendererProps, type Resolved } from "./kind";
+import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
-// The split-legend pushbutton, after the airliner overhead panel: a raised cap around a dark lens
-// with two legends that light on their own. Held, the cap sinks and the lens dims.
+// The split-legend pushbutton, after the airliner overhead panel: the physical keys' bezel around a
+// dark lens with two legends that light on their own. Held, the key sinks and the lens dims.
 
 export const LEGEND_DEFAULTS = { top: themeRef("processing"), bottom: themeRef("standby") } as const;
 
@@ -44,12 +45,14 @@ function legendPending(legend: Legend, half: Half, pending: PendingPress | undef
 
 /**
  * A legend as shown, on its own: lit while held (if asked), blinking for a press or while
- * `blinkWhen` matches, steady while `litWhen` matches, else dark.
+ * `blinkWhen` matches, steady while `litWhen` matches, else dark. With `steady`, a press lights it
+ * without blinking.
  */
-export function legendShown(legend: Legend, half: Half, held: boolean, pending: PendingPress | undefined, ctx: ValueContext): LegendShown {
+export function legendShown(legend: Legend, half: Half, held: boolean, pending: PendingPress | undefined, ctx: ValueContext, steady = false): LegendShown {
   const shown = { text: renderTemplate(legend.text, ctx), color: legend.color ?? LEGEND_DEFAULTS[half] };
   if (held && legend.litWhileHeld) return { ...shown, lit: true, blink: false };
-  if (legendPending(legend, half, pending, ctx) || litBy(legend.blinkWhen, ctx)) return { ...shown, lit: true, blink: true };
+  if (litBy(legend.blinkWhen, ctx)) return { ...shown, lit: true, blink: true };
+  if (legendPending(legend, half, pending, ctx)) return { ...shown, lit: true, blink: !steady };
   return { ...shown, lit: litBy(legend.litWhen, ctx), blink: false };
 }
 
@@ -63,39 +66,11 @@ const blink = keyframes`
   }
 `;
 
-const Cap = styled.div`
-  position: absolute;
-  inset: 2px 2px 5px;
-  box-sizing: border-box;
-  padding: 5px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, #3a3f46, #23272c);
-  box-shadow:
-    0 0 0 1px #15181b,
-    0 3px 0 #15181b,
-    0 5px 10px rgb(0 0 0 / 0.5),
-    inset 0 1px 0 rgb(255 255 255 / 0.12);
-  transition: transform 60ms, box-shadow 60ms;
-
-  &[data-held="true"] {
-    transform: translateY(3px);
-    box-shadow:
-      0 0 0 1px #15181b,
-      0 0 0 #15181b,
-      0 2px 4px rgb(0 0 0 / 0.5),
-      inset 0 1px 0 rgb(255 255 255 / 0.08);
-  }
-  [data-rejected="true"] > & {
-    box-shadow: 0 0 0 2px var(--theme-rejected);
-  }
-`;
-
-const Lens = styled.div`
+/** The lens on the key's face: two legends over each other. */
+const Lens = styled(KeyCap)`
   display: grid;
   grid-template-rows: 1fr 1fr;
-  height: 100%;
   overflow: hidden;
-  border-radius: 2px;
   background: #0b0c0d;
   box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.85);
   transition: filter 60ms;
@@ -132,24 +107,48 @@ const LegendText = styled.span`
   &[data-blink="true"] {
     animation: ${blink} 0.9s steps(1) infinite;
   }
+  /* A boxed legend: a rectangle filling the half, inset evenly by its margin alone, lit with the text (its color follows the text's). */
+  &[data-boxed="true"] {
+    padding: 0;
+  }
+  & > span {
+    display: grid;
+    place-items: center;
+    align-self: stretch;
+    justify-self: stretch;
+    min-width: 0;
+    min-height: 0;
+    margin: max(5px, calc(var(--k) * 0.06));
+    overflow: hidden;
+    box-sizing: border-box;
+    padding: 0 0.3em;
+    border: max(1.5px, calc(var(--k) * 0.016)) solid currentColor;
+    border-radius: 2px;
+    transition: box-shadow 0.12s;
+  }
+  &[data-lit="true"] > span {
+    box-shadow: 0 0 6px var(--c), inset 0 0 4px color-mix(in srgb, var(--c) 50%, transparent);
+  }
 `;
 
-function LegendView({ legend }: { legend: LegendShown }) {
+function LegendView({ legend, boxed }: { legend: LegendShown; boxed: boolean }) {
   return (
-    <LegendText data-lit={legend.lit} data-blink={legend.blink} style={{ "--c": legend.color } as CSSProperties}>
-      {legend.text}
+    <LegendText data-lit={legend.lit} data-blink={legend.blink} data-boxed={boxed || undefined} style={{ "--c": legend.color } as CSSProperties}>
+      {boxed ? <span>{legend.text}</span> : legend.text}
     </LegendText>
   );
 }
 
-function SplitView({ resolved, pressed }: RendererProps<SplitButton, SplitResolved>) {
+function SplitView({ widget, resolved, pressed }: RendererProps<SplitButton, SplitResolved>) {
   return (
-    <Cap data-held={pressed || resolved.state === "pressed"}>
-      <Lens>
-        <LegendView legend={resolved.top} />
-        <LegendView legend={resolved.bottom} />
-      </Lens>
-    </Cap>
+    <KeyFit>
+      <KeyBezel data-fill="true" data-held={pressed || resolved.state === "pressed"}>
+        <Lens>
+          <LegendView legend={resolved.top} boxed={widget.top.boxed ?? false} />
+          <LegendView legend={resolved.bottom} boxed={widget.bottom.boxed ?? false} />
+        </Lens>
+      </KeyBezel>
+    </KeyFit>
   );
 }
 
@@ -159,9 +158,10 @@ function SplitButtonEditor({ widget, ctx, theme, onPatch }: EditorProps<SplitBut
       <PanelSection>
         <h3>Split-legend button</h3>
         <Hint>Two legends, each a lamp of its own: lit while held, blinking for a while after a press or by a condition, or steady by a condition.</Hint>
+        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => onPatch({ steadyProcessing }, "steadyProcessing")} label="Steady after a press (no blinking)" />
       </PanelSection>
       <LegendSection title="Upper legend" legend={widget.top} defaultLabel="Processing" defaultColor={LEGEND_DEFAULTS.top} ctx={ctx} theme={theme} onChange={(top, field) => onPatch({ top }, `top.${field}`)} />
-      <LegendSection title="Lower legend" legend={widget.bottom} defaultLabel="Standby" defaultColor={LEGEND_DEFAULTS.bottom} ctx={ctx} theme={theme} onChange={(bottom, field) => onPatch({ bottom }, `bottom.${field}`)} />
+      <LegendSection title="Lower legend" legend={widget.bottom} defaultLabel="Standby" defaultColor={LEGEND_DEFAULTS.bottom} ctx={ctx} theme={theme} onChange={(bottom, field) => onPatch({ bottom }, `bottom.${field}`)} boxable />
     </>
   );
 }
@@ -207,8 +207,8 @@ export const splitButtonKind = defineKind<SplitButton, SplitResolved>({
     const held = state === "pressed";
     return {
       ...base(state, o),
-      top: legendShown(w.top, "top", held, o.pending, ctx),
-      bottom: legendShown(w.bottom, "bottom", held, o.pending, ctx),
+      top: legendShown(w.top, "top", held, o.pending, ctx, w.steadyProcessing),
+      bottom: legendShown(w.bottom, "bottom", held, o.pending, ctx, w.steadyProcessing),
     };
   },
   Renderer: SplitView,

@@ -165,6 +165,15 @@ describe("split-legend pushbuttons", () => {
     expect(isPendingOver(pending, w, vehicle({ qt: "ON" }, NOW + 3000))).toBe(true);
   });
 
+  it("light steadily after a press when asked to, but still blink by a condition", () => {
+    const w: SplitButton = { ...qt, steadyProcessing: true, top: { ...qt.top, pendingMs: 2000 }, bottom: { ...qt.bottom, pendingMs: 2000 } };
+    const pending = startPending(w, vehicle({ qt: "OFF" }))!;
+    const shown = resolve(w, vehicle({ qt: "OFF" }), { pending });
+    expect(shown.bottom).toMatchObject({ lit: true, blink: false });
+    const spooling = resolve(w, vehicle({ qt: "SPOOLING" }));
+    expect(spooling.top).toMatchObject({ lit: true, blink: true });
+  });
+
   it("have no pending window without a pending time", () => {
     expect(startPending(qt, vehicle({}))).toBeUndefined();
   });

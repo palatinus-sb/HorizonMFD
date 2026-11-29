@@ -7,7 +7,7 @@ import type { InputAction, Rocker, RockerSwitch, TextAlign, WidgetState } from "
 import type { ValueContext } from "../layout/values";
 import { ActionPanel } from "../editor/ActionPanel";
 import { CheckField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { AlignRow, ColorRow, PendingField, TemplateRow, ToggleStateSection } from "../editor/fields";
+import { AlignRow, ColorRow, PendingField, SteadyField, TemplateRow, ToggleStateSection } from "../editor/fields";
 import { replaceAt } from "../editor/listOps";
 import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, type EditorProps, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 
@@ -104,7 +104,7 @@ const Slot = styled.div`
     inset 0 2px 6px rgb(0 0 0 / 0.9);
 
   [data-rejected="true"] & {
-    box-shadow: 0 0 0 max(2px, calc(var(--k) * 0.028)) var(--theme-rejected);
+    box-shadow: 0 0 0 max(2px, calc(var(--k) * 0.028)) var(--press-rejected, var(--theme-rejected));
   }
 `;
 
@@ -145,7 +145,7 @@ const Pip = styled.span`
     background: color-mix(in srgb, var(--pip) 60%, #fff);
     box-shadow: 0 0 calc(var(--k) * 0.06) var(--pip);
   }
-  [data-state="processing"] > * > * > & {
+  [data-blink="true"] > * > * > & {
     animation: ${pipBlink} 0.5s steps(1) infinite;
   }
 `;
@@ -171,7 +171,7 @@ function RockerView({ widget, resolved }: RendererProps<Rocker, RockerResolved>)
     <Fit>
       <Row2 style={vars}>
         {resolved.switches.map((s, i) => (
-          <Switch key={i} data-part={i} data-state={s.state} data-armed={s.armed} style={{ "--pip": s.color } as CSSProperties}>
+          <Switch key={i} data-part={i} data-state={s.state} data-blink={s.state === "processing" && !widget.steadyProcessing} data-armed={s.armed} style={{ "--pip": s.color } as CSSProperties}>
             <Slot>
               <Window>
                 <Pip />
@@ -208,6 +208,7 @@ function RockerEditor({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
         {count === 1 && <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />}
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
         <ColorRow label="On" value={widget.onColor} onChange={(onColor) => onPatch({ onColor }, "onColor")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
+        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => onPatch({ steadyProcessing }, "steadyProcessing")} />
       </PanelSection>
       {widget.switches.map((s, i) => {
         const name = switchName(i, count);
@@ -232,7 +233,7 @@ function RockerEditor({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
             />
             <ToggleStateSection
               title={`${name}: processing`}
-              hint="Checked first; blinks the pip."
+              hint="Checked first; blinks the pip (unless steady)."
               state={s.processing}
               defaultLabel="Processing"
               defaultColor={PROCESSING}

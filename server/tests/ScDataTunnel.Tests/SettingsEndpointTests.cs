@@ -195,6 +195,26 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Exports_a_cached_build()
+    {
+        var cache = _t.App.Services.GetRequiredService<ProtoCache>();
+        cache.Save(BundledProtoSource.DescriptorSet(), new ProtoCacheMeta { Channel = "LIVE", BuildKey = "export-test", Branch = "sc-alpha-4.x", Origin = "extracted", SavedAt = DateTimeOffset.UtcNow });
+
+        var response = await Send(HttpMethod.Get, "/settings/protos/export?channel=LIVE&buildKey=export-test", guard: false);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("sc-telemetry-protos-LIVE-sc-alpha-4.x.zip", response.Content.Headers.ContentDisposition!.FileName!.Trim('"'));
+        using var zip = new ZipArchive(await response.Content.ReadAsStreamAsync(Ct));
+        Assert.Contains(zip.Entries, e => e.FullName == "descriptors.binpb");
+    }
+
+    [Fact]
+    public async Task Exporting_an_uncached_build_is_404()
+    {
+        var response = await Send(HttpMethod.Get, "/settings/protos/export?channel=PTU&buildKey=nope", guard: false);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Reextract_is_a_local_write()
     {
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "/settings/protos/reextract", guard: false)).StatusCode);

@@ -85,6 +85,26 @@ interface Props {
   clearable?: boolean;
 }
 
+const HexInput = styled(Input)`
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+`;
+
+/**
+ * The picked color as a hex code to read or type: #rgb, #rrggbb or with alpha, the # optional. What is
+ * typed is kept while it isn't a whole code yet; leaving the field shows the color again.
+ */
+function HexField({ color, onChange }: { color: string; onChange: (color: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const type = (e: ChangeEvent<HTMLInputElement>) => {
+    const text = e.target.value.trim();
+    setDraft(text);
+    const hex = text.startsWith("#") ? text : `#${text}`;
+    if (HEX.test(hex)) onChange(hex.toLowerCase());
+  };
+  const reset = () => setDraft(null);
+  return <HexInput aria-label="Hex code" value={draft ?? color} onChange={type} onBlur={reset} spellCheck={false} maxLength={9} />;
+}
+
 /** The "Custom" swatch's face when no specific color is chosen: a color wheel. */
 const WHEEL = "conic-gradient(#f44, #fd4, #4f6, #4df, #46f, #f4f, #f44)";
 
@@ -102,7 +122,7 @@ interface ThemeColorPickerProps {
 
 /**
  * One color from a row of swatches: Default, each of the theme's colors (stored as references, so
- * they follow the theme), and Custom (a picker for a specific color). No text box.
+ * they follow the theme), and Custom (a picker for a specific color, with its hex code).
  */
 export function ThemeColorPicker({ value, onChange, theme, defaultLabel, defaultColor }: ThemeColorPickerProps) {
   const [open, setOpen] = useState(false);
@@ -117,6 +137,9 @@ export function ThemeColorPicker({ value, onChange, theme, defaultLabel, default
   const toggleCustom = () => setOpen((o) => !o);
 
   const shownCustom = custom ? resolveColor(custom, theme) : undefined;
+  // The picker starts from the color the widget shows now, so a custom color is a tweak of it.
+  const current = resolveColor(value ?? defaultColor, theme);
+  const pickerColor = shownCustom && HEX.test(shownCustom) ? shownCustom : current && HEX.test(current) ? current : "#58a6ff";
   return (
     <div>
       <Swatches role="group" aria-label="Color">
@@ -157,10 +180,13 @@ export function ThemeColorPicker({ value, onChange, theme, defaultLabel, default
       </Swatches>
       {open && (
         <Popover>
-          <HexAlphaColorPicker color={shownCustom && HEX.test(shownCustom) ? shownCustom : "#58a6ff"} onChange={onChange} />
-          <PanelButton type="button" onClick={toggleCustom}>
-            Done
-          </PanelButton>
+          <HexAlphaColorPicker color={pickerColor} onChange={onChange} />
+          <Inline>
+            <HexField color={pickerColor} onChange={onChange} />
+            <PanelButton type="button" onClick={toggleCustom}>
+              Done
+            </PanelButton>
+          </Inline>
         </Popover>
       )}
     </div>
@@ -217,6 +243,7 @@ export function ColorField({ id, value, onChange, theme, themeSwatches = true, p
       {open && (
         <Popover>
           <HexAlphaColorPicker color={shown && HEX.test(shown) ? shown : "#58a6ff"} onChange={pick} />
+          <HexField color={shown && HEX.test(shown) ? shown : ""} onChange={pick} />
           {offered.length > 0 && (
             <Swatches>
               {offered.map(({ name, color, ref }) => (

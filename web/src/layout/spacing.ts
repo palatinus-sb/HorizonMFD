@@ -30,11 +30,40 @@ export const FRAME_INSET: Record<GroupFrame, number> = {
   plate: 12,
 };
 
+/** Each frame style's own line width, px: the outline, the corner ticks, the hazard stripes' band. None has no line. */
+export const FRAME_BORDER: Record<GroupFrame, number> = {
+  none: 0,
+  line: 1,
+  brackets: 2,
+  chamfer: 1,
+  hazard: 5,
+  plate: 1,
+};
+
+/** The widest `style.borderWidth`, px (as the editor allows). */
+export const MAX_BORDER = 12;
+
+/** px kept between a frame's line and its widgets when the line is wider than the frame style's own. */
+const BORDER_ROOM = 4;
+
+/** A group's line width, px: its own (within 0–MAX_BORDER) or its frame style's. */
+export function borderWidth(group: Pick<Group, "frame" | "style">): number {
+  if (group.frame === "none") return 0;
+  const own = group.style?.borderWidth;
+  return typeof own === "number" && Number.isFinite(own) ? Math.min(MAX_BORDER, Math.max(0, own)) : (FRAME_BORDER[group.frame] ?? FRAME_BORDER.line);
+}
+
 /** The most `style.padding` a group may have, px (as the editor allows). */
 export const MAX_PADDING = 40;
 
-/** The height of a group title, px. */
+/** The height of a group title at its default size, px. */
 export const TITLE_HEIGHT = 14;
+
+/** The height of a group's title, px: grows with the title's font size. */
+export function titleHeight(group: Pick<Group, "font">): number {
+  const size = group.font?.size;
+  return size === undefined ? TITLE_HEIGHT : Math.round((TITLE_HEIGHT * size) / 100);
+}
 
 const sides = (n: number): Sides => ({ top: n, right: n, bottom: n, left: n });
 
@@ -42,16 +71,19 @@ const sides = (n: number): Sides => ({ top: n, right: n, bottom: n, left: n });
  * The room a group takes around its cells: `inset` from the frame line in to its widgets, `outset`
  * from the frame line out (a title on the line sticks out by half its height).
  */
-export function groupRoom(group: Pick<Group, "frame" | "title" | "titlePlacement" | "style">): { inset: Sides; outset: Sides } {
+export function groupRoom(group: Pick<Group, "frame" | "title" | "titlePlacement" | "style" | "font">): { inset: Sides; outset: Sides } {
   const padding = group.style?.padding;
   const own = typeof padding === "number" && Number.isFinite(padding) ? Math.min(MAX_PADDING, Math.max(0, padding)) : undefined;
-  const inset = sides(own ?? FRAME_INSET[group.frame] ?? FRAME_INSET.line);
+  // A wider line than the style's own pushes the widgets in, so it never covers them.
+  const base = FRAME_INSET[group.frame] ?? FRAME_INSET.line;
+  const inset = sides(own ?? Math.max(base, borderWidth(group) + BORDER_ROOM));
   const outset = sides(0);
   if (group.title?.trim()) {
-    const half = TITLE_HEIGHT / 2;
+    const height = titleHeight(group);
+    const half = height / 2;
     switch (group.titlePlacement ?? "top-left") {
       case "inside":
-        inset.top += TITLE_HEIGHT;
+        inset.top += height;
         break;
       case "bottom-left":
         inset.bottom = Math.max(inset.bottom, half);

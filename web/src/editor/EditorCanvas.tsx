@@ -10,7 +10,7 @@ import { themeVars } from "../layout/theme";
 import type { Cell, Layout, Page, Widget, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
-import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
+import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
 import { groupFits, isFree, placeGroup } from "./ops";
 import { draggedKind } from "./Palette";
@@ -342,13 +342,10 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
             {page.groups.map((g) => (
               <EditGroup
                 key={g.id}
-                data-group-id={g.id}
-                data-frame={g.frame}
-                data-title-placement={g.titlePlacement ?? "top-left"}
+                {...groupFrameProps(g)}
                 data-disabled={groupStates.get(g.id) ?? false}
                 data-selected={g.id === selectedGroupId}
                 data-dragging={movingId === g.id || undefined}
-                style={{ ...frameStyle(g), background: g.style?.background, borderColor: g.style?.border }}
               >
                 {g.title && <span>{g.title}</span>}
               </EditGroup>

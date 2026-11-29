@@ -166,6 +166,7 @@ public sealed class AccessControlTests : IAsyncLifetime
         var status = await Body(await Send(HttpMethod.Get, "/pair/status", auth));
         Assert.Equal("paired", status.GetProperty("client").GetString());
         Assert.Equal("Phone", status.GetProperty("name").GetString());
+        Assert.False(string.IsNullOrEmpty(status.GetProperty("deviceId").GetString()));
     }
 
     [Fact]

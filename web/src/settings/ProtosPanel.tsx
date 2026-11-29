@@ -66,7 +66,19 @@ const COLUMNS: TableColumnsType<CachedBuild> = [
   { title: "Cached build", key: "build", render: (_, c) => buildName(c) },
   { title: "From", key: "origin", render: (_, c) => ORIGINS[c.origin] ?? c.origin },
   { title: "Saved", key: "savedAt", render: (_, c) => new Date(c.savedAt).toLocaleString() },
+  {
+    key: "export",
+    render: (_, c) => (
+      <Button size="small" type="link" href={exportUrl(c)} download>
+        Export
+      </Button>
+    ),
+  },
 ];
+
+function exportUrl(build: ProtoBuild): string {
+  return `/settings/protos/export?channel=${encodeURIComponent(build.channel)}&buildKey=${encodeURIComponent(build.buildKey)}`;
+}
 
 /** Settings → Protos: what decodes the telemetry, extracting again, and exporting the .proto files. */
 export function ProtosPanel() {
@@ -137,12 +149,12 @@ export function ProtosPanel() {
                 {info.extracting ? "Extracting…" : "Re-extract now"}
               </Button>
               <Button href="/settings/protos/export" download>
-                Export .proto files
+                Export protos in use
               </Button>
             </Flex>
             <Typography.Text type="secondary">
               Re-extract scans the game's exe again, for when the telemetry looks wrong after a patch. The export is a zip of the .proto files rebuilt from what is in use, plus{" "}
-              <Typography.Text code>descriptors.binpb</Typography.Text> for <Typography.Text code>protoc --descriptor_set_in</Typography.Text>.
+              <Typography.Text code>descriptors.binpb</Typography.Text> for <Typography.Text code>protoc --descriptor_set_in</Typography.Text>. Each cached build below can be exported from its row.
             </Typography.Text>
             {info.cached.length > 0 && (
               <Table<CachedBuild> size="small" rowKey={(c) => `${c.channel}-${c.buildKey}`} columns={COLUMNS} dataSource={info.cached} pagination={false} />

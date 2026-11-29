@@ -1,3 +1,4 @@
+import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import { ArrowLeftOutlined, EditOutlined, FullscreenExitOutlined, FullscreenOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { Button, ConfigProvider, Result, Segmented, Spin, Tooltip } from "antd";
@@ -7,7 +8,7 @@ import { useHub } from "../hub/HubProvider";
 import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { screenSize, useScreenReport } from "../hub/useScreenReport";
-import { aspectMismatch, gridSpace, madeForScreen, needsRotation, rotatedSize, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
+import { madeForAnother, needsRotation, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
 import type { PendingPress } from "../widgets/kind";
 import { isPendingOver, startPending } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
@@ -19,11 +20,11 @@ import { antThemeFor } from "../ui/layoutTheme";
 import { LinkButton } from "../ui/LinkButton";
 import { problemNotice, useNotice, useNotices } from "../ui/notices";
 import { NoticeIndicator } from "../ui/NoticeIndicator";
-import { useClientKind } from "../ui/useClientKind";
+import { useClientKind, usePairStatus } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
 import { connectionProblem } from "./connectionProblem";
-import { hasActions, inputProblem, rejectionMessage } from "./inputStatus";
+import { focusState, hasActions, inputProblem, rejectionMessage } from "./inputStatus";
 import { useCoarsePointer, useFullscreen, useOrientationLock, useViewportSize, useWakeLock } from "./useBrowserFeatures";
 import { useLayout } from "./useLayouts";
 import { ViewerGrid } from "./ViewerGrid";
@@ -80,11 +81,47 @@ const Toolbar = styled.header<{ touch: boolean }>`
   }
 `;
 
-/** Shown while the screen is kept on (useWakeLock). */
-const Awake = styled.span`
+const flash = keyframes`
+  50% { opacity: 0.25; }
+`;
+
+/**
+ * A status pill in the toolbar, colored by `data-tone`: success (SC focused), warning (SC not focused,
+ * presses paused) or info (the screen is kept on).
+ */
+const Pill = styled.span`
   flex: none;
-  color: var(--theme-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
   font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  &[data-tone="success"] {
+    color: var(--theme-success);
+  }
+  &[data-tone="warning"] {
+    color: var(--theme-processing);
+  }
+  &[data-tone="info"] {
+    color: var(--theme-standby);
+  }
+  /* A press was refused because the game isn't focused: the indicator says so instead of a message. */
+  &[data-flash="true"] {
+    animation: ${flash} 0.3s steps(1) 4;
+  }
 `;
 
 const Centered = styled.div`
@@ -143,7 +180,8 @@ export function ViewerPage() {
 
   // A press that didn't reach the game: no pending state (nothing will change in-game), a flash on
   // the widget and a short message saying why.
-  const [rejected, setRejected] = useState<{ widgetId: string; text: string } | null>(null);
+  // `quiet`: refused because the game isn't focused, which the toolbar's indicator shows (no message).
+  const [rejected, setRejected] = useState<{ widgetId: string; text: string; quiet: boolean; at: number } | null>(null);
   // Each rejection is a new object, so a new one shows for the full time.
   useEffect(() => {
     if (!rejected) return;
@@ -157,12 +195,16 @@ export function ViewerPage() {
       delete copy[widget.id];
       return copy;
     });
-    setRejected({ widgetId: widget.id, text: rejectionMessage(reason, detail) });
+    setRejected({ widgetId: widget.id, text: rejectionMessage(reason, detail), quiet: reason === "notFocused" && focusShown, at: Date.now() });
   };
 
   const { connection } = useHub();
-  const dispatcher = connection ? createHubDispatcher(connection, onRejected) : noInput;
   const layoutHasActions = layout ? hasActions(layout) : false;
+  const problem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
+  const connected = !problem || problem.tone === "info";
+  const focus = connected ? focusState(telemetry.status, layoutHasActions) : null;
+  const focusShown = focus !== null;
+  const dispatcher = connection ? createHubDispatcher(connection, onRejected) : noInput;
 
   // Drop pending presses that are over, so they don't linger in state.
   useEffect(() => {
@@ -181,14 +223,11 @@ export function ViewerPage() {
     }
   }, [ctx, layout, pending]);
 
-  const problem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
   // "No data" is only information: whether presses can reach the game still matters.
-  const keysProblem = problem && problem.tone !== "info" ? null : inputProblem(telemetry.status, layoutHasActions);
-  // On the screen it was made for, the layout only letterboxes while browser bars take some of it: no note then.
-  const mismatch =
-    layout?.target &&
-    !madeForScreen(layout.target, screenSize()) &&
-    aspectMismatch(gridSpace(rotated ? rotatedSize(viewport) : viewport), layout.target);
+  const keysProblem = connected ? inputProblem(telemetry.status, layoutHasActions) : null;
+  // On the device it was made for, the layout only letterboxes while browser bars take some of it: no note then.
+  const pairing = usePairStatus();
+  const mismatch = pairing !== null && madeForAnother(layout?.target, screenSize(), pairing.deviceId);
 
   const local = useClientKind() === "local";
 
@@ -200,7 +239,7 @@ export function ViewerPage() {
   useNotice(
     notices,
     "viewer-keys",
-    rejected ? { tone: "error", title: rejected.text } : keysProblem ? { tone: "warning", title: keysProblem } : null,
+    rejected && !rejected.quiet ? { tone: "error", title: rejected.text } : keysProblem ? { tone: "warning", title: keysProblem } : null,
   );
   useNotice(
     notices,
@@ -244,9 +283,18 @@ export function ViewerPage() {
           <LinkButton type="text" icon={<ArrowLeftOutlined />} to="/view" aria-label="All layouts" />
           <strong>{layout?.name ?? id}</strong>
           {wakeLock.held && (
-            <Awake role="img" aria-label="The screen stays on" title="The screen stays on">
-              ☀
-            </Awake>
+            <Tooltip title="The screen stays on while this page is open.">
+              <Pill data-tone="info" role="status">
+                Screen on
+              </Pill>
+            </Tooltip>
+          )}
+          {focus && (
+            <Tooltip title={focus === "focused" ? "Star Citizen is the focused window on the PC: key presses go through." : "Star Citizen isn't the focused window on the PC: key presses are paused."}>
+              <Pill key={rejected?.quiet ? rejected.at : "focus"} data-tone={focus === "focused" ? "success" : "warning"} data-flash={rejected?.quiet || undefined} role="status">
+                {focus === "focused" ? "SC" : "SC not focused"}
+              </Pill>
+            </Tooltip>
           )}
           {local && (
             <LinkButton type="link" icon={<EditOutlined />} to={`/edit/${encodeURIComponent(id)}`}>
@@ -299,7 +347,7 @@ export function ViewerPage() {
           </Centered>
         )}
         {layout && page && layoutStatus === "ready" && (
-          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
+          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} rejectedTone={rejected?.quiet ? "warning" : "error"}dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
         )}
       </Screen>
     </ConfigProvider>

@@ -11,14 +11,24 @@ export function hasActions(layout: Layout): boolean {
 /**
  * Why key presses can't reach the game right now, from the hub's status, or null when they can (or
  * when the layout sends no keys, or the game isn't running: the connection strip covers that).
+ * Focus isn't one: the toolbar shows it all the time (focusState).
  */
 export function inputProblem(status: Status | null, layoutHasActions: boolean): string | null {
   if (!layoutHasActions || !status?.input || !status.game?.running) return null;
   if (!status.input.supported) return "This PC can't send key presses.";
   if (status.input.gameElevated) return "Star Citizen runs as administrator, so Windows blocks key presses. Run SC Data Tunnel as administrator too.";
-  // With the focus check off, presses go to whichever window is in front: nothing to report.
-  if (!status.input.gameFocused && status.input.focusCheck !== false) return "Key presses are paused: Star Citizen isn't the focused window on the PC.";
   return null;
+}
+
+/**
+ * Whether Star Citizen has the PC's focus, for the toolbar's indicator: null when it doesn't matter,
+ * i.e. the focus check is off (presses go to whichever window is in front), the layout sends no keys,
+ * the game isn't running, or presses can't be sent anyway (inputProblem says why).
+ */
+export function focusState(status: Status | null, layoutHasActions: boolean): "focused" | "unfocused" | null {
+  if (!layoutHasActions || !status?.input || !status.game?.running) return null;
+  if (status.input.focusCheck === false || !status.input.supported || status.input.gameElevated) return null;
+  return status.input.gameFocused ? "focused" : "unfocused";
 }
 
 /** What to tell the user when a press didn't go through. */

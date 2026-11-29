@@ -1,8 +1,8 @@
 import styled from "@emotion/styled";
 import { useState } from "react";
 import { renderTemplate } from "../layout/template";
-import type { Label, TextAlign } from "../layout/types";
-import { AlignRow, ColorRow, TemplateHint, TemplateRow, ValueSection } from "../editor/fields";
+import type { Label, TextAlign, VerticalAlign } from "../layout/types";
+import { AlignRow, ColorRow, TemplateHint, TemplateRow, VAlignRow, ValueSection } from "../editor/fields";
 import { PanelSection, Row, SelectField, type Option } from "../editor/controls";
 import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
 import { boundValue } from "./value";
@@ -28,6 +28,7 @@ const MODES: Option<Mode>[] = [
 ];
 
 const JUSTIFY: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
+const ITEMS: Record<VerticalAlign, string> = { top: "flex-start", middle: "center", bottom: "flex-end" };
 
 const Line = styled.div`
   position: absolute;
@@ -35,7 +36,7 @@ const Line = styled.div`
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 0 8px;
+  padding: 4px 8px;
   overflow: hidden;
 `;
 
@@ -56,7 +57,7 @@ interface LabelResolved extends Resolved {
 function LabelView({ widget, resolved }: RendererProps<Label, LabelResolved>) {
   const align = widget.align ?? "center";
   return (
-    <Line style={{ justifyContent: JUSTIFY[align] }}>
+    <Line style={{ justifyContent: JUSTIFY[align], alignItems: ITEMS[widget.valign ?? "middle"] }}>
       <Text style={{ fontSize: `calc(${FONT_SIZES[widget.size ?? "m"]}px * var(--text-scale, 1))`, textAlign: align }} title={resolved.text}>
         {resolved.text}
       </Text>
@@ -83,6 +84,7 @@ function LabelEditor({ widget, ctx, theme, onPatch }: EditorProps<Label>) {
           </>
         )}
         <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />
+        <VAlignRow value={widget.valign} fallback="middle" onChange={(valign) => onPatch({ valign }, "valign")} />
         <Row label="Size">{(id) => <SelectField id={id} value={widget.size ?? "m"} options={SIZES} onChange={(size) => onPatch({ size: size === "m" ? undefined : size }, "size")} />}</Row>
         <ColorRow label="Color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Text" defaultColor="var(--theme-text)" />
       </PanelSection>

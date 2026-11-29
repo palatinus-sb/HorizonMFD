@@ -3,18 +3,32 @@ import type { PairStatus } from "../devices/types";
 
 export type ClientKind = PairStatus["client"];
 
-let cached: Promise<ClientKind> | null = null;
+let cached: Promise<PairStatus | null> | null = null;
 
 /** Who this browser is to the server (GET /pair/status), asked once per page load. */
-function fetchClientKind(): Promise<ClientKind> {
+function fetchPairStatus(): Promise<PairStatus | null> {
   cached ??= fetch("/pair/status", { cache: "no-store" })
     .then((res) => (res.ok ? (res.json() as Promise<PairStatus>) : Promise.reject(new Error(`HTTP ${res.status}`))))
-    .then((body) => body.client)
     .catch(() => {
       cached = null;
-      return "anonymous" as const;
+      return null;
     });
   return cached;
+}
+
+/** This browser's pairing (GET /pair/status), null until known or when it can't be asked. */
+export function usePairStatus(): PairStatus | null {
+  const [status, setStatus] = useState<PairStatus | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPairStatus().then((s) => {
+      if (!cancelled) setStatus(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return status;
 }
 
 /**
@@ -25,8 +39,8 @@ export function useClientKind(): ClientKind | null {
   const [kind, setKind] = useState<ClientKind | null>(null);
   useEffect(() => {
     let cancelled = false;
-    void fetchClientKind().then((k) => {
-      if (!cancelled) setKind(k);
+    void fetchPairStatus().then((s) => {
+      if (!cancelled) setKind(s?.client ?? "anonymous");
     });
     return () => {
       cancelled = true;

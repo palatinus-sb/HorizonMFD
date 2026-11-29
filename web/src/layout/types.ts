@@ -107,6 +107,12 @@ export interface ToggleState {
   animation?: Animation;
 }
 
+/** A button that can show processing steadily instead of blinking. */
+interface SteadyOption {
+  /** Processing (or a pending press) shows lit steadily instead of blinking. */
+  steadyProcessing?: boolean;
+}
+
 /** A touchscreen button: an unfilled box whose frame lights while held, active or processing. */
 export interface TouchButton extends WidgetBase, Texted, Control, InGameState {
   kind: "touch-button";
@@ -122,7 +128,7 @@ export interface TouchButton extends WidgetBase, Texted, Control, InGameState {
 }
 
 /** A cockpit key with a glowing frame inside its cap (lit when held, active or processing). */
-export interface LitKey extends WidgetBase, Texted, Control, InGameState {
+export interface LitKey extends WidgetBase, Texted, Control, InGameState, SteadyOption {
   kind: "lit-key";
   label: string;
   sublabel?: string;
@@ -135,7 +141,7 @@ export interface LitKey extends WidgetBase, Texted, Control, InGameState {
 }
 
 /** A cockpit key after an airliner's autopilot panel: the legend, and a light under it that shows the state. */
-export interface ApKey extends WidgetBase, Texted, Control, InGameState {
+export interface ApKey extends WidgetBase, Texted, Control, InGameState, SteadyOption {
   kind: "ap-key";
   label: string;
   /** LED cells (default) or one rounded bar. */
@@ -157,7 +163,7 @@ export interface RockerSwitch extends Control, InGameState {
 }
 
 /** One or two rocker switches in a glowing slot, each with its own action and state. */
-export interface Rocker extends WidgetBase, Texted {
+export interface Rocker extends WidgetBase, Texted, SteadyOption {
   kind: "rocker";
   switches: RockerSwitch[];
   /** Where a single switch sits in the cell. Default: center. */
@@ -181,21 +187,29 @@ export interface Legend {
   litWhileHeld?: boolean;
   /** ms: blink after a press until this runs out or this legend's conditions change. */
   pendingMs?: number;
+  /** A rectangle around the text, lit with it. */
+  boxed?: boolean;
 }
 
 /** A cockpit pushbutton with two legends, each lit on its own. */
-export interface SplitButton extends WidgetBase, Texted, Control {
+export interface SplitButton extends WidgetBase, Texted, Control, SteadyOption {
   kind: "split-button";
   top: Legend;
   bottom: Legend;
 }
 
-/** A lamp: a bar on the leading edge that lights. */
+/** A lamp: a bar on one edge that lights. */
 export interface EdgeLamp extends WidgetBase, Texted {
   kind: "edge-lamp";
   label: string;
   sublabel?: string;
   lit?: Condition;
+  /** The side the bar is on; the text aligns to it. Default: left. */
+  edge?: EdgeSide;
+  /** How long the bar is: unset follows the cell, "content" the text, a number is a percentage of the side. */
+  edgeLength?: "content" | number;
+  /** The bar's thickness in px. Default: 4. */
+  edgeWidth?: number;
   /** Default: the theme's active color. */
   color?: string;
 }
@@ -298,6 +312,8 @@ export interface Label extends WidgetBase, Texted {
   text: string;
   source?: DataBinding;
   align?: TextAlign;
+  /** Where the line sits in its cell. Default: middle. */
+  valign?: VerticalAlign;
   size?: "s" | "m" | "l" | "xl";
   color?: string;
 }
@@ -310,6 +326,10 @@ export type WidgetKind = Widget["kind"];
 export type WidgetOwn<W extends Widget> = Omit<W, "id" | "position" | "kind">;
 
 export type TextAlign = "left" | "center" | "right";
+
+export type VerticalAlign = "top" | "middle" | "bottom";
+
+export type EdgeSide = "left" | "right" | "top" | "bottom";
 
 /**
  * A widget icon: an image uploaded to the PC, by name
@@ -377,7 +397,14 @@ export interface Group {
   title?: string;
   titlePlacement?: "top-left" | "top-center" | "bottom-left" | "inside";
   frame: GroupFrame;
-  style?: { background?: string; border?: string; padding?: number };
+  /** `borderWidth`: px, the frame's line (or stripes, or ticks); unset is the frame style's own (FRAME_BORDER). */
+  style?: { background?: string; border?: string; borderWidth?: number; padding?: number };
+  /** The title's font: unset parts follow the layout's family and the default size (100 %). */
+  font?: TextFont;
+  /** Default: the theme's dim text. */
+  titleColor?: string;
+  /** The title in capitals, letter-spaced, as stenciled on a panel. */
+  titleUpper?: boolean;
   /** Dims the group and ignores presses inside it. */
   disabledWhen?: Condition;
 }

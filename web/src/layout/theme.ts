@@ -6,7 +6,7 @@ import type { Layout } from "./types";
 // widgets refer to them as `var(--theme-<key>)`, so changing a theme color recolors every widget
 // that uses it.
 
-export const THEME_ROLES = ["background", "frame", "text", "muted", "standby", "active", "processing", "rejected"] as const;
+export const THEME_ROLES = ["background", "frame", "text", "muted", "standby", "active", "processing", "rejected", "success"] as const;
 export type ThemeRole = (typeof THEME_ROLES)[number];
 
 export const ROLE_LABELS: Record<ThemeRole, string> = {
@@ -18,15 +18,17 @@ export const ROLE_LABELS: Record<ThemeRole, string> = {
   active: "Active",
   processing: "Processing",
   rejected: "Not sent",
+  success: "Available",
 };
 
 /**
  * The colors a layout without a theme draws with. Widget fills and borders aren't theme colors: each
  * widget design decides its own. Standby is a button state's default color; active is also the viewer's
- * highlight (ui/layoutTheme.ts).
+ * highlight (ui/layoutTheme.ts). Success is a green for "available" or "done" states, for widgets that
+ * choose it.
  */
 export const DEFAULT_THEME: Record<ThemeRole, string> = {
-  background: "#0b0e12",
+  background: "#07090c",
   frame: "#3a434f",
   text: "#e6edf3",
   muted: "#9aa5b1",
@@ -34,6 +36,7 @@ export const DEFAULT_THEME: Record<ThemeRole, string> = {
   active: "#3dd68c",
   processing: "#f5a524",
   rejected: "#f85149",
+  success: "#3fcf8e",
 };
 
 /** Theme keys: roles and named colors. */

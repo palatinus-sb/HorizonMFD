@@ -71,7 +71,7 @@ export function normalizeFont(raw: unknown, where: string, warnings: string[]): 
   return cleanFont({ family: typeof family === "string" ? family : undefined, size: typeof size === "number" ? size : undefined });
 }
 
-function vars(font: TextFont | undefined, prefix: "layout" | "widget"): Record<string, string | number> {
+function vars(font: TextFont | undefined, prefix: "layout" | "widget" | "group"): Record<string, string | number> {
   const out: Record<string, string | number> = {};
   if (font?.family) out[`--${prefix}-font`] = font.family;
   if (font?.size !== undefined) out[`--${prefix}-text-scale`] = font.size / 100;
@@ -81,6 +81,11 @@ function vars(font: TextFont | undefined, prefix: "layout" | "widget"): Record<s
 /** The layout's font as CSS variables, for a root element's style (next to themeVars). */
 export function layoutFontVars(font: TextFont | undefined): CSSProperties {
   return vars(font, "layout") as CSSProperties;
+}
+
+/** A group title's font as CSS variables, for its frame. */
+export function groupFontVars(font: TextFont | undefined): CSSProperties {
+  return vars(font, "group") as CSSProperties;
 }
 
 /** A widget's own font as CSS variables, for its cell. */

@@ -41,6 +41,8 @@ export interface PairStatus {
   client: "local" | "paired" | "anonymous";
   /** This device's name, when paired. */
   name: string | null;
+  /** This device's id, when paired: layouts made for it carry it (LayoutTarget.deviceId). */
+  deviceId: string | null;
   /** A default name from the browser's User-Agent. */
   suggestedName: string;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRAME_INSET, groupRoom, pageGutters, TITLE_HEIGHT } from "./spacing";
+import { borderWidth, FRAME_INSET, groupRoom, MAX_BORDER, pageGutters, TITLE_HEIGHT, titleHeight } from "./spacing";
 import type { Group } from "./types";
 
 const grid = { columns: 8, rows: 4, gap: 8 };
@@ -58,5 +58,24 @@ describe("pageGutters", () => {
     const { rows } = pageGutters(grid, [group("a", 0, 1, 2, 1, { title: "FLIGHT" })]);
     expect(rows[1]).toBe(8 + TITLE_HEIGHT / 2 + Math.max(6, TITLE_HEIGHT / 2));
     expect(rows[2]).toBe(8 + 6);
+  });
+
+  it("makes room for a bigger title font", () => {
+    expect(titleHeight({})).toBe(TITLE_HEIGHT);
+    expect(titleHeight({ font: { size: 200 } })).toBe(TITLE_HEIGHT * 2);
+    const big = groupRoom({ frame: "line", title: "BIG", titlePlacement: "inside", font: { size: 150 } });
+    expect(big.inset.top).toBe(6 + Math.round(TITLE_HEIGHT * 1.5));
+  });
+
+  it("takes a frame's own line width, and keeps the widgets clear of a wide one", () => {
+    expect(borderWidth({ frame: "line" })).toBe(1);
+    expect(borderWidth({ frame: "hazard" })).toBe(5);
+    expect(borderWidth({ frame: "line", style: { borderWidth: 3 } })).toBe(3);
+    expect(borderWidth({ frame: "line", style: { borderWidth: 99 } })).toBe(MAX_BORDER);
+    expect(borderWidth({ frame: "none", style: { borderWidth: 3 } })).toBe(0);
+    expect(groupRoom({ frame: "line", style: { borderWidth: 2 } }).inset.left).toBe(FRAME_INSET.line);
+    expect(groupRoom({ frame: "line", style: { borderWidth: 10 } }).inset.left).toBe(14);
+    // Padding set by hand wins.
+    expect(groupRoom({ frame: "line", style: { borderWidth: 10, padding: 3 } }).inset.left).toBe(3);
   });
 });

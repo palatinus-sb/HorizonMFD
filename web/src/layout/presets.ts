@@ -5,7 +5,7 @@ import { getPath, type ValueContext } from "./values";
 // Theme presets after the game's ship manufacturers, and matching a layout to the ship the player sits in.
 //
 // CIG publishes no per-manufacturer HUD palette, so each one is read off in-game MFD screenshots:
-// - RSI (Galaxy): dark blue-grey, light blue, near-white when on, orange accents (processing).
+// - RSI (Galaxy): dark blue-grey, blue, near-white when on, orange accents (processing).
 // - Drake: monochrome amber, cream when on, a green status LED.
 // - Aegis: slate, ice cyan, yellow when on; its red physical switches give the not-sent color.
 // - Anvil (Paladin): dark teal, mint, yellow when on.
@@ -20,7 +20,8 @@ import { getPath, type ValueContext } from "./values";
 // - Esperia (Talon): red-lit, lavender-white when on, an orange-red holographic switch panel.
 // - Banu: red-orange, yellow when on, cyan edge glow.
 // - Mirai: coral-pink, periwinkle when on, cyan accents.
-// Colors a screenshot doesn't show (often processing or not sent) are picked to stand apart from the rest.
+// Colors a screenshot doesn't show (often processing, not sent and success) are picked to stand apart from the rest.
+// Backgrounds are kept near black so lit colors stand out.
 
 export interface ThemePreset {
   id: string;
@@ -44,27 +45,28 @@ function roles(
   active: string,
   processing: string,
   rejected: string,
+  success: string,
 ): Roles {
-  return { background, frame, text, muted, standby, active, processing, rejected };
+  return { background, frame, text, muted, standby, active, processing, rejected, success };
 }
 
 export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: "default", name: "Default", roles: DEFAULT_THEME, match: [] },
-  { id: "rsi", name: "RSI", match: ["rsi", "roberts space"], roles: roles("#141a24", "#3c4a60", "#e8eef8", "#8a98ae", "#a8c4f0", "#e2ebff", "#f08a2a", "#ff4a3d") },
-  { id: "drake", name: "Drake", match: ["drake", "drak"], roles: roles("#140e08", "#5a3a1e", "#f5d6a8", "#8a6a48", "#f2a04e", "#ffdcae", "#6fd36a", "#ff4a3d") },
-  { id: "aegis", name: "Aegis", match: ["aegis", "aegs"], roles: roles("#121920", "#36444f", "#eef3f6", "#7f8c96", "#6cd2ea", "#f2e64a", "#f0a040", "#e8303e") },
-  { id: "anvil", name: "Anvil", match: ["anvil", "anvl"], roles: roles("#0b1513", "#2c4a44", "#d8f5ea", "#5f8a80", "#3fdcae", "#e6d84a", "#ff9a3c", "#ff4a3d") },
-  { id: "origin", name: "Origin", match: ["origin", "orig"], roles: roles("#08121c", "#2a4560", "#eef4fa", "#7f92a8", "#4aa8ff", "#f0e84a", "#ff8a3c", "#ff4a5a") },
-  { id: "misc", name: "MISC", match: ["misc", "musashi"], roles: roles("#12110d", "#4a4434", "#eadcbc", "#7d7260", "#c9a95e", "#3fc4a8", "#e6f7f2", "#ff4a3d") },
-  { id: "crusader", name: "Crusader", match: ["crusader", "crus"], roles: roles("#0a1220", "#2a3c58", "#e6eefb", "#7f93ad", "#4a9cf0", "#e6ecff", "#f5b942", "#ff4a5a") },
-  { id: "argo", name: "ARGO", match: ["argo"], roles: roles("#070605", "#6a3618", "#f2ece4", "#8a817a", "#ff6a24", "#d8c63a", "#4fd18b", "#ff3b30") },
-  { id: "consolidated-outland", name: "Consolidated Outland", match: ["consolidated outland", "cnou"], roles: roles("#161c21", "#3a4650", "#eef2f4", "#8e9aa3", "#34c6d4", "#ece44c", "#f0a040", "#ff4a3d") },
-  { id: "greycat", name: "Greycat", match: ["greycat", "grin"], roles: roles("#121513", "#3a4a40", "#e8f2ec", "#7f8f86", "#7fdca0", "#e8b030", "#4fd8e8", "#e8403e") },
-  { id: "aopoa", name: "Aopoa", match: ["aopoa", "xnaa"], roles: roles("#071a1e", "#1f5458", "#e2fbfb", "#6a9aa0", "#3fe6e6", "#ff6a5a", "#e6fbff", "#ffd23f") },
-  { id: "gatac", name: "Gatac", match: ["gatac", "gama"], roles: roles("#0c0816", "#4a3690", "#ece8ff", "#8f86b0", "#8a64ff", "#f2dc4a", "#4fd8ff", "#ff3048") },
-  { id: "esperia", name: "Esperia", match: ["esperia", "espr"], roles: roles("#0e0808", "#5a2224", "#f2eef0", "#9a8288", "#e8343e", "#dcd8f4", "#ff6a3c", "#ffd23f") },
-  { id: "banu", name: "Banu", match: ["banu"], roles: roles("#0e0605", "#5a2018", "#ffe2d4", "#9a6a5e", "#ff4a30", "#e8d04a", "#4fd8e8", "#c07cff") },
-  { id: "mirai", name: "Mirai", match: ["mirai", "mrai"], roles: roles("#0c0d13", "#3a3446", "#f2f0f6", "#8c8a9a", "#f0587a", "#8f8cf0", "#4fd8e0", "#ffd23f") },
+  { id: "rsi", name: "RSI", match: ["rsi", "roberts space"], roles: roles("#0c1016", "#3c4a60", "#e8eef8", "#8a98ae", "#5a84c8", "#eef4ff", "#f08a2a", "#ff4a3d", "#4fd8a0") },
+  { id: "drake", name: "Drake", match: ["drake", "drak"], roles: roles("#0c0805", "#5a3a1e", "#f5d6a8", "#8a6a48", "#f2a04e", "#ffdcae", "#6fd36a", "#ff4a3d", "#a6d65a") },
+  { id: "aegis", name: "Aegis", match: ["aegis", "aegs"], roles: roles("#0b0f13", "#36444f", "#eef3f6", "#7f8c96", "#6cd2ea", "#f2e64a", "#f0a040", "#e8303e", "#4fe0a0") },
+  { id: "anvil", name: "Anvil", match: ["anvil", "anvl"], roles: roles("#070d0b", "#2c4a44", "#d8f5ea", "#5f8a80", "#3fdcae", "#e6d84a", "#ff9a3c", "#ff4a3d", "#6be36b") },
+  { id: "origin", name: "Origin", match: ["origin", "orig"], roles: roles("#050b11", "#2a4560", "#eef4fa", "#7f92a8", "#4aa8ff", "#f0e84a", "#ff8a3c", "#ff4a5a", "#4fe08a") },
+  { id: "misc", name: "MISC", match: ["misc", "musashi"], roles: roles("#0b0a08", "#4a4434", "#eadcbc", "#7d7260", "#c9a95e", "#3fc4a8", "#e6f7f2", "#ff4a3d", "#8fd45a") },
+  { id: "crusader", name: "Crusader", match: ["crusader", "crus"], roles: roles("#060b13", "#2a3c58", "#e6eefb", "#7f93ad", "#4a9cf0", "#e6ecff", "#f5b942", "#ff4a5a", "#4fdc96") },
+  { id: "argo", name: "ARGO", match: ["argo"], roles: roles("#040403", "#6a3618", "#f2ece4", "#8a817a", "#ff6a24", "#d8c63a", "#4fd18b", "#ff3b30", "#8fd84a") },
+  { id: "consolidated-outland", name: "Consolidated Outland", match: ["consolidated outland", "cnou"], roles: roles("#0d1114", "#3a4650", "#eef2f4", "#8e9aa3", "#34c6d4", "#ece44c", "#f0a040", "#ff4a3d", "#4fe08a") },
+  { id: "greycat", name: "Greycat", match: ["greycat", "grin"], roles: roles("#0b0d0b", "#3a4a40", "#e8f2ec", "#7f8f86", "#7fdca0", "#e8b030", "#4fd8e8", "#e8403e", "#5fe070") },
+  { id: "aopoa", name: "Aopoa", match: ["aopoa", "xnaa"], roles: roles("#041012", "#1f5458", "#e2fbfb", "#6a9aa0", "#3fe6e6", "#ff6a5a", "#e6fbff", "#ffd23f", "#5ff0a0") },
+  { id: "gatac", name: "Gatac", match: ["gatac", "gama"], roles: roles("#07050d", "#4a3690", "#ece8ff", "#8f86b0", "#8a64ff", "#f2dc4a", "#4fd8ff", "#ff3048", "#5fe8a0") },
+  { id: "esperia", name: "Esperia", match: ["esperia", "espr"], roles: roles("#080505", "#5a2224", "#f2eef0", "#9a8288", "#e8343e", "#dcd8f4", "#ff6a3c", "#ffd23f", "#6fd88a") },
+  { id: "banu", name: "Banu", match: ["banu"], roles: roles("#080403", "#5a2018", "#ffe2d4", "#9a6a5e", "#ff4a30", "#e8d04a", "#4fd8e8", "#c07cff", "#8fe05a") },
+  { id: "mirai", name: "Mirai", match: ["mirai", "mrai"], roles: roles("#07080b", "#3a3446", "#f2f0f6", "#8c8a9a", "#f0587a", "#8f8cf0", "#4fd8e0", "#ffd23f", "#5fe0b0") },
 ];
 
 /** The text's words, lowercase: "DRAK_Cutlass_Black" → drak cutlass black. */
@@ -95,10 +97,15 @@ export function vehicleMatch(ctx: ValueContext): VehicleMatch {
     const v = getPath(data, path);
     return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
   };
-  const manufacturer = text("manufacturer");
-  const className = text("class_name");
-  const preset = presetForManufacturer(manufacturer) ?? presetForManufacturer(className);
-  return { source: manufacturer ?? className, preset };
+  // The section is a VehicleFrame: the ship's identity is under `state`. Top-level fields are read too,
+  // for proto sources that flatten it.
+  const field = (name: string) => text(`state.${name}`) ?? text(name);
+  const candidates = [field("manufacturer"), field("class_name"), field("name")].filter((t) => t !== undefined);
+  for (const source of candidates) {
+    const preset = presetForManufacturer(source);
+    if (preset) return { source, preset };
+  }
+  return { source: candidates[0], preset: undefined };
 }
 
 /**

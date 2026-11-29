@@ -5,7 +5,7 @@ import { renderTemplate } from "../layout/template";
 import type { Memo } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { Hint, PanelSection } from "../editor/controls";
-import { MemoLinesFields } from "../editor/fields";
+import { MemoLinesFields } from "../editor/MemoLinesFields";
 import { LAMP_COLOR } from "./edgeLamp";
 import { base, defineKind, type EditorProps, type Resolved } from "./kind";
 

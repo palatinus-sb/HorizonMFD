@@ -131,11 +131,11 @@ export function EditorListPage() {
   const openCreate = () => setCreating(true);
   const closeCreate = () => setCreating(false);
   // The modal stays open on a failure, with what was entered, so it can be tried again.
-  const create = async ({ name, screen, grid }: NewLayoutRequest) => {
+  const create = async ({ name, screen, grid, device }: NewLayoutRequest) => {
     if (!layouts) return;
     setBusy(true);
     setError(null);
-    const layout = newLayoutFor("", name, { ...screen, orientation: orientationOf(screen) }, grid);
+    const layout = newLayoutFor("", name, { ...screen, orientation: orientationOf(screen), ...device }, grid);
     const saved = await settle(() => saveAsNew(layout, taken));
     setBusy(false);
     if (saved.ok) {

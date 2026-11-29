@@ -6,8 +6,9 @@ import { themeRef } from "../layout/theme";
 import type { ApKey, LitKey, ToggleState, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { CheckField, Hint, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { ColorRow, PendingField, TemplateHint, TemplateRow, ToggleStateSection } from "../editor/fields";
+import { ColorRow, PendingField, SteadyField, TemplateHint, TemplateRow, ToggleStateSection } from "../editor/fields";
 import { base, CONTROL_STATES, controlState, defineKind, pendingOn, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
 // The physical cockpit keys (docs/physical-button-concepts/, 01–03): a square key in a bezel,
 // sized to its cell. Both press keys and, given Active / Processing conditions, show the in-game
@@ -34,52 +35,13 @@ function keyText(w: LitKey | ApKey, look: ToggleState | undefined, ctx: ValueCon
 
 // ---------- The key: bezel and cap ----------
 
-/** Fits the key in its cell: --k is the key's side. */
-const Fit = styled.div`
-  position: absolute;
-  inset: 3px;
-  display: grid;
-  place-items: center;
-  container-type: size;
-`;
-
-const Bezel = styled.div`
-  --k: min(100cqw, 100cqh);
-  position: relative;
-  box-sizing: border-box;
-  width: var(--k);
-  height: var(--k);
-  padding: calc(var(--k) * 0.06);
-  border-radius: calc(var(--k) * 0.07);
-  background: linear-gradient(180deg, #2a2e33, #15171a);
-  box-shadow: 0 0 0 1px #050607, 0 calc(var(--k) * 0.045) 0 #050607, 0 calc(var(--k) * 0.08) calc(var(--k) * 0.14) rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.1);
-  transition: transform 70ms, box-shadow 70ms;
-
-  &[data-held="true"] {
-    transform: translateY(calc(var(--k) * 0.035));
-    box-shadow: 0 0 0 1px #050607, 0 calc(var(--k) * 0.01) 0 #050607, 0 2px 4px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.06);
-  }
-  /* A press that didn't reach the game (the cell's data-rejected). */
-  [data-rejected="true"] & {
-    box-shadow: 0 0 0 2px var(--theme-rejected);
-  }
-`;
-
-const Cap = styled.div`
-  position: relative;
-  height: 100%;
-  border-radius: 3px;
-  background: radial-gradient(circle at 50% 30%, #1c1f23, #0c0d0f);
-  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.8);
-`;
-
 function Key({ held, children }: { held: boolean; children: ReactNode }) {
   return (
-    <Fit>
-      <Bezel data-held={held}>
-        <Cap>{children}</Cap>
-      </Bezel>
-    </Fit>
+    <KeyFit>
+      <KeyBezel data-held={held}>
+        <KeyCap>{children}</KeyCap>
+      </KeyBezel>
+    </KeyFit>
   );
 }
 
@@ -122,7 +84,7 @@ const Frame = styled.div`
     border-color: color-mix(in srgb, var(--widget-color) 85%, white);
     box-shadow: 0 0 calc(var(--k) * 0.1) var(--widget-color), inset 0 0 calc(var(--k) * 0.1) color-mix(in srgb, var(--widget-color) 60%, transparent);
   }
-  &[data-on="true"][data-state="processing"]:not([data-lit-legend="true"]) {
+  &[data-blink="true"]:not([data-lit-legend="true"]) {
     animation: ${pulse} 0.9s ease-in-out infinite;
   }
   & > span {
@@ -138,16 +100,16 @@ const Frame = styled.div`
     color: color-mix(in srgb, var(--widget-color) 40%, white);
     text-shadow: 0 0 calc(var(--k) * 0.1) var(--widget-color);
   }
-  &[data-lit-legend="true"][data-state="processing"] > span {
+  &[data-lit-legend="true"][data-blink="true"] > span {
     animation: ${legendBlink} 0.5s steps(1) infinite;
   }
 `;
 
-function LitKeyView({ resolved, pressed }: RendererProps<LitKey, KeyResolved & { litLegend: boolean }>) {
+function LitKeyView({ widget, resolved, pressed }: RendererProps<LitKey, KeyResolved & { litLegend: boolean }>) {
   const held = pressed || resolved.state === "pressed";
   return (
     <Key held={held}>
-      <Frame data-on={resolved.state !== "idle"} data-state={resolved.state} data-lit-legend={resolved.litLegend}>
+      <Frame data-on={resolved.state !== "idle"} data-blink={blinks(widget, resolved)} data-lit-legend={resolved.litLegend}>
         <LegendText>
           {resolved.label}
           {resolved.sublabel && (
@@ -160,6 +122,11 @@ function LitKeyView({ resolved, pressed }: RendererProps<LitKey, KeyResolved & {
       </Frame>
     </Key>
   );
+}
+
+/** Whether the key's light blinks: processing, unless it is asked to stay steady. */
+function blinks(widget: LitKey | ApKey, resolved: Resolved): boolean {
+  return resolved.state === "processing" && !widget.steadyProcessing;
 }
 
 /** Active / Processing / Pending, as on the touch button. */
@@ -191,6 +158,9 @@ function StateSections<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, 
         sublabel={sublabel}
       />
       <PendingField value={widget.pendingTimeoutMs} onChange={(pendingTimeoutMs) => patch({ pendingTimeoutMs }, "pendingTimeoutMs")} />
+      <PanelSection>
+        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => patch({ steadyProcessing }, "steadyProcessing")} />
+      </PanelSection>
     </>
   );
 }
@@ -286,7 +256,7 @@ const Light = styled.span`
     background: color-mix(in srgb, var(--widget-color) 60%, #fff);
     box-shadow: 0 0 calc(var(--k) * 0.07) var(--widget-color);
   }
-  &[data-on="true"][data-state="processing"] {
+  &[data-on="true"][data-blink="true"] {
     animation: ${lightBlink} 0.5s steps(1) infinite;
   }
 `;
@@ -297,7 +267,7 @@ function ApKeyView({ widget, resolved, pressed }: RendererProps<ApKey, KeyResolv
   return (
     <Key held={held}>
       <ApLegend>{resolved.label}</ApLegend>
-      <Light data-light={widget.light ?? "checker"} data-on={on} data-state={resolved.state} />
+      <Light data-light={widget.light ?? "checker"} data-on={on} data-blink={blinks(widget, resolved)} />
     </Key>
   );
 }

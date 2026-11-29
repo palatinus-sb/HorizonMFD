@@ -2,8 +2,8 @@ import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { Size } from "../layout/fit";
-import { widgetFontVars } from "../layout/fonts";
-import { groupRoom, TITLE_HEIGHT, type Gutters } from "../layout/spacing";
+import { groupFontVars, widgetFontVars } from "../layout/fonts";
+import { borderWidth, groupRoom, titleHeight, type Gutters } from "../layout/spacing";
 import type { Resolved } from "../widgets/kind";
 import type { Cell, Group, Widget } from "../layout/types";
 
@@ -36,13 +36,91 @@ export const CellOutline = styled.div`
   border-radius: 6px;
 `;
 
-/** A group's frame: its cells grown by its inset (frameStyle), in the room the gutters keep for it. */
+/**
+ * A group's frame: its cells grown by its inset (frameStyle), in the room the gutters keep for it.
+ * Each frame style (data-frame) draws in --c (the frame color), --bw wide (its line), with --fill
+ * (the fill) when set; the looks are the ones in docs/button-concepts/overview.html.
+ */
 export const GroupFrame = styled.div`
+  --c: var(--frame-c, var(--theme-frame));
   position: relative;
   box-sizing: border-box;
-  border: 1px solid var(--theme-frame);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.02);
+
+  &[data-frame="line"] {
+    border: var(--bw) solid var(--c);
+    background: var(--fill, rgba(255, 255, 255, 0.02));
+  }
+  &[data-frame="none"] {
+    border-radius: 10px;
+    background: var(--fill, color-mix(in srgb, var(--c) 14%, transparent));
+  }
+  /* Cut corners: the outline is a clipped layer with the inside over it, --bw in. */
+  &[data-frame="chamfer"] {
+    border-radius: 0;
+  }
+  &[data-frame="chamfer"]::before,
+  &[data-frame="chamfer"]::after {
+    content: "";
+    position: absolute;
+    clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  }
+  &[data-frame="chamfer"]::before {
+    inset: 0;
+    background: var(--c);
+  }
+  &[data-frame="chamfer"]::after {
+    --cut: calc(14px - var(--bw) * 0.414);
+    inset: var(--bw);
+    clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut));
+    background:
+      linear-gradient(var(--fill, transparent) 0 0),
+      linear-gradient(180deg, color-mix(in srgb, var(--c) 10%, var(--theme-background)), var(--theme-background) 70%);
+  }
+  /* Corner ticks. */
+  &[data-frame="brackets"] {
+    border-radius: 0;
+    background-color: var(--fill, color-mix(in srgb, var(--c) 4%, transparent));
+    background-image:
+      linear-gradient(var(--c) 0 0), linear-gradient(var(--c) 0 0), linear-gradient(var(--c) 0 0), linear-gradient(var(--c) 0 0),
+      linear-gradient(var(--c) 0 0), linear-gradient(var(--c) 0 0), linear-gradient(var(--c) 0 0), linear-gradient(var(--c) 0 0);
+    --tick: calc(16px + var(--bw));
+    background-size:
+      var(--tick) var(--bw), var(--bw) var(--tick), var(--tick) var(--bw), var(--bw) var(--tick),
+      var(--tick) var(--bw), var(--bw) var(--tick), var(--tick) var(--bw), var(--bw) var(--tick);
+    background-position: top left, top left, top right, top right, bottom left, bottom left, bottom right, bottom right;
+    background-repeat: no-repeat;
+  }
+  /* A metal panel with a screw in each corner. */
+  &[data-frame="plate"] {
+    border: var(--bw) solid color-mix(in srgb, var(--c) 45%, transparent);
+    background:
+      linear-gradient(var(--fill, transparent) 0 0),
+      linear-gradient(180deg, color-mix(in srgb, var(--c) 18%, #1a2028), color-mix(in srgb, var(--c) 8%, #0d1015));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 0 rgb(0 0 0 / 0.6), 0 6px 14px rgb(0 0 0 / 0.5);
+  }
+  &[data-frame="plate"]::before {
+    --screw: radial-gradient(circle at 35% 35%, #a3acb6, #3a4048 3px, transparent 4px);
+    content: "";
+    position: absolute;
+    inset: 3px;
+    background: var(--screw) top left, var(--screw) top right, var(--screw) bottom left, var(--screw) bottom right;
+    background-size: 8px 8px;
+    background-repeat: no-repeat;
+  }
+  /* Hazard stripes around the inside. */
+  &[data-frame="hazard"] {
+    --c: var(--frame-c, var(--theme-processing));
+    border-radius: 4px;
+    background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--c) 75%, transparent) 0 7px, transparent 7px 14px);
+  }
+  &[data-frame="hazard"]::before {
+    content: "";
+    position: absolute;
+    inset: var(--bw);
+    border-radius: 2px;
+    background: linear-gradient(var(--fill, transparent) 0 0) var(--theme-background);
+  }
 
   &[data-disabled="true"] {
     opacity: 0.4;
@@ -50,19 +128,30 @@ export const GroupFrame = styled.div`
   /* The title sits on the frame line, half of it in the room above the frame (layout/spacing.ts). */
   & > span {
     position: absolute;
-    top: ${-TITLE_HEIGHT / 2}px;
+    z-index: 1;
+    top: calc(var(--title-h) / -2);
     left: 10px;
     box-sizing: border-box;
     max-width: calc(100% - 20px);
     overflow: hidden;
     padding: 0 6px;
     background: var(--theme-background);
-    color: var(--theme-muted);
-    font-size: 11px;
-    line-height: ${TITLE_HEIGHT}px;
+    color: var(--title-c, var(--theme-muted));
+    font-family: var(--group-font, var(--layout-font, inherit));
+    font-size: calc(11px * var(--group-text-scale, 1));
+    line-height: var(--title-h);
     letter-spacing: 0.08em;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+  &[data-title-upper="true"] > span {
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+  &[data-frame="plate"] > span {
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--c) 18%, #1a2028);
   }
   &[data-title-placement="top-center"] > span {
     left: 50%;
@@ -70,13 +159,36 @@ export const GroupFrame = styled.div`
   }
   &[data-title-placement="bottom-left"] > span {
     top: auto;
-    bottom: ${-TITLE_HEIGHT / 2}px;
+    bottom: calc(var(--title-h) / -2);
   }
   &[data-title-placement="inside"] > span {
     top: 4px;
     background: none;
   }
+  &[data-frame="chamfer"][data-title-placement="inside"] > span,
+  &[data-frame="hazard"][data-title-placement="inside"] > span {
+    top: 6px;
+  }
 `;
+
+/** What the viewer and the editor put on a group's frame: its place, look and title hooks. */
+export function groupFrameProps(g: Group): Record<`data-${string}`, string | boolean> & { style: CSSProperties } {
+  return {
+    "data-group-id": g.id,
+    "data-frame": g.frame,
+    "data-title-placement": g.titlePlacement ?? "top-left",
+    "data-title-upper": g.titleUpper ?? false,
+    style: {
+      ...frameStyle(g),
+      ...groupFontVars(g.font),
+      "--title-h": `${titleHeight(g)}px`,
+      "--bw": `${borderWidth(g)}px`,
+      ...(g.style?.border ? { "--frame-c": g.style.border } : {}),
+      ...(g.style?.background ? { "--fill": g.style.background } : {}),
+      ...(g.titleColor ? { "--title-c": g.titleColor } : {}),
+    } as CSSProperties,
+  };
+}
 
 /**
  * A widget's cell. Each kind draws its own frame (web/src/widgets/); the cell carries the state
@@ -98,6 +210,10 @@ export const WidgetCell = styled.div`
   &[data-interactive="true"] {
     cursor: pointer;
     touch-action: none;
+    /* Presses show on the widget itself: no browser tap flash or focus ring. */
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+    user-select: none;
   }
   /* In a dimmed group (Group.disabledWhen): presses are ignored. */
   &[data-inert="true"] {
@@ -113,6 +229,10 @@ export const WidgetCell = styled.div`
   /* A press that didn't reach the game (InputDispatcher, PressRejection): the kind shows it, the cell blinks. */
   &[data-rejected="true"] {
     animation: ${blink} 0.25s steps(1) 2;
+  }
+  /* Refused only because the game isn't focused: the kinds' ring (--press-rejected) is a warning, not an error. */
+  &[data-rejected-tone="warning"] {
+    --press-rejected: var(--theme-processing);
   }
   &[data-animation="pulse"] {
     animation: ${pulse} 1.2s ease-in-out infinite;
@@ -136,7 +256,7 @@ export function cellAtIndex(index: number, columns: number): Cell {
 }
 
 /** A group frame's place: its cells, grown by its inset (layout/spacing.ts) into the gutters around them. */
-export function frameStyle(group: Pick<Group, "position" | "frame" | "title" | "titlePlacement" | "style">): CSSProperties {
+export function frameStyle(group: Pick<Group, "position" | "frame" | "title" | "titlePlacement" | "style" | "font">): CSSProperties {
   const { inset } = groupRoom(group);
   return { ...area(group.position), margin: `${-inset.top}px ${-inset.right}px ${-inset.bottom}px ${-inset.left}px` };
 }

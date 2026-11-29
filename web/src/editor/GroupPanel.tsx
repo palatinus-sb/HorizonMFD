@@ -1,10 +1,14 @@
 import { isGroupDisabled, widgetsInGroup } from "../layout/groups";
-import { FRAME_INSET } from "../layout/spacing";
-import type { Condition, Group, GroupFrame, Layout, Page } from "../layout/types";
+import { effectiveTheme } from "../layout/presets";
+import { borderWidth, FRAME_BORDER, FRAME_INSET, MAX_BORDER } from "../layout/spacing";
+import { layoutFamilyName } from "../layout/fonts";
+import type { Condition, Group, GroupFrame, Layout, Page, TextFont } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ColorField } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
-import { Hint, Inline, NumberField, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
+import { CheckField, Hint, Inline, NumberField, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
+import { ColorRow } from "./fields";
+import { FontFields } from "./FontFields";
 import { deleteGroup, groupBoxFor, groupWidgets, updateGroup, withPatch } from "./ops";
 import { useEditor } from "./store";
 
@@ -51,7 +55,11 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const onBackground = (background: string | undefined) => setStyle({ background }, "background");
   const onBorder = (border: string | undefined) => setStyle({ border }, "border");
   const onPadding = (padding: number | undefined) => setStyle({ padding }, "padding");
+  const onBorderWidth = (n: number | undefined) => setStyle({ borderWidth: n === FRAME_BORDER[group.frame] ? undefined : n }, "borderWidth");
   const onDisabledWhen = (disabledWhen: Condition | undefined) => patch({ disabledWhen }, "disabledWhen");
+  const onFont = (font: TextFont | undefined, field: string) => patch({ font }, field);
+  const onTitleColor = (titleColor: string | undefined) => patch({ titleColor }, "titleColor");
+  const onTitleUpper = (upper: boolean) => patch({ titleUpper: upper || undefined }, "titleUpper");
   const ungroup = () => {
     apply((l) => deleteGroup(l, id));
     select(null);
@@ -61,6 +69,7 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const pickMembers = () => selectMembers(members.map((w) => w.id));
   const dimmed = isGroupDisabled(group, ctx);
   const { w, h } = group.position;
+  const theme = effectiveTheme(layout, ctx);
 
   return (
     <>
@@ -81,18 +90,29 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
       </PanelSection>
       <PanelSection>
         <h3>Frame</h3>
-        <Row label="Title">{(fid) => <TextField id={fid} value={group.title} onChange={onTitle} placeholder="e.g. LANDING" maxLength={40} />}</Row>
-        <Row label="Title at">{(fid) => <SelectField id={fid} value={group.titlePlacement ?? "top-left"} options={PLACEMENTS} onChange={onPlacement} />}</Row>
         <Row label="Frame">{(fid) => <SelectField id={fid} value={group.frame} options={FRAMES} onChange={onFrame} />}</Row>
-        <Row label="Fill">{(fid) => <ColorField id={fid} value={group.style?.background} onChange={onBackground} theme={layout.theme} />}</Row>
-        <Row label="Frame color">{(fid) => <ColorField id={fid} value={group.style?.border} onChange={onBorder} theme={layout.theme} />}</Row>
+        <Row label="Fill">{(fid) => <ColorField id={fid} value={group.style?.background} onChange={onBackground} theme={theme} />}</Row>
+        <Row label="Frame color">{(fid) => <ColorField id={fid} value={group.style?.border} onChange={onBorder} theme={theme} />}</Row>
+        {group.frame !== "none" && (
+          <Row label={group.frame === "hazard" ? "Stripes (px)" : group.frame === "brackets" ? "Ticks (px)" : "Border (px)"}>
+            {(fid) => <NumberField id={fid} value={group.style?.borderWidth} onChange={onBorderWidth} min={0} max={MAX_BORDER} integer placeholder={String(FRAME_BORDER[group.frame])} />}
+          </Row>
+        )}
         <Row label="Padding (px)">
-          {(fid) => <NumberField id={fid} value={group.style?.padding} onChange={onPadding} min={0} max={40} integer placeholder={String(FRAME_INSET[group.frame])} />}
+          {(fid) => <NumberField id={fid} value={group.style?.padding} onChange={onPadding} min={0} max={40} integer placeholder={String(Math.max(FRAME_INSET[group.frame], borderWidth(group) + 4))} />}
         </Row>
         <Hint>
           Padding is the space between the frame and its widgets; empty uses the frame's own. The grid widens the gaps around a group to make room, so
-          frames never overlap. The frame styles get their designed looks with the widget looks; for now they all draw as a line.
+          frames never overlap. Hazard stripes use the theme's processing color unless a frame color is set.
         </Hint>
+      </PanelSection>
+      <PanelSection>
+        <h3>Title</h3>
+        <Row label="Text">{(fid) => <TextField id={fid} value={group.title} onChange={onTitle} placeholder="e.g. LANDING" maxLength={40} />}</Row>
+        <Row label="At">{(fid) => <SelectField id={fid} value={group.titlePlacement ?? "top-left"} options={PLACEMENTS} onChange={onPlacement} />}</Row>
+        <ColorRow label="Color" value={group.titleColor} onChange={onTitleColor} theme={theme} defaultLabel="Dim text" defaultColor="var(--theme-muted)" />
+        <CheckField checked={group.titleUpper ?? false} onChange={onTitleUpper} label="Capitals, spaced out (stencil)" />
+        <FontFields key={group.id} font={group.font} onChange={onFont} inheritLabel={`Layout's (${layoutFamilyName(layout.font)})`} inheritSize={100} />
       </PanelSection>
       <PanelSection>
         <h3>Dimmed when</h3>

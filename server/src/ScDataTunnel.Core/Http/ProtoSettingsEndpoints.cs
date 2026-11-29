@@ -15,7 +15,8 @@ namespace ScDataTunnel.Core.Http;
 /// <summary>
 /// Settings → Protos: which protos decode the telemetry (<c>GET /settings/protos</c>),
 /// <i>Re-extract now</i> (<c>POST /settings/protos/reextract</c>) and <i>Export .proto files</i>
-/// (<c>GET /settings/protos/export</c>, a zip of the reconstructed files and the descriptor set).
+/// (<c>GET /settings/protos/export</c>, a zip of the reconstructed files and the descriptor set: the
+/// ones in use, or a cached build's with <c>?channel=&amp;buildKey=</c>).
 /// </summary>
 internal static partial class ProtoSettingsEndpoints
 {
@@ -63,16 +64,32 @@ internal static partial class ProtoSettingsEndpoints
                 await Json.Write(ctx, 403, new { error = reason });
                 return;
             }
-            var set = DescriptorsOf(active.Current);
-            var bytes = Zip(set);
+            string? channel = ctx.Request.Query["channel"];
+            string? buildKey = ctx.Request.Query["buildKey"];
+            if (!string.IsNullOrWhiteSpace(channel) && !string.IsNullOrWhiteSpace(buildKey))
+            {
+                if (cache.TryLoad(channel, buildKey, out var meta) is not { } cached)
+                {
+                    await Json.Write(ctx, 404, new { error = "That build isn't cached" });
+                    return;
+                }
+                await WriteZip(ctx, cached, $"sc-telemetry-protos-{meta?.Channel ?? channel}-{meta?.Branch ?? buildKey}");
+                return;
+            }
             var build = active.Build;
             var name = build is null ? $"sc-telemetry-protos-{active.Current.Name}" : $"sc-telemetry-protos-{build.Channel}-{build.Branch ?? build.BuildKey}";
-            ctx.Response.StatusCode = 200;
-            ctx.Response.ContentType = "application/zip";
-            ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"{UnsafeFileChars().Replace(name, "_")}.zip\"";
-            ctx.Response.Headers.CacheControl = "no-store";
-            await ctx.Response.Body.WriteAsync(bytes, ctx.RequestAborted);
+            await WriteZip(ctx, DescriptorsOf(active.Current), name);
         });
+    }
+
+    private static async Task WriteZip(HttpContext ctx, FileDescriptorSet set, string name)
+    {
+        var bytes = Zip(set);
+        ctx.Response.StatusCode = 200;
+        ctx.Response.ContentType = "application/zip";
+        ctx.Response.Headers.ContentDisposition = $"attachment; filename=\"{UnsafeFileChars().Replace(name, "_")}.zip\"";
+        ctx.Response.Headers.CacheControl = "no-store";
+        await ctx.Response.Body.WriteAsync(bytes, ctx.RequestAborted);
     }
 
     /// <summary>The descriptors a source decodes with.</summary>

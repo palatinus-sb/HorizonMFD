@@ -68,6 +68,7 @@ public static class PairingEndpoints
         {
             client = AccessControl.KindOf(ctx).ToString().ToLowerInvariant(),
             name = AccessControl.DeviceOf(ctx)?.Name,
+            deviceId = AccessControl.DeviceOf(ctx)?.Id,
             suggestedName = DeviceNames.FromUserAgent(ctx.Request.Headers.UserAgent),
         }));
 
