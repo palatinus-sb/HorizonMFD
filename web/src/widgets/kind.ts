@@ -104,6 +104,8 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   DataEditor?: ComponentType<EditorProps<W>>;
   /** The states the editor previews; none for kinds that are always idle. */
   states?: readonly WidgetState[];
+  /** Names for the states in the editor where the kind means something else by them (a lamp's unlit and lit). */
+  stateLabels?: Partial<Record<WidgetState, string>>;
   /** Controls take presses and send their action. */
   control?: boolean;
   /** Buttons that show the game reacting to a press. */
@@ -163,4 +165,13 @@ export function base(state: WidgetState, options: ResolveOptions, extra: Partial
 /** Whether a lamp's condition matches (no condition: off). */
 export function litBy(condition: Condition | undefined, ctx: ValueContext): boolean {
   return condition ? evaluate(condition, ctx) : false;
+}
+
+/** The states a lamp previews in the editor: unlit (idle) and lit (active). */
+export const LAMP_STATES: readonly WidgetState[] = ["idle", "active"];
+export const LAMP_STATE_LABELS: Partial<Record<WidgetState, string>> = { idle: "Unlit", active: "Lit" };
+
+/** Whether a lamp is lit: the editor's forced preview, else `lit` (its condition's result). */
+export function lampLit(lit: () => boolean, { forced }: ResolveOptions): boolean {
+  return forced ? forced === "active" : lit();
 }

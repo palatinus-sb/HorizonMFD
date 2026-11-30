@@ -403,6 +403,7 @@ export function LegendDataSection({ title, legend, ctx, onChange }: Pick<LegendP
   const onBlink = (blinkWhen: Condition | undefined) => set({ blinkWhen }, "blinkWhen");
   const onHeld = (held: boolean) => set({ litWhileHeld: held || undefined }, "litWhileHeld");
   const onPending = (pendingMs: number | undefined) => set({ pendingMs: pendingMs || undefined }, "pendingMs");
+  const onSteady = (pendingSteady: true | undefined) => set({ pendingSteady }, "pendingSteady");
   return (
     <PanelSection>
       <h3>{title}</h3>
@@ -411,10 +412,11 @@ export function LegendDataSection({ title, legend, ctx, onChange }: Pick<LegendP
       <ConditionEditor value={legend.litWhen} onChange={onLit} ctx={ctx} emptyText="Not by a condition. Choose a field to light it when…" />
       <SubHead>Blinking when</SubHead>
       <ConditionEditor value={legend.blinkWhen} onChange={onBlink} ctx={ctx} emptyText="Not by a condition. Choose a field to blink it when… (e.g. spooling)" />
-      <Row label="Blink after a press (ms)">
+      <Row label="After a press (ms)">
         {(id) => <NumberField id={id} value={legend.pendingMs} onChange={onPending} min={0} max={10000} integer placeholder="off" />}
       </Row>
-      <Hint>After a press it blinks until this runs out or this legend's own conditions change: quick feedback while the game catches up.</Hint>
+      <SteadyField value={legend.pendingSteady} onChange={onSteady} label="Steady after a press (no blinking)" />
+      <Hint>After a press it blinks (or lights steadily) until this runs out or this legend's own conditions change: quick feedback while the game catches up.</Hint>
     </PanelSection>
   );
 }
@@ -483,6 +485,66 @@ export function StateLookSection({ owner, name, state, defaultLabel, defaultColo
       {sublabel && <TemplateRow label="Second line" value={state?.sublabel} onChange={onSublabel} placeholder="as in standby" ctx={ctx} />}
       <ColorRow label="Color" value={state?.color} onChange={onColor} theme={theme} defaultLabel={defaultLabel} defaultColor={defaultColor} />
       <Row label="Animation">{(id) => <SelectField id={id} value={state?.animation ?? ""} options={ANIMATIONS} onChange={onAnimation} />}</Row>
+    </PanelSection>
+  );
+}
+
+// ---------- Lamps' unlit look ----------
+
+/** One text of a lamp's unlit look: its label in the editor and the text it shares while lit. */
+export interface UnlitText {
+  label: string;
+  /** The lit (shared) text, to start from when the unlit text is first made different. */
+  shared: string | undefined;
+  value: string | undefined;
+  onChange: (value: string | undefined) => void;
+  maxLength?: number;
+}
+
+interface UnlitLookProps {
+  title?: string;
+  hint?: string;
+  texts: UnlitText[];
+  color: string | undefined;
+  onColor: (color: string | undefined) => void;
+  colorLabel?: string;
+  defaultLabel: string;
+  defaultColor: string;
+  /** Clears the whole unlit look. */
+  onReset: () => void;
+  /** Sets every unlit text at once (the shared text, or none). */
+  onTexts: (texts: (string | undefined)[]) => void;
+  ctx: ValueContext;
+  theme?: Record<string, string>;
+}
+
+/**
+ * How a lamp looks while unlit (Look tab). The text is shared with the lit state unless "Different
+ * text when unlit" is checked; unchecking it shares it again.
+ */
+export function UnlitLookSection({ title = "Unlit look", hint = "Shown while the Lit when condition (Data tab) doesn't match.", texts, color, onColor, colorLabel = "Color", defaultLabel, defaultColor, onReset, onTexts, ctx, theme }: UnlitLookProps) {
+  const ownText = texts.some((t) => t.value !== undefined);
+  const hasLook = ownText || color !== undefined;
+  // Start from the shared text, so it's edited rather than typed again ("" while it's empty).
+  const onOwnText = (on: boolean) => onTexts(texts.map((t) => (on ? (t.shared ?? "") : undefined)));
+  return (
+    <PanelSection>
+      <SectionHead>
+        <h3>{title}</h3>
+        {hasLook && (
+          <PanelButton type="button" onClick={onReset} title="The default unlit look">
+            Reset
+          </PanelButton>
+        )}
+      </SectionHead>
+      <Hint>{hint}</Hint>
+      {texts.length > 0 && <CheckField checked={ownText} onChange={onOwnText} label="Different text when unlit" />}
+      {ownText &&
+        texts.map((t) => (
+          // An emptied field stays different (shows nothing) until the box is unchecked.
+          <TemplateRow key={t.label} label={t.label} value={t.value} onChange={(v) => t.onChange(v ?? "")} placeholder="empty" ctx={ctx} maxLength={t.maxLength} />
+        ))}
+      <ColorRow label={colorLabel} value={color} onChange={onColor} theme={theme} defaultLabel={defaultLabel} defaultColor={defaultColor} />
     </PanelSection>
   );
 }

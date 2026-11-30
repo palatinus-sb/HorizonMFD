@@ -129,7 +129,7 @@ function blinks(widget: LitKey | ApKey, resolved: Resolved): boolean {
   return resolved.state === "processing" && !widget.steadyProcessing;
 }
 
-/** The keys' Active and Processing looks, as on the touch button, and the steady option. */
+/** The keys' Active and Processing looks, as on the touch button. */
 function KeyStateLooks<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, activeDefault }: EditorProps<W> & { activeDefault: { label: string; color: string } }) {
   const sublabel = widget.kind === "lit-key";
   const patch = onPatch as (p: Partial<LitKey | ApKey>, field: string) => void;
@@ -155,14 +155,11 @@ function KeyStateLooks<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, 
         onChange={(processing, field) => patch({ processing }, `processing.${field}`)}
         sublabel={sublabel}
       />
-      <PanelSection>
-        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => patch({ steadyProcessing }, "steadyProcessing")} />
-      </PanelSection>
     </>
   );
 }
 
-/** The keys' Data tab: when they're active or processing, and the pending time after a press. */
+/** The keys' Data tab: when they're active or processing, the pending time after a press, and whether processing blinks. */
 function KeyData<W extends LitKey | ApKey>({ widget, ctx, onPatch }: EditorProps<W>) {
   const patch = onPatch as (p: Partial<LitKey | ApKey>, field: string) => void;
   return (
@@ -170,6 +167,9 @@ function KeyData<W extends LitKey | ApKey>({ widget, ctx, onPatch }: EditorProps
       <StateConditionSection name="active" hint="Optional: shows an in-game state, e.g. the shields up." state={widget.active} ctx={ctx} onChange={(active, field) => patch({ active }, `active.${field}`)} />
       <StateConditionSection name="processing" hint="Checked first, e.g. the quantum drive spooling." state={widget.processing} ctx={ctx} onChange={(processing, field) => patch({ processing }, `processing.${field}`)} />
       <PendingField value={widget.pendingTimeoutMs} onChange={(pendingTimeoutMs) => patch({ pendingTimeoutMs }, "pendingTimeoutMs")} />
+      <PanelSection>
+        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => patch({ steadyProcessing }, "steadyProcessing")} />
+      </PanelSection>
     </>
   );
 }

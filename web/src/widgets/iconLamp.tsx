@@ -1,13 +1,13 @@
 import styled from "@emotion/styled";
 import { iconImage } from "../layout/icons";
-import { renderTemplate } from "../layout/template";
+import { themeRef } from "../layout/theme";
 import type { IconLamp } from "../layout/types";
 import { PanelSection } from "../editor/controls";
 import { ColorRow, TemplateRow } from "../editor/fields";
 import { IconField } from "../editor/IconField";
 import { Body, Icon, Main, Sub } from "./parts";
-import { glow, LAMP_COLOR, LitSection, type LampResolved } from "./edgeLamp";
-import { base, defineKind, litBy, type EditorProps } from "./kind";
+import { glow, LAMP_COLOR, LampUnlitSection, lampVars, LitSection, resolveLamp, type LampResolved } from "./edgeLamp";
+import { defineKind, LAMP_STATE_LABELS, LAMP_STATES, type EditorProps } from "./kind";
 
 const IconBody = styled(Body)`
   & img {
@@ -21,7 +21,10 @@ const IconBody = styled(Body)`
     filter: drop-shadow(${glow(6)});
   }
   &[data-lit="false"] > span {
-    color: var(--theme-muted);
+    color: var(--unlit-color, var(--theme-muted));
+  }
+  &[data-lit="false"][data-unlit-color="true"] > span + span {
+    color: color-mix(in srgb, var(--unlit-color) 65%, white);
   }
   &[data-lit="true"] > span + span {
     color: color-mix(in srgb, var(--widget-color) 65%, white);
@@ -36,8 +39,9 @@ function IconLampLook({ widget, ctx, theme, onPatch }: EditorProps<IconLamp>) {
         <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
         <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label }, "label")} placeholder="optional" ctx={ctx} />
         <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="optional" ctx={ctx} />
-        <ColorRow label="Glow" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
+        <ColorRow label="Lit color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
       </PanelSection>
+      <LampUnlitSection widget={widget} onPatch={onPatch} ctx={ctx} theme={theme} defaultLabel="Dim text" defaultColor={themeRef("muted")} />
     </>
   );
 }
@@ -56,14 +60,11 @@ export const iconLampKind = defineKind<IconLamp, LampResolved>({
   size: { w: 1, h: 1 },
   create: () => ({}),
   name: (w) => w.label,
-  resolve: (w, ctx, o) => ({
-    ...base("idle", o, { color: w.color ?? LAMP_COLOR }),
-    lit: litBy(w.lit, ctx),
-    label: w.label === undefined ? undefined : renderTemplate(w.label, ctx),
-    sublabel: w.sublabel === undefined ? undefined : renderTemplate(w.sublabel, ctx),
-  }),
+  resolve: (w, ctx, o) => resolveLamp(w, ctx, o),
+  states: LAMP_STATES,
+  stateLabels: LAMP_STATE_LABELS,
   Renderer: ({ widget, resolved }) => (
-    <IconBody alignTo="center" data-lit={resolved.lit}>
+    <IconBody alignTo="center" data-lit={resolved.lit} data-unlit-color={resolved.unlitColor !== undefined} style={lampVars(resolved)}>
       <Icon icon={widget.icon} />
       {resolved.label && <Main>{resolved.label}</Main>}
       {resolved.sublabel && <Sub>{resolved.sublabel}</Sub>}

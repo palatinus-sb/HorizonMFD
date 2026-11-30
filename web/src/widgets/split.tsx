@@ -6,7 +6,7 @@ import { themeRef } from "../layout/theme";
 import type { Condition, Legend, SplitButton } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { Hint, PanelSection } from "../editor/controls";
-import { LegendDataSection, LegendLookSection, SteadyField } from "../editor/fields";
+import { LegendDataSection, LegendLookSection } from "../editor/fields";
 import { base, defineKind, litBy, PUSH_STATES, signatureOf, type EditorProps, type PendingPress, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
@@ -45,14 +45,14 @@ function legendPending(legend: Legend, half: Half, pending: PendingPress | undef
 
 /**
  * A legend as shown, on its own: lit while held (if asked), blinking for a press or while
- * `blinkWhen` matches, steady while `litWhen` matches, else dark. With `steady`, a press lights it
- * without blinking.
+ * `blinkWhen` matches, steady while `litWhen` matches, else dark. With `pendingSteady`, a press
+ * lights it without blinking.
  */
-export function legendShown(legend: Legend, half: Half, held: boolean, pending: PendingPress | undefined, ctx: ValueContext, steady = false): LegendShown {
+export function legendShown(legend: Legend, half: Half, held: boolean, pending: PendingPress | undefined, ctx: ValueContext): LegendShown {
   const shown = { text: renderTemplate(legend.text, ctx), color: legend.color ?? LEGEND_DEFAULTS[half] };
   if (held && legend.litWhileHeld) return { ...shown, lit: true, blink: false };
   if (litBy(legend.blinkWhen, ctx)) return { ...shown, lit: true, blink: true };
-  if (legendPending(legend, half, pending, ctx)) return { ...shown, lit: true, blink: !steady };
+  if (legendPending(legend, half, pending, ctx)) return { ...shown, lit: true, blink: !legend.pendingSteady };
   return { ...shown, lit: litBy(legend.litWhen, ctx), blink: false };
 }
 
@@ -157,8 +157,7 @@ function SplitButtonLook({ widget, ctx, theme, onPatch }: EditorProps<SplitButto
     <>
       <PanelSection>
         <h3>Split-legend button</h3>
-        <Hint>Two legends, each a lamp of its own; when each lights is in the Data tab.</Hint>
-        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => onPatch({ steadyProcessing }, "steadyProcessing")} label="Steady after a press (no blinking)" />
+        <Hint>Two legends, each a lamp of its own; when each lights or blinks is in the Data tab.</Hint>
       </PanelSection>
       <LegendLookSection title="Upper legend" legend={widget.top} defaultLabel="Processing" defaultColor={LEGEND_DEFAULTS.top} ctx={ctx} theme={theme} onChange={(top, field) => onPatch({ top }, `top.${field}`)} />
       <LegendLookSection title="Lower legend" legend={widget.bottom} defaultLabel="Standby" defaultColor={LEGEND_DEFAULTS.bottom} ctx={ctx} theme={theme} onChange={(bottom, field) => onPatch({ bottom }, `bottom.${field}`)} boxable />
@@ -196,7 +195,20 @@ function upgradeLegend(old: OldLegend, defaultLit: Condition | undefined, defaul
   return next;
 }
 
+/** The button-wide steady flag from before each legend had its own: onto both legends. */
+function upgradeSteady(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!("steadyProcessing" in raw)) return raw;
+  const { steadyProcessing, ...rest } = raw;
+  if (!steadyProcessing) return rest;
+  const steady = (legend: unknown) => ({ ...(legend as Legend), pendingSteady: true });
+  return { ...rest, top: steady(rest.top), bottom: steady(rest.bottom) };
+}
+
 function upgrade(raw: Record<string, unknown>): Record<string, unknown> {
+  return upgradeSteady(upgradeLegends(raw));
+}
+
+function upgradeLegends(raw: Record<string, unknown>): Record<string, unknown> {
   if (!("activeWhen" in raw || "processingWhen" in raw || "pendingTimeoutMs" in raw || HALVES.some((h) => raw[h] && typeof raw[h] === "object" && ("when" in (raw[h] as object) || "blink" in (raw[h] as object))))) return raw;
   const { activeWhen, processingWhen, pendingTimeoutMs, top, bottom, ...rest } = raw as Record<string, unknown> & { activeWhen?: Condition; processingWhen?: Condition; pendingTimeoutMs?: number; top?: OldLegend; bottom?: OldLegend };
   const upper = upgradeLegend(top ?? { text: "" }, undefined, processingWhen, false);
@@ -219,8 +231,8 @@ export const splitButtonKind = defineKind<SplitButton, SplitResolved>({
     const held = state === "pressed";
     return {
       ...base(state, o),
-      top: legendShown(w.top, "top", held, o.pending, ctx, w.steadyProcessing),
-      bottom: legendShown(w.bottom, "bottom", held, o.pending, ctx, w.steadyProcessing),
+      top: legendShown(w.top, "top", held, o.pending, ctx),
+      bottom: legendShown(w.bottom, "bottom", held, o.pending, ctx),
     };
   },
   Renderer: SplitView,

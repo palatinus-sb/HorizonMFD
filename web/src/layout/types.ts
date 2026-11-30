@@ -157,7 +157,7 @@ export interface ApKey extends WidgetBase, Texted, Control, InGameState, SteadyO
 }
 
 /** One switch of a rocker widget: a control of its own. */
-export interface RockerSwitch extends Control, InGameState {
+export interface RockerSwitch extends Control, InGameState, SteadyOption {
   /** Engraved under the switch. */
   label: string;
   active?: ToggleState;
@@ -167,7 +167,7 @@ export interface RockerSwitch extends Control, InGameState {
 }
 
 /** One or two rocker switches in a glowing slot, each with its own action and state. */
-export interface Rocker extends WidgetBase, Texted, SteadyOption {
+export interface Rocker extends WidgetBase, Texted {
   kind: "rocker";
   switches: RockerSwitch[];
   /** Where a single switch sits in the cell. Default: center. */
@@ -191,15 +191,27 @@ export interface Legend {
   litWhileHeld?: boolean;
   /** ms: blink after a press until this runs out or this legend's conditions change. */
   pendingMs?: number;
+  /** After a press it lights steadily instead of blinking (`blinkWhen` still blinks). */
+  pendingSteady?: boolean;
   /** A rectangle around the text, lit with it. */
   boxed?: boolean;
 }
 
 /** A cockpit pushbutton with two legends, each lit on its own. */
-export interface SplitButton extends WidgetBase, Texted, Control, SteadyOption {
+export interface SplitButton extends WidgetBase, Texted, Control {
   kind: "split-button";
   top: Legend;
   bottom: Legend;
+}
+
+/**
+ * How a lamp looks while unlit; unset parts keep the default (the text is shared with the lit state,
+ * the color is the kind's dim look).
+ */
+export interface LampLook {
+  label?: string;
+  sublabel?: string;
+  color?: string;
 }
 
 /** A lamp: a bar on one edge that lights. */
@@ -208,6 +220,7 @@ export interface EdgeLamp extends WidgetBase, Texted {
   label: string;
   sublabel?: string;
   lit?: Condition;
+  unlit?: LampLook;
   /** The side the bar is on; the text aligns to it. Default: left. */
   edge?: EdgeSide;
   /** How long the bar is: unset follows the cell, "content" the text, a number is a percentage of the side. */
@@ -225,6 +238,8 @@ export interface HudTag extends WidgetBase, Texted {
   value?: DataBinding;
   lit?: Condition;
   color?: string;
+  /** Its `label` and `color` (the value line stays bound). */
+  unlit?: LampLook;
 }
 
 /** An icon, grey when off and in color when lit. */
@@ -235,6 +250,7 @@ export interface IconLamp extends WidgetBase, Texted {
   sublabel?: string;
   lit?: Condition;
   color?: string;
+  unlit?: LampLook;
 }
 
 /** The game's MFD annunciator (PWR, WPN, SHLD…), driven by an AnnunciatorState field. */
@@ -279,6 +295,8 @@ export interface Lcd extends WidgetBase {
   /** The backlight is on while this matches; always without one. */
   lit?: Condition;
   backlight?: string;
+  /** While the backlight is off: other text per line (null: the same), and the glass's tint. */
+  unlit?: { lines?: [string | null, string | null]; color?: string };
   /** Light characters on the backlight (the blue modules). */
   negative?: boolean;
   /** Characters per line. Default 16. */
@@ -393,8 +411,8 @@ export interface DataBinding extends ValueRef {
 }
 
 /**
- * Buttons are pressed while held, else processing or active by their conditions, else idle. Other
- * widgets are always idle.
+ * Buttons are pressed while held, else processing or active by their conditions, else idle. Lamps
+ * (and the LCD's backlight) are active while lit, idle while unlit. Other widgets are always idle.
  */
 export type WidgetState = "idle" | "pressed" | "active" | "processing";
 

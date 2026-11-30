@@ -4,8 +4,9 @@ import { evaluate } from "../layout/conditions";
 import { renderTemplate } from "../layout/template";
 import type { DataBinding, Lcd } from "../layout/types";
 import { CheckField, Hint, NumberField, PanelSection, Row } from "../editor/controls";
-import { AlignRow, ColorRow, ConditionSection, TemplateHint, TemplateRow, ValueSection } from "../editor/fields";
-import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { AlignRow, ColorRow, ConditionSection, TemplateHint, TemplateRow, UnlitLookSection, ValueSection, type UnlitText } from "../editor/fields";
+import { withPatch } from "../editor/ops";
+import { base, defineKind, LAMP_STATES, lampLit, type EditorProps, type RendererProps, type Resolved } from "./kind";
 import { boundValue } from "./value";
 import { LCD_COLUMNS, LCD_MAX_COLUMNS, LCD_MIN_COLUMNS, lcdColumns, lcdJustified } from "./lcdText";
 
@@ -20,6 +21,8 @@ export const LCD_BACKLIGHT = "#c8f03c";
 
 interface LcdResolved extends Resolved {
   lit: boolean;
+  /** The glass while the backlight is off, when set. */
+  unlitColor?: string;
   lines: [string, string];
   /** Each line's value, filled in; "" for a plain line. */
   values: [string, string];
@@ -65,6 +68,10 @@ const Glass = styled.div`
   [data-negative="true"] > & {
     --ink: color-mix(in srgb, var(--backlight) 35%, #303a50);
     --dot-gap: rgb(0 0 0 / 0.5);
+  }
+  /* Backlight off in a color of its own: the glass in it, shaded like the lit glass. */
+  [data-lit="false"][data-unlit-color="true"] > & {
+    background: linear-gradient(180deg, var(--unlit-color), color-mix(in srgb, var(--unlit-color) 80%, black));
   }
   [data-negative="true"][data-lit="true"] > & {
     --ink: color-mix(in srgb, var(--backlight) 6%, white);
@@ -117,10 +124,10 @@ const Char = styled.span`
 function LcdView({ widget, resolved }: RendererProps<Lcd, LcdResolved>) {
   const columns = lcdColumns(widget.columns);
   const align = widget.align ?? "left";
-  const vars = { "--backlight": widget.backlight ?? LCD_BACKLIGHT, "--columns": columns } as CSSProperties;
+  const vars = { "--backlight": widget.backlight ?? LCD_BACKLIGHT, "--columns": columns, ...(resolved.unlitColor ? { "--unlit-color": resolved.unlitColor } : {}) } as CSSProperties;
   return (
     <Fit>
-      <Frame style={vars} data-lit={resolved.lit} data-negative={widget.negative ?? false}>
+      <Frame style={vars} data-lit={resolved.lit} data-unlit-color={resolved.unlitColor !== undefined} data-negative={widget.negative ?? false}>
         <Glass>
           {resolved.lines.map((line, row) => (
             <Row2 key={row}>
@@ -159,6 +166,54 @@ function LcdLook({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
   );
 }
 
+type LcdUnlit = NonNullable<Lcd["unlit"]>;
+
+/** The LCD with the backlight off (Look tab): the same lines unless made different, and the glass's color. */
+function LcdUnlitSection({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
+  const unlit = widget.unlit;
+  const set = (patch: Partial<LcdUnlit>, field: string) => {
+    const next = withPatch(unlit ?? {}, patch);
+    onPatch({ unlit: Object.keys(next).length > 0 ? next : undefined }, `unlit.${field}`);
+  };
+  const setLines = (lines: (string | undefined)[], field: string) => {
+    const next: [string | null, string | null] = [lines[0] ?? null, lines[1] ?? null];
+    set({ lines: next.some((l) => l !== null) ? next : undefined }, field);
+  };
+  const lineOf = (index: 0 | 1) => unlit?.lines?.[index] ?? undefined;
+  const text = (index: 0 | 1): UnlitText => ({
+    label: `Line ${index + 1}`,
+    shared: widget.lines[index],
+    value: lineOf(index),
+    maxLength: 40,
+    onChange: (value) => setLines(index === 0 ? [value, lineOf(1)] : [lineOf(0), value], `lines.${index}`),
+  });
+  return (
+    <UnlitLookSection
+      title="Backlight off look"
+      hint="Shown while the Backlight on when condition (Data tab) doesn't match."
+      texts={[text(0), text(1)]}
+      onTexts={(lines) => setLines(lines, "lines")}
+      color={unlit?.color}
+      onColor={(color) => set({ color }, "color")}
+      colorLabel="Glass"
+      onReset={() => onPatch({ unlit: undefined }, "unlit")}
+      defaultLabel="Dim backlight"
+      defaultColor={widget.backlight ?? LCD_BACKLIGHT}
+      ctx={ctx}
+      theme={theme}
+    />
+  );
+}
+
+function LcdLookTab(props: EditorProps<Lcd>) {
+  return (
+    <>
+      <LcdLook {...props} />
+      <LcdUnlitSection {...props} />
+    </>
+  );
+}
+
 function LcdData({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
   const setValue = (index: 0 | 1) => (value: DataBinding | undefined, field: string) => {
     const values: [DataBinding | null, DataBinding | null] = [...(widget.values ?? [null, null])];
@@ -183,14 +238,21 @@ export const lcdKind = defineKind<Lcd, LcdResolved>({
   size: { w: 2, h: 1 },
   create: () => ({ lines: ["LINE 1", "LINE 2"] }),
   name: (w) => w.lines[0],
-  resolve: (w, ctx, o) => ({
-    ...base("idle", o),
-    lit: w.lit ? evaluate(w.lit, ctx) : true,
-    lines: [renderTemplate(w.lines[0] ?? "", ctx), renderTemplate(w.lines[1] ?? "", ctx)],
-    values: [boundValue(w.values?.[0] ?? undefined, ctx)?.text ?? "", boundValue(w.values?.[1] ?? undefined, ctx)?.text ?? ""],
-  }),
+  resolve: (w, ctx, o) => {
+    const lit = lampLit(() => (w.lit ? evaluate(w.lit, ctx) : true), o);
+    const line = (index: 0 | 1) => (lit ? undefined : w.unlit?.lines?.[index]) ?? w.lines[index] ?? "";
+    return {
+      ...base(lit ? "active" : "idle", o),
+      lit,
+      unlitColor: w.unlit?.color,
+      lines: [renderTemplate(line(0), ctx), renderTemplate(line(1), ctx)],
+      values: [boundValue(w.values?.[0] ?? undefined, ctx)?.text ?? "", boundValue(w.values?.[1] ?? undefined, ctx)?.text ?? ""],
+    };
+  },
+  states: LAMP_STATES,
+  stateLabels: { idle: "Backlight off", active: "Backlight on" },
   Renderer: LcdView,
-  LookEditor: LcdLook,
+  LookEditor: LcdLookTab,
   DataEditor: LcdData,
   /** Hand-written `values`: anything but two fields (or nulls) is dropped. */
   upgrade: (raw) => {

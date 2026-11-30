@@ -23,9 +23,9 @@ describe("the registry", () => {
       expect(def.LookEditor).toBeTypeOf("function");
       // Every kind reads something from the game: its value or its conditions.
       expect(def.DataEditor).toBeTypeOf("function");
-      // A new one resolves without telemetry.
+      // A new one resolves without telemetry (an LCD's backlight is on without a condition).
       const widget = { id: "w", kind, position, ...def.create() } as Widget;
-      expect(kindOf(widget).resolve(widget, vehicle({}), {}).state).toBe("idle");
+      expect(kindOf(widget).resolve(widget, vehicle({}), {}).state).toBe(kind === "lcd" ? "active" : "idle");
     }
   });
 
@@ -167,13 +167,21 @@ describe("split-legend pushbuttons", () => {
     expect(isPendingOver(pending, w, vehicle({ qt: "ON" }, NOW + 3000))).toBe(true);
   });
 
-  it("light steadily after a press when asked to, but still blink by a condition", () => {
-    const w: SplitButton = { ...qt, steadyProcessing: true, top: { ...qt.top, pendingMs: 2000 }, bottom: { ...qt.bottom, pendingMs: 2000 } };
+  it("light steadily after a press when asked to, legend by legend, but still blink by a condition", () => {
+    const w: SplitButton = { ...qt, top: { ...qt.top, pendingMs: 2000 }, bottom: { ...qt.bottom, pendingMs: 2000, pendingSteady: true } };
     const pending = startPending(w, vehicle({ qt: "OFF" }))!;
     const shown = resolve(w, vehicle({ qt: "OFF" }), { pending });
+    expect(shown.top).toMatchObject({ lit: true, blink: true });
     expect(shown.bottom).toMatchObject({ lit: true, blink: false });
-    const spooling = resolve(w, vehicle({ qt: "SPOOLING" }));
-    expect(spooling.top).toMatchObject({ lit: true, blink: true });
+    const steadyTop: SplitButton = { ...w, top: { ...w.top, pendingSteady: true } };
+    expect(resolve(steadyTop, vehicle({ qt: "SPOOLING" })).top).toMatchObject({ lit: true, blink: true });
+  });
+
+  it("load the button-wide steady flag onto both legends", () => {
+    const old = { ...qt, steadyProcessing: true };
+    const upgraded = upgradeWidget(old) as SplitButton;
+    expect(upgraded).not.toHaveProperty("steadyProcessing");
+    expect([upgraded.top.pendingSteady, upgraded.bottom.pendingSteady]).toEqual([true, true]);
   });
 
   it("have no pending window without a pending time", () => {
@@ -233,6 +241,23 @@ describe("lamps", () => {
     expect(resolve({ ...lamp, lit: undefined }, vehicle({ gear: "x" })).lit).toBe(false);
   });
 
+  it("share their text when unlit unless the unlit look has its own", () => {
+    const down = vehicle({ gear: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" });
+    const up = vehicle({ gear: "x" });
+    const sub = { ...lamp, sublabel: "DOWN" };
+    expect(resolve(sub, up)).toMatchObject({ state: "idle", lit: false, label: "GEAR", sublabel: "DOWN", unlitColor: undefined });
+    const own: EdgeLamp = { ...sub, unlit: { sublabel: "UP", color: "#123" } };
+    expect(resolve(own, up)).toMatchObject({ state: "idle", label: "GEAR", sublabel: "UP", unlitColor: "#123" });
+    expect(resolve(own, down)).toMatchObject({ state: "active", lit: true, label: "GEAR", sublabel: "DOWN" });
+    expect(resolve({ ...own, unlit: { sublabel: "" } }, up).sublabel).toBe("");
+  });
+
+  it("show the editor's previewed state whatever the condition says", () => {
+    expect(resolve(lamp, vehicle({ gear: "x" }), { forced: "active" })).toMatchObject({ state: "active", lit: true });
+    expect(resolve(lamp, vehicle({ gear: "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED" }), { forced: "idle" })).toMatchObject({ state: "idle", lit: false });
+    for (const kind of ["edge-lamp", "hud-tag", "icon-lamp", "lcd"] as const) expect(KINDS[kind].states).toEqual(["idle", "active"]);
+  });
+
   it("glow in the theme's active color by default", () => {
     expect(resolve(lamp, vehicle({})).color).toBe(themeRef("active"));
     expect(resolve({ ...lamp, color: "#abc" }, vehicle({})).color).toBe("#abc");
@@ -272,6 +297,12 @@ describe("lamps", () => {
     expect(resolve({ ...lcd, values: [null, qt] }, vehicle({ qt: 87 })).values).toEqual(["", "87%"]);
     expect(upgradeWidget({ ...lcd, values: ["A", "B"] } as unknown as Lcd)).not.toHaveProperty("values");
     expect(upgradeWidget({ ...lcd, values: [null, qt] })).toHaveProperty("values", [null, qt]);
+  });
+
+  it("LCDs show their own lines with the backlight off, else the same ones", () => {
+    const lcd: Lcd = { id: "d", kind: "lcd", position, lines: ["GEAR", "QT"], unlit: { lines: ["OFF", null], color: "#223" } };
+    expect(resolve(lcd, vehicle({}))).toMatchObject({ state: "active", lit: true, lines: ["GEAR", "QT"] });
+    expect(resolve(lcd, vehicle({}), { forced: "idle" })).toMatchObject({ state: "idle", lit: false, lines: ["OFF", "QT"], unlitColor: "#223" });
   });
 });
 
@@ -375,5 +406,11 @@ describe("rocker switches", () => {
     expect(isPendingOver(pending, rocker, vehicle({ eng: "ON" }))).toBe(true);
     // The other switch has no pending time.
     expect(startPending(rocker, vehicle({}), 1)).toBeUndefined();
+  });
+
+  it("load the rocker-wide steady flag onto every switch", () => {
+    const upgraded = upgradeWidget({ ...rocker, steadyProcessing: true }) as Rocker;
+    expect(upgraded).not.toHaveProperty("steadyProcessing");
+    expect(upgraded.switches.map((s) => s.steadyProcessing)).toEqual([true, true]);
   });
 });

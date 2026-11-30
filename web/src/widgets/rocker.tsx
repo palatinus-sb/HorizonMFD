@@ -171,7 +171,7 @@ function RockerView({ widget, resolved }: RendererProps<Rocker, RockerResolved>)
     <Fit>
       <Row2 style={vars}>
         {resolved.switches.map((s, i) => (
-          <Switch key={i} data-part={i} data-state={s.state} data-blink={s.state === "processing" && !widget.steadyProcessing} data-armed={s.armed} style={{ "--pip": s.color } as CSSProperties}>
+          <Switch key={i} data-part={i} data-state={s.state} data-blink={s.state === "processing" && !widget.switches[i]?.steadyProcessing} data-armed={s.armed} style={{ "--pip": s.color } as CSSProperties}>
             <Slot>
               <Window>
                 <Pip />
@@ -208,7 +208,6 @@ function RockerLook({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
         {count === 1 && <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />}
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
         <ColorRow label="On" value={widget.onColor} onChange={(onColor) => onPatch({ onColor }, "onColor")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-        <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => onPatch({ steadyProcessing }, "steadyProcessing")} />
       </PanelSection>
       {widget.switches.map((s, i) => {
         const name = switchName(i, count);
@@ -262,6 +261,9 @@ function RockerData({ widget, ctx, onPatch }: EditorProps<Rocker>) {
             <StateConditionSection owner={name} name="active" hint="Lights the pip and flips the rocker, e.g. the engines on." state={s.active} ctx={ctx} onChange={(active, field) => set({ active }, `active.${field}`)} />
             <StateConditionSection owner={name} name="processing" hint="Checked first; blinks the pip (unless steady)." state={s.processing} ctx={ctx} onChange={(processing, field) => set({ processing }, `processing.${field}`)} />
             <PendingField value={s.pendingTimeoutMs} onChange={(pendingTimeoutMs) => set({ pendingTimeoutMs }, "pendingTimeoutMs")} />
+            <PanelSection>
+              <SteadyField value={s.steadyProcessing} onChange={(steadyProcessing) => set({ steadyProcessing }, "steadyProcessing")} />
+            </PanelSection>
           </div>
         );
       })}
@@ -326,4 +328,13 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
       return !s || isPendingOver(p, signatureOf(conditionsOf(s), ctx), ctx.now);
     },
   },
+  upgrade,
 });
+
+/** The rocker-wide steady flag from before each switch had its own: onto every switch. */
+function upgrade(raw: Record<string, unknown>): Record<string, unknown> {
+  if (!("steadyProcessing" in raw)) return raw;
+  const { steadyProcessing, ...rest } = raw;
+  if (!steadyProcessing || !Array.isArray(rest.switches)) return rest;
+  return { ...rest, switches: (rest.switches as RockerSwitch[]).map((s) => ({ ...s, steadyProcessing: true })) };
+}

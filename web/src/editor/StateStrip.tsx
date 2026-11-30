@@ -118,7 +118,7 @@ export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
     <Strip ref={ref} style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} role="group" aria-label="The widget in each state (click to show it on the canvas)">
       {size.width > 0 &&
         states.map((state) => {
-          const label = STATE_LABELS[state];
+          const label = kindOf(widget).stateLabels?.[state] ?? STATE_LABELS[state];
           const resolved = resolveWidget(widget, ctx, { groupDisabled, forced: state });
           return (
             <Tile key={state} type="button" data-state={state} aria-pressed={preview === state} onClick={onPick} title={`Show ${label.toLowerCase()} on the canvas`}>

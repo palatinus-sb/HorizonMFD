@@ -2,16 +2,48 @@ import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
-import type { EdgeLamp, EdgeSide, TextAlign } from "../layout/types";
+import type { DataBinding, EdgeLamp, EdgeSide, LampLook, TextAlign } from "../layout/types";
+import type { ValueContext } from "../layout/values";
 import { NumberField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { ColorRow, ConditionSection, TemplateHint, TemplateRow } from "../editor/fields";
+import { ColorRow, ConditionSection, TemplateHint, TemplateRow, UnlitLookSection, type UnlitText } from "../editor/fields";
+import { withPatch } from "../editor/ops";
 import { Body, Main, Sub } from "./parts";
-import { base, defineKind, litBy, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { base, defineKind, LAMP_STATE_LABELS, LAMP_STATES, lampLit, litBy, type EditorProps, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 
 export interface LampResolved extends Resolved {
   lit: boolean;
   label?: string;
   sublabel?: string;
+  /** The unlit look's color, drawn as `--unlit-color` (lampVars). */
+  unlitColor?: string;
+}
+
+/** What the lamps share: a condition, a lit color, an unlit look and (some of) a label and a second line. */
+interface LampFields {
+  lit?: EdgeLamp["lit"];
+  color?: string;
+  unlit?: LampLook;
+  label?: string;
+  sublabel?: string;
+}
+
+/** A lamp resolved: lit or not (or as previewed), with the text and colors for that. */
+export function resolveLamp(w: LampFields, ctx: ValueContext, o: ResolveOptions, binding?: DataBinding): LampResolved {
+  const lit = lampLit(() => litBy(w.lit, ctx), o);
+  const label = lit ? w.label : (w.unlit?.label ?? w.label);
+  const sublabel = lit ? w.sublabel : (w.unlit?.sublabel ?? w.sublabel);
+  return {
+    ...base(lit ? "active" : "idle", o, { color: w.color ?? LAMP_COLOR }),
+    lit,
+    label: label === undefined ? undefined : renderTemplate(label, ctx, binding),
+    sublabel: sublabel === undefined ? undefined : renderTemplate(sublabel, ctx, binding),
+    unlitColor: w.unlit?.color,
+  };
+}
+
+/** The unlit color as a CSS variable, when set (else each kind's own dim look). */
+export function lampVars(resolved: LampResolved): CSSProperties | undefined {
+  return resolved.unlitColor ? ({ "--unlit-color": resolved.unlitColor } as CSSProperties) : undefined;
 }
 
 /** A lamp's glow in its color (the cell's --widget-color). */
@@ -61,7 +93,10 @@ const EdgeBody = styled(Body)`
     padding-bottom: calc(var(--edge-w) + ${EDGE_GAP * 2}px);
   }
   &[data-lit="false"] > div > span:first-of-type {
-    color: var(--theme-muted);
+    color: var(--unlit-color, var(--theme-muted));
+  }
+  &[data-lit="false"][data-unlit-color="true"] > div > span + span {
+    color: color-mix(in srgb, var(--unlit-color) 65%, white);
   }
   &[data-lit="true"] > div > span + span {
     color: color-mix(in srgb, var(--widget-color) 65%, white);
@@ -85,7 +120,7 @@ const Content = styled.div`
 const Bar = styled.div`
   position: absolute;
   border-radius: calc(var(--edge-w) / 2);
-  background: var(--theme-frame);
+  background: var(--unlit-color, var(--theme-frame));
   transition: background 0.2s, box-shadow 0.2s;
   &[data-edge="left"],
   &[data-edge="right"] {
@@ -137,7 +172,7 @@ function EdgeLampView({ widget, resolved }: RendererProps<EdgeLamp, LampResolved
   const bar = <Bar data-edge={edge} />;
   const onText = widget.edgeLength === "content";
   return (
-    <EdgeBody alignTo={TEXT_ALIGN[edge]} data-lit={resolved.lit} data-edge={edge} style={barVars(widget)}>
+    <EdgeBody alignTo={TEXT_ALIGN[edge]} data-lit={resolved.lit} data-unlit-color={resolved.unlitColor !== undefined} data-edge={edge} style={{ ...barVars(widget), ...lampVars(resolved) }}>
       {!onText && bar}
       <Content>
         <Main>{resolved.label}</Main>
@@ -151,6 +186,42 @@ function EdgeLampView({ widget, resolved }: RendererProps<EdgeLamp, LampResolved
 /** The "Lit when" section every lamp has. */
 export function LitSection({ value, onChange, ctx, hint }: { value: EdgeLamp["lit"]; onChange: (lit: EdgeLamp["lit"]) => void; ctx: EditorProps<EdgeLamp>["ctx"]; hint?: string }) {
   return <ConditionSection title="Lit when" hint={hint} value={value} onChange={onChange} ctx={ctx} emptyText="Never lit. Choose a field to light it when…" />;
+}
+
+interface LampUnlitProps {
+  widget: Pick<LampFields, "unlit" | "label" | "sublabel">;
+  onPatch: (patch: { unlit?: LampLook }, field: string) => void;
+  ctx: ValueContext;
+  theme?: Record<string, string>;
+  /** Whether it has a second line. Default: yes. */
+  sublabel?: boolean;
+  defaultLabel: string;
+  defaultColor: string;
+}
+
+/** A lamp's unlit look (Look tab): the lit text unless it's made different, and a color. */
+export function LampUnlitSection({ widget, onPatch, ctx, theme, sublabel = true, defaultLabel, defaultColor }: LampUnlitProps) {
+  const unlit = widget.unlit;
+  const set = (patch: Partial<LampLook>, field: string) => {
+    const next = withPatch(unlit ?? {}, patch);
+    onPatch({ unlit: Object.keys(next).length > 0 ? next : undefined }, `unlit.${field}`);
+  };
+  const texts: UnlitText[] = [{ label: "Label", shared: widget.label, value: unlit?.label, onChange: (label) => set({ label }, "label") }];
+  if (sublabel) texts.push({ label: "Second line", shared: widget.sublabel, value: unlit?.sublabel, onChange: (s) => set({ sublabel: s }, "sublabel") });
+  const onTexts = ([label, second]: (string | undefined)[]) => set(sublabel ? { label, sublabel: second } : { label }, "text");
+  return (
+    <UnlitLookSection
+      texts={texts}
+      onTexts={onTexts}
+      color={unlit?.color}
+      onColor={(color) => set({ color }, "color")}
+      onReset={() => onPatch({ unlit: undefined }, "unlit")}
+      defaultLabel={defaultLabel}
+      defaultColor={defaultColor}
+      ctx={ctx}
+      theme={theme}
+    />
+  );
 }
 
 function EdgeSection({ widget, onPatch }: Pick<EditorProps<EdgeLamp>, "widget" | "onPatch">) {
@@ -178,8 +249,9 @@ function EdgeLampLook({ widget, ctx, theme, onPatch }: EditorProps<EdgeLamp>) {
         <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label: label ?? "" }, "label")} placeholder="e.g. GEAR" ctx={ctx} />
         <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="e.g. DOWN" ctx={ctx} />
         <TemplateHint />
-        <ColorRow label="Lamp" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
+        <ColorRow label="Lit color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
       </PanelSection>
+      <LampUnlitSection widget={widget} onPatch={onPatch} ctx={ctx} theme={theme} defaultLabel="Group frames" defaultColor={themeRef("frame")} />
       <EdgeSection widget={widget} onPatch={onPatch} />
     </>
   );
@@ -199,12 +271,9 @@ export const edgeLampKind = defineKind<EdgeLamp, LampResolved>({
   size: { w: 2, h: 1 },
   create: () => ({ label: "LAMP" }),
   name: (w) => w.label,
-  resolve: (w, ctx, o) => ({
-    ...base("idle", o, { color: w.color ?? LAMP_COLOR }),
-    lit: litBy(w.lit, ctx),
-    label: renderTemplate(w.label, ctx),
-    sublabel: w.sublabel === undefined ? undefined : renderTemplate(w.sublabel, ctx),
-  }),
+  resolve: (w, ctx, o) => resolveLamp(w, ctx, o),
+  states: LAMP_STATES,
+  stateLabels: LAMP_STATE_LABELS,
   Renderer: EdgeLampView,
   LookEditor: EdgeLampLook,
   DataEditor: EdgeLampData,

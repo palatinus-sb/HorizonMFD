@@ -1,11 +1,11 @@
 import styled from "@emotion/styled";
-import { renderTemplate } from "../layout/template";
+import { themeRef } from "../layout/theme";
 import type { HudTag } from "../layout/types";
 import { PanelSection } from "../editor/controls";
 import { ColorRow, TemplateRow, ValueSection } from "../editor/fields";
 import { Body } from "./parts";
-import { LAMP_COLOR, LitSection, type LampResolved } from "./edgeLamp";
-import { base, defineKind, litBy, type EditorProps } from "./kind";
+import { LAMP_COLOR, LampUnlitSection, lampVars, LitSection, resolveLamp, type LampResolved } from "./edgeLamp";
+import { defineKind, LAMP_STATE_LABELS, LAMP_STATES, type EditorProps } from "./kind";
 import { boundValue } from "./value";
 
 interface TagResolved extends LampResolved {
@@ -14,7 +14,7 @@ interface TagResolved extends LampResolved {
 
 const TagBody = styled(Body)`
   gap: 5px;
-  --tag-color: color-mix(in srgb, var(--theme-text) 72%, var(--theme-background));
+  --tag-color: var(--unlit-color, color-mix(in srgb, var(--theme-text) 72%, var(--theme-background)));
   &[data-lit="true"] {
     --tag-color: var(--widget-color);
   }
@@ -43,6 +43,9 @@ const TagValue = styled.span`
   [data-lit="true"] > & {
     color: var(--widget-color);
   }
+  [data-lit="false"] > & {
+    color: var(--unlit-color, inherit);
+  }
 `;
 
 function HudTagLook({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
@@ -53,6 +56,7 @@ function HudTagLook({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
         <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label: label ?? "" }, "label")} placeholder="e.g. ASSIST" ctx={ctx} binding={widget.value} />
         <ColorRow label="Lit color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
       </PanelSection>
+      <LampUnlitSection widget={widget} onPatch={onPatch} ctx={ctx} theme={theme} sublabel={false} defaultLabel="Text" defaultColor={themeRef("text")} />
     </>
   );
 }
@@ -77,13 +81,13 @@ export const hudTagKind = defineKind<HudTag, TagResolved>({
   create: () => ({ label: "TAG" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => ({
-    ...base("idle", o, { color: w.color ?? LAMP_COLOR }),
-    lit: litBy(w.lit, ctx),
-    label: renderTemplate(w.label, ctx, w.value),
+    ...resolveLamp(w, ctx, o, w.value),
     value: boundValue(w.value, ctx)?.text,
   }),
+  states: LAMP_STATES,
+  stateLabels: LAMP_STATE_LABELS,
   Renderer: ({ resolved }) => (
-    <TagBody alignTo="center" data-lit={resolved.lit}>
+    <TagBody alignTo="center" data-lit={resolved.lit} style={lampVars(resolved)}>
       {resolved.label && <TagLabel>{resolved.label}</TagLabel>}
       {resolved.value !== undefined && <TagValue>{resolved.value}</TagValue>}
     </TagBody>
