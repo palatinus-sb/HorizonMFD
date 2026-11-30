@@ -56,7 +56,7 @@ jobs:
             --mainExe sc-data-tunnel.exe --packTitle "sc-data-tunnel" \
             --icon server/src/ScDataTunnel.App/Assets/tray-green.ico --outputDir releases
           # A tag with a pre-release suffix (v0.2.0-beta.1) becomes a GitHub pre-release, which
-          # installed copies don't update to.
+          # only pre-release installs update to (Updater.cs).
           PRE=""; [[ "$VERSION" == *-* ]] && PRE="--pre"
           vpk upload github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases \
             --publish $PRE --tag "$GITHUB_REF_NAME" --releaseName "sc-data-tunnel $VERSION"

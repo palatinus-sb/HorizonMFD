@@ -26,6 +26,10 @@ internal sealed class Updater : IDisposable
         try
         {
             var manager = new UpdateManager(new GithubSource(RepoUrl, accessToken: null, prerelease: false));
+            // A pre-release install (1.0.0-beta.4) also takes GitHub pre-releases, so testers move
+            // from beta to beta; a stable install only sees stable releases.
+            if (manager.IsInstalled && manager.CurrentVersion?.IsPrerelease == true)
+                manager = new UpdateManager(new GithubSource(RepoUrl, accessToken: null, prerelease: true));
             _manager = manager.IsInstalled ? manager : null;
         }
         catch (Exception ex)
@@ -38,7 +42,8 @@ internal sealed class Updater : IDisposable
             Log.Information("[update] not an installed copy; updates are off");
             return;
         }
-        Log.Information("[update] installed version {Version}", _manager.CurrentVersion);
+        Log.Information("[update] installed version {Version}; pre-release updates {PreRelease}",
+            _manager.CurrentVersion, _manager.CurrentVersion?.IsPrerelease == true ? "on" : "off");
         if (checkAutomatically) _ = RunScheduleAsync(_stop.Token);
     }
 

@@ -229,9 +229,9 @@ at first, and the question closes after 22 s, keeping everything. Backups in Doc
 [release workflow](.github/workflows/release.yml) builds the debug page, runs the tests, publishes,
 packs with Velopack (including a delta from the previous release) and uploads the GitHub release.
 A tag with a pre-release suffix (`git tag v0.2.0-beta.1 && git push origin v0.2.0-beta.1`) is
-published as a GitHub pre-release: testers install it from its release page, while installed
-copies ignore it and stay on stable releases. A pre-release version sorts before the final one
-(`0.2.0-beta.1` < `0.2.0`).
+published as a GitHub pre-release. Stable installs ignore it and stay on stable releases; a
+pre-release install updates to newer pre-releases and to stable ones. A pre-release version sorts
+before the final one (`0.2.0-beta.1` < `0.2.0`), so a beta tester moves on to the final release.
 
 ### Protos
 
