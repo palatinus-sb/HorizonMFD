@@ -135,12 +135,31 @@ function LcdView({ widget, resolved }: RendererProps<Lcd, LcdResolved>) {
   );
 }
 
-function LcdEditor({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
+function LcdLook({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
   const setLine = (index: 0 | 1) => (text: string | undefined) => {
     const lines: [string, string] = [...widget.lines];
     lines[index] = text ?? "";
     onPatch({ lines }, `lines.${index}`);
   };
+  return (
+    <PanelSection>
+      <h3>Character LCD</h3>
+      <TemplateRow label="Line 1" value={widget.lines[0]} onChange={setLine(0)} placeholder="e.g. GEAR" ctx={ctx} maxLength={40} />
+      <TemplateRow label="Line 2" value={widget.lines[1]} onChange={setLine(1)} placeholder="e.g. QT" ctx={ctx} maxLength={40} />
+      <TemplateHint />
+      <Hint>A line with a value (Data tab) is justified: its text at the left, the value at the right edge. The text is cut first when both don't fit.</Hint>
+      <AlignRow value={widget.align} fallback="left" onChange={(align) => onPatch({ align }, "align")} />
+      <Hint>Alignment places the lines without a value.</Hint>
+      <Row label="Columns">
+        {(id) => <NumberField id={id} value={widget.columns} onChange={(columns) => onPatch({ columns }, "columns")} min={LCD_MIN_COLUMNS} max={LCD_MAX_COLUMNS} integer placeholder={String(LCD_COLUMNS)} />}
+      </Row>
+      <ColorRow label="Backlight" value={widget.backlight} onChange={(backlight) => onPatch({ backlight }, "backlight")} theme={theme} defaultLabel="Yellow-green" defaultColor={LCD_BACKLIGHT} />
+      <CheckField checked={widget.negative ?? false} onChange={(on) => onPatch({ negative: on || undefined }, "negative")} label="Light characters on the backlight (blue modules)" />
+    </PanelSection>
+  );
+}
+
+function LcdData({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
   const setValue = (index: 0 | 1) => (value: DataBinding | undefined, field: string) => {
     const values: [DataBinding | null, DataBinding | null] = [...(widget.values ?? [null, null])];
     values[index] = value ?? null;
@@ -148,20 +167,6 @@ function LcdEditor({ widget, ctx, theme, onPatch }: EditorProps<Lcd>) {
   };
   return (
     <>
-      <PanelSection>
-        <h3>Character LCD</h3>
-        <TemplateRow label="Line 1" value={widget.lines[0]} onChange={setLine(0)} placeholder="e.g. GEAR" ctx={ctx} maxLength={40} />
-        <TemplateRow label="Line 2" value={widget.lines[1]} onChange={setLine(1)} placeholder="e.g. QT" ctx={ctx} maxLength={40} />
-        <TemplateHint />
-        <Hint>A line with a value (below) is justified: its text at the left, the value at the right edge. The text is cut first when both don't fit.</Hint>
-        <AlignRow value={widget.align} fallback="left" onChange={(align) => onPatch({ align }, "align")} />
-        <Hint>Alignment places the lines without a value.</Hint>
-        <Row label="Columns">
-          {(id) => <NumberField id={id} value={widget.columns} onChange={(columns) => onPatch({ columns }, "columns")} min={LCD_MIN_COLUMNS} max={LCD_MAX_COLUMNS} integer placeholder={String(LCD_COLUMNS)} />}
-        </Row>
-        <ColorRow label="Backlight" value={widget.backlight} onChange={(backlight) => onPatch({ backlight }, "backlight")} theme={theme} defaultLabel="Yellow-green" defaultColor={LCD_BACKLIGHT} />
-        <CheckField checked={widget.negative ?? false} onChange={(on) => onPatch({ negative: on || undefined }, "negative")} label="Light characters on the backlight (blue modules)" />
-      </PanelSection>
       <ValueSection title="Line 1 value" value={widget.values?.[0] ?? undefined} onChange={setValue(0)} ctx={ctx} theme={theme} emptyText="No value: a plain line" />
       <ValueSection title="Line 2 value" value={widget.values?.[1] ?? undefined} onChange={setValue(1)} ctx={ctx} theme={theme} emptyText="No value: a plain line" />
       <ConditionSection title="Backlight on when" value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} emptyText="Always on. Choose a field to light it only when…" />
@@ -185,7 +190,8 @@ export const lcdKind = defineKind<Lcd, LcdResolved>({
     values: [boundValue(w.values?.[0] ?? undefined, ctx)?.text ?? "", boundValue(w.values?.[1] ?? undefined, ctx)?.text ?? ""],
   }),
   Renderer: LcdView,
-  Editor: LcdEditor,
+  LookEditor: LcdLook,
+  DataEditor: LcdData,
   /** Hand-written `values`: anything but two fields (or nulls) is dropped. */
   upgrade: (raw) => {
     const v = raw.values;

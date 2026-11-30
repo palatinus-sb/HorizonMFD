@@ -4,6 +4,38 @@ import { renderTemplate } from "./template";
 import { ctxWith } from "./testing";
 
 describe("formatValue", () => {
+  it("shows numbers outside showMin–showMax as missing, comparing raw values", () => {
+    const format = { showMin: 0, showMax: 100_000, scale: 0.001, decimals: 1, unit: "km" };
+    expect(formatValue(5000, format)).toBe("5.0 km");
+    expect(formatValue(100_000, format)).toBe("100.0 km");
+    expect(formatValue(0, format)).toBe("0.0 km");
+    expect(formatValue(250_000_000, format)).toBe(NO_VALUE);
+    expect(formatValue(-1, format)).toBe(NO_VALUE);
+    expect(formatValue("250000000", format)).toBe(NO_VALUE);
+    expect(formatValue(-5e9, { showMax: 10 })).toBe("-5000000000");
+    expect(formatValue(5e9, { showMin: 10 })).toBe("5000000000");
+  });
+
+  it("limits values that go both ways, like vertical speed, with a negative showMin", () => {
+    const format = { showMin: -1000, showMax: 1000, decimals: 0, unit: "m/s" };
+    expect(formatValue(-250, format)).toBe("-250 m/s");
+    expect(formatValue(250, format)).toBe("250 m/s");
+    expect(formatValue(-25_000, format)).toBe(NO_VALUE);
+    expect(formatValue(25_000, format)).toBe(NO_VALUE);
+  });
+
+  it("compares the size with showAbsolute, hiding a band around zero", () => {
+    const format = { showMin: 1, showMax: 1000, showAbsolute: true, decimals: 1 };
+    expect(formatValue(0, format)).toBe(NO_VALUE);
+    expect(formatValue(-0.4, format)).toBe(NO_VALUE);
+    expect(formatValue(0.7, format)).toBe(NO_VALUE);
+    expect(formatValue(-1, format)).toBe("-1.0");
+    expect(formatValue(1, format)).toBe("1.0");
+    expect(formatValue(-12.5, format)).toBe("-12.5");
+    expect(formatValue(-25_000, format)).toBe(NO_VALUE);
+    expect(formatValue(25_000, format)).toBe(NO_VALUE);
+  });
+
   it("applies scale, decimals and unit", () => {
     expect(formatValue(0.4567, { scale: 100, decimals: 0, unit: "%" })).toBe("46%");
     expect(formatValue(1234.5, { scale: 0.001, decimals: 2, unit: "km" })).toBe("1.23 km");

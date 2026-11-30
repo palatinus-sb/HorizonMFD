@@ -98,7 +98,10 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   name(widget: W): string | undefined;
   resolve(widget: W, ctx: ValueContext, options: ResolveOptions): R;
   Renderer: ComponentType<RendererProps<W, R>>;
-  Editor: ComponentType<EditorProps<W>>;
+  /** The Look tab: what it shows and how (text, icon, colors, shape, each state's look). */
+  LookEditor: ComponentType<EditorProps<W>>;
+  /** The Data tab: values, formats, ranges, every condition and timing. None: no Data tab. */
+  DataEditor?: ComponentType<EditorProps<W>>;
   /** The states the editor previews; none for kinds that are always idle. */
   states?: readonly WidgetState[];
   /** Controls take presses and send their action. */

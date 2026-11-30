@@ -7,9 +7,9 @@ import type { ValueContext } from "../layout/values";
 import { ColorField, ThemeColorPicker } from "./ColorField";
 import { ConditionEditor } from "./ConditionEditor";
 import { FieldPicker } from "./FieldPicker";
-import { CheckField, Hint, Inline, Input, NumberField, PanelButton, PanelSection, Row, SelectField, TextField, type Option } from "./controls";
+import { CheckField, Hint, Inline, Input, NumberField, PanelButton, PanelSection, Row, SectionHead, SelectField, TextField, type Option } from "./controls";
 import { removeAt, replaceAt } from "./listOps";
-import { withPatch } from "./ops";
+import { patchState, withPatch } from "./ops";
 import { fieldAt, type FieldNode, type ValueKind } from "./schema";
 import { useSchema } from "./useServerData";
 import { ValueRefField } from "./ValueRefField";
@@ -256,6 +256,9 @@ function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
   const onDecimals = (decimals: number | undefined) => set({ decimals }, "decimals");
   const onUnit = (unit: string | undefined) => set({ unit }, "unit");
   const onScale = (scale: number | undefined) => set({ scale }, "scale");
+  const onShowMin = (showMin: number | undefined) => set({ showMin }, "showMin");
+  const onShowMax = (showMax: number | undefined) => set({ showMax }, "showMax");
+  const onShowAbsolute = (on: boolean) => set({ showAbsolute: on || undefined }, "showAbsolute");
   const onEnumLabel = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.currentTarget.dataset.value!;
     const labels = withPatch(format.enumLabels ?? {}, { [value]: e.target.value === "" ? undefined : e.target.value });
@@ -267,6 +270,13 @@ function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
       <Row label="Decimals">{(id) => <NumberField id={id} value={format.decimals} onChange={onDecimals} min={0} max={6} integer placeholder="as is" />}</Row>
       <Row label="Unit">{(id) => <TextField id={id} value={format.unit} onChange={onUnit} placeholder="e.g. m/s" maxLength={12} />}</Row>
       <Row label="Scale">{(id) => <NumberField id={id} value={format.scale} onChange={onScale} placeholder="1 (e.g. 100 for 0–1 → %)" />}</Row>
+      <Row label="Show from">{(id) => <NumberField id={id} value={format.showMin} onChange={onShowMin} placeholder="no limit" />}</Row>
+      <Row label="Show up to">{(id) => <NumberField id={id} value={format.showMax} onChange={onShowMax} placeholder="no limit" />}</Row>
+      <CheckField checked={format.showAbsolute ?? false} onChange={onShowAbsolute} label="Ignore the sign (compare the size)" />
+      <Hint>
+        Numbers outside these limits show as —. In the game's units (before scale), like the range. Ignoring the sign suits values that go both ways: for vertical speed, from 1 hides −1…1 and up to 1000 hides
+        beyond ±1000.
+      </Hint>
       {enumValues && enumValues.length > 0 && (
         <>
           <Hint>Labels for the choices (empty: the name as the game sends it).</Hint>
@@ -370,22 +380,32 @@ const SubHead = styled.h4`
   font-weight: 600;
 `;
 
-/** One legend of a split-legend button: a lamp of its own. */
-export function LegendSection({ title, legend, defaultLabel, defaultColor, ctx, theme, onChange, boxable }: LegendProps) {
+/** One legend of a split-legend button, how it looks (Look tab). */
+export function LegendLookSection({ title, legend, defaultLabel, defaultColor, ctx, theme, onChange, boxable }: LegendProps) {
   const set = (patch: Partial<Legend>, field: string) => onChange(withPatch(legend, patch), field);
   const onText = (text: string | undefined) => set({ text: text ?? "" }, "text");
   const onColor = (color: string | undefined) => set({ color }, "color");
-  const onLit = (litWhen: Condition | undefined) => set({ litWhen }, "litWhen");
-  const onBlink = (blinkWhen: Condition | undefined) => set({ blinkWhen }, "blinkWhen");
-  const onHeld = (held: boolean) => set({ litWhileHeld: held || undefined }, "litWhileHeld");
   const onBoxed = (boxed: boolean) => set({ boxed: boxed || undefined }, "boxed");
-  const onPending = (pendingMs: number | undefined) => set({ pendingMs: pendingMs || undefined }, "pendingMs");
   return (
     <PanelSection>
       <h3>{title}</h3>
       <TemplateRow label="Legend" value={legend.text} onChange={onText} placeholder="e.g. FAULT" ctx={ctx} maxLength={24} />
       <ColorRow label="Color" value={legend.color} onChange={onColor} theme={theme} defaultLabel={defaultLabel} defaultColor={defaultColor} />
       {boxable && <CheckField checked={legend.boxed ?? false} onChange={onBoxed} label="Box around the legend" />}
+    </PanelSection>
+  );
+}
+
+/** One legend of a split-legend button, when it lights (Data tab): a lamp of its own. */
+export function LegendDataSection({ title, legend, ctx, onChange }: Pick<LegendProps, "title" | "legend" | "ctx" | "onChange">) {
+  const set = (patch: Partial<Legend>, field: string) => onChange(withPatch(legend, patch), field);
+  const onLit = (litWhen: Condition | undefined) => set({ litWhen }, "litWhen");
+  const onBlink = (blinkWhen: Condition | undefined) => set({ blinkWhen }, "blinkWhen");
+  const onHeld = (held: boolean) => set({ litWhileHeld: held || undefined }, "litWhileHeld");
+  const onPending = (pendingMs: number | undefined) => set({ pendingMs: pendingMs || undefined }, "pendingMs");
+  return (
+    <PanelSection>
+      <h3>{title}</h3>
       <CheckField checked={legend.litWhileHeld ?? false} onChange={onHeld} label="Light while held" />
       <SubHead>Lit when</SubHead>
       <ConditionEditor value={legend.litWhen} onChange={onLit} ctx={ctx} emptyText="Not by a condition. Choose a field to light it when…" />
@@ -407,41 +427,83 @@ const ANIMATIONS: Option<Animation | "">[] = [
   { value: "blink", label: "Blink" },
 ];
 
-interface ToggleStateProps {
-  title: string;
-  hint: string;
+/** Which state of a button: active, or processing (checked first, and shown after a press). */
+export type StateName = "active" | "processing";
+
+const STATE_TITLES: Record<StateName, string> = { active: "Active", processing: "Processing" };
+
+interface StateLookProps {
+  /** Whose state, for a widget with several controls (e.g. "Left switch"). */
+  owner?: string;
+  name: StateName;
   state: ToggleState | undefined;
   defaultLabel: string;
   defaultColor: string;
   ctx: ValueContext;
   theme?: Record<string, string>;
-  /** Undefined removes the state (it needs a condition). */
+  /** Undefined once nothing is set (neither a look nor a condition). */
   onChange: (state: ToggleState | undefined, field: string) => void;
   /** Whether the widget has a second line to change. Default: yes. */
   sublabel?: boolean;
 }
 
-/** A toggle's active or processing state: when it applies and what it changes. */
-export function ToggleStateSection({ title, hint, state, defaultLabel, defaultColor, ctx, theme, onChange, sublabel = true }: ToggleStateProps) {
-  const onWhen = (when: Condition | undefined) => onChange(when ? { ...state, when } : undefined, "when");
-  const set = (patch: Partial<ToggleState>, field: string) => state && onChange(withPatch(state, patch), field);
-  const onLabel = (label: string | undefined) => set({ label }, "label");
-  const onSublabel = (sublabel: string | undefined) => set({ sublabel }, "sublabel");
+const stateTitle = (name: StateName, owner?: string) => (owner ? `${owner}: ${STATE_TITLES[name].toLowerCase()}` : STATE_TITLES[name]);
+
+/** When the look shows: by the condition in the Data tab (or, for processing, after a press). */
+function stateLookHint(name: StateName, state: ToggleState | undefined): string {
+  if (name === "processing") {
+    return state?.when
+      ? "Shown while the Processing condition (Data tab) matches, and after a press while pending."
+      : "Shown after a press while pending (Data tab), or once it has a Processing condition there.";
+  }
+  return state?.when ? "Shown while the Active condition (Data tab) matches." : "Shown while the Active condition (Data tab) matches. There's none yet: only the preview above shows it.";
+}
+
+/** What a button's active or processing state changes (Look tab); unset parts look as in standby. */
+export function StateLookSection({ owner, name, state, defaultLabel, defaultColor, ctx, theme, onChange, sublabel = true }: StateLookProps) {
+  const set = (patch: Partial<ToggleState>, field: string) => onChange(patchState(state, patch), field);
+  const onLabel = (value: string | undefined) => set({ label: value }, "label");
+  const onSublabel = (value: string | undefined) => set({ sublabel: value }, "sublabel");
   const onColor = (color: string | undefined) => set({ color }, "color");
   const onAnimation = (animation: Animation | "") => set({ animation: animation || undefined }, "animation");
+  const hasLook = state !== undefined && (state.label !== undefined || state.sublabel !== undefined || state.color !== undefined || state.animation !== undefined);
+  const reset = () => set({ label: undefined, sublabel: undefined, color: undefined, animation: undefined }, "look");
   return (
     <PanelSection>
-      <h3>{title}</h3>
+      <SectionHead>
+        <h3>{stateTitle(name, owner)} look</h3>
+        {hasLook && (
+          <PanelButton type="button" onClick={reset} title="Look as in standby">
+            Reset
+          </PanelButton>
+        )}
+      </SectionHead>
+      <Hint>{stateLookHint(name, state)}</Hint>
+      <TemplateRow label="Label" value={state?.label} onChange={onLabel} placeholder="as in standby" ctx={ctx} />
+      {sublabel && <TemplateRow label="Second line" value={state?.sublabel} onChange={onSublabel} placeholder="as in standby" ctx={ctx} />}
+      <ColorRow label="Color" value={state?.color} onChange={onColor} theme={theme} defaultLabel={defaultLabel} defaultColor={defaultColor} />
+      <Row label="Animation">{(id) => <SelectField id={id} value={state?.animation ?? ""} options={ANIMATIONS} onChange={onAnimation} />}</Row>
+    </PanelSection>
+  );
+}
+
+interface StateConditionProps {
+  owner?: string;
+  name: StateName;
+  hint: string;
+  state: ToggleState | undefined;
+  ctx: ValueContext;
+  onChange: (state: ToggleState | undefined, field: string) => void;
+}
+
+/** When a button's active or processing state applies (Data tab). Its look stays when the condition is removed. */
+export function StateConditionSection({ owner, name, hint, state, ctx, onChange }: StateConditionProps) {
+  const onWhen = (when: Condition | undefined) => onChange(patchState(state, { when }), "when");
+  return (
+    <PanelSection>
+      <h3>{stateTitle(name, owner)} when</h3>
       <Hint>{hint}</Hint>
-      <ConditionEditor value={state?.when} onChange={onWhen} ctx={ctx} emptyText={`Not used. Choose a field to make it ${title.toLowerCase()} when…`} />
-      {state && (
-        <>
-          <TemplateRow label="Label" value={state.label} onChange={onLabel} placeholder="as in standby" ctx={ctx} />
-          {sublabel && <TemplateRow label="Second line" value={state.sublabel} onChange={onSublabel} placeholder="as in standby" ctx={ctx} />}
-          <ColorRow label="Color" value={state.color} onChange={onColor} theme={theme} defaultLabel={defaultLabel} defaultColor={defaultColor} />
-          <Row label="Animation">{(id) => <SelectField id={id} value={state.animation ?? ""} options={ANIMATIONS} onChange={onAnimation} />}</Row>
-        </>
-      )}
+      <ConditionEditor value={state?.when} onChange={onWhen} ctx={ctx} emptyText={`Never ${STATE_TITLES[name].toLowerCase()} by a condition. Choose a field to make it ${STATE_TITLES[name].toLowerCase()} when…`} />
     </PanelSection>
   );
 }

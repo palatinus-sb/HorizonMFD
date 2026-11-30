@@ -1,5 +1,6 @@
 import type { InputAction, KeyCombo } from "../layout/types";
 import { MAX_MODIFIERS } from "./keyCapture";
+import { isRawKey } from "./scanCodes";
 
 // The limits the PC applies to an action when it is pressed (server/src/ScDataTunnel.Core/Input/
 // InputActions.cs, InputLimits), checked while editing so a button doesn't fail only in use.
@@ -59,7 +60,7 @@ function firstCombo(action: InputAction): KeyCombo {
 function comboProblems(combo: KeyCombo, label: string, keys: ReadonlySet<string> | null): string[] {
   const problems: string[] = [];
   if (!combo.key) problems.push(`${label}: no key is set.`);
-  else if (keys && !keys.has(combo.key)) problems.push(`${label}: unknown key "${combo.key}".`);
+  else if (keys && !keys.has(combo.key) && !isRawKey(combo.key)) problems.push(`${label}: unknown key "${combo.key}".`);
   if (combo.modifiers.length > MAX_MODIFIERS) problems.push(`${label}: at most ${MAX_MODIFIERS} modifiers.`);
   return problems;
 }

@@ -3,8 +3,8 @@ import { iconImage } from "../layout/icons";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { TouchButton } from "../layout/types";
-import { Hint, PanelSection } from "../editor/controls";
-import { ColorRow, PendingField, TemplateHint, TemplateRow, ToggleStateSection } from "../editor/fields";
+import { PanelSection } from "../editor/controls";
+import { ColorRow, PendingField, StateConditionSection, StateLookSection, TemplateHint, TemplateRow } from "../editor/fields";
 import { IconField } from "../editor/IconField";
 import { Body, Icon, Main, Sub } from "./parts";
 import { base, CONTROL_STATES, controlState, defineKind, pendingOn, type EditorProps, type RendererProps, type Resolved } from "./kind";
@@ -64,7 +64,7 @@ function TouchView({ resolved }: RendererProps<TouchButton, TouchResolved>) {
   );
 }
 
-function TouchEditor({ widget, ctx, theme, onPatch }: EditorProps<TouchButton>) {
+function TouchLook({ widget, ctx, theme, onPatch }: EditorProps<TouchButton>) {
   return (
     <>
       <PanelSection>
@@ -75,26 +75,22 @@ function TouchEditor({ widget, ctx, theme, onPatch }: EditorProps<TouchButton>) 
         <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
         <ColorRow label="Held" value={widget.pressedColor} onChange={(pressedColor) => onPatch({ pressedColor }, "pressedColor")} theme={theme} defaultLabel="As the frame" defaultColor={widget.color ?? STANDBY} />
-        <Hint>Optional: give it an Active or Processing condition below to show an in-game state, e.g. the landing gear.</Hint>
       </PanelSection>
-      <ToggleStateSection
-        title="Active"
-        hint="e.g. gear down or lights on."
-        state={widget.active}
-        defaultLabel="As standby"
-        defaultColor={widget.color ?? STANDBY}
-        ctx={ctx}
-        theme={theme}
-        onChange={(active, field) => onPatch({ active }, `active.${field}`)}
-      />
-      <ToggleStateSection
-        title="Processing"
+      <StateLookSection name="active" state={widget.active} defaultLabel="As standby" defaultColor={widget.color ?? STANDBY} ctx={ctx} theme={theme} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
+      <StateLookSection name="processing" state={widget.processing} defaultLabel="Processing" defaultColor={PROCESSING} ctx={ctx} theme={theme} onChange={(processing, field) => onPatch({ processing }, `processing.${field}`)} />
+    </>
+  );
+}
+
+function TouchData({ widget, ctx, onPatch }: EditorProps<TouchButton>) {
+  return (
+    <>
+      <StateConditionSection name="active" hint="Optional: shows an in-game state, e.g. gear down or lights on." state={widget.active} ctx={ctx} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
+      <StateConditionSection
+        name="processing"
         hint="Checked first, e.g. the gear moving or the quantum drive spooling."
         state={widget.processing}
-        defaultLabel="Processing"
-        defaultColor={PROCESSING}
         ctx={ctx}
-        theme={theme}
         onChange={(processing, field) => onPatch({ processing }, `processing.${field}`)}
       />
       <PendingField value={widget.pendingTimeoutMs} onChange={(pendingTimeoutMs) => onPatch({ pendingTimeoutMs }, "pendingTimeoutMs")} />
@@ -127,7 +123,8 @@ export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
     };
   },
   Renderer: TouchView,
-  Editor: TouchEditor,
+  LookEditor: TouchLook,
+  DataEditor: TouchData,
   states: CONTROL_STATES,
   control: true,
   pending: pendingOn<TouchButton>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),

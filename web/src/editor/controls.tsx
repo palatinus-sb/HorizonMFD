@@ -6,6 +6,15 @@ import { useEffect, useId, useState, type ButtonHTMLAttributes, type ChangeEvent
 // The editor's side-panel controls: antd components, compact, with the value conventions the panels rely on
 // (empty text is undefined, numbers only pass on once they are valid). The panels build only on these.
 
+const headingStyles = `
+  margin: 0;
+  color: var(--ant-color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+`;
+
 export const PanelSection = styled.section`
   display: flex;
   flex-direction: column;
@@ -14,12 +23,20 @@ export const PanelSection = styled.section`
   border-bottom: 1px solid var(--ant-color-split);
 
   & > h3 {
-    margin: 0;
-    color: var(--ant-color-text-secondary);
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    ${headingStyles}
+  }
+`;
+
+/** A section's heading with a button at the end of the line (e.g. Reset). */
+export const SectionHead = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 24px;
+
+  & > h3 {
+    ${headingStyles}
   }
 `;
 
@@ -80,17 +97,19 @@ type PanelButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "
   type?: "button" | "submit";
   /** Shown as a selected (primary) button while true. */
   "aria-pressed"?: boolean;
+  /** Selected shows filled instead of outlined, for toggles that must stand out (a key's modifiers). */
+  filled?: boolean;
   [data: `data-${string}`]: string | undefined;
 };
 
 /** An antd button for the panels. `aria-pressed` makes it a toggle that shows as selected. */
-export function PanelButton({ type = "button", "aria-pressed": pressed, onClick, children, ...rest }: PanelButtonProps) {
+export function PanelButton({ type = "button", "aria-pressed": pressed, filled = false, onClick, children, ...rest }: PanelButtonProps) {
   return (
     <Button
       {...rest}
       htmlType={type}
       type={pressed ? "primary" : "default"}
-      ghost={pressed}
+      ghost={pressed && !filled}
       aria-pressed={pressed}
       onClick={onClick as MouseEventHandler<HTMLElement> | undefined}
     >

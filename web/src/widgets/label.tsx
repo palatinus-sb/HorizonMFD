@@ -1,17 +1,16 @@
 import styled from "@emotion/styled";
-import { useState } from "react";
 import { renderTemplate } from "../layout/template";
-import type { Label, TextAlign, VerticalAlign } from "../layout/types";
+import type { Label } from "../layout/types";
 import { AlignRow, ColorRow, TemplateHint, TemplateRow, VAlignRow, ValueSection } from "../editor/fields";
-import { PanelSection, Row, SelectField, type Option } from "../editor/controls";
+import { Hint, PanelSection, Row, SelectField, type Option } from "../editor/controls";
 import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { FLEX_ALIGN, FLEX_VALIGN } from "./parts";
 import { boundValue } from "./value";
 
 // One line of text: fixed (with `{field}` placeholders) or a value from telemetry, written with
 // the value's format (decimals, unit, labels for the choices).
 
 type Size = NonNullable<Label["size"]>;
-type Mode = "text" | "value";
 
 const FONT_SIZES: Record<Size, number> = { s: 12, m: 15, l: 20, xl: 28 };
 
@@ -21,14 +20,6 @@ const SIZES: Option<Size>[] = [
   { value: "l", label: "Large" },
   { value: "xl", label: "Extra large" },
 ];
-
-const MODES: Option<Mode>[] = [
-  { value: "text", label: "Text" },
-  { value: "value", label: "A value" },
-];
-
-const JUSTIFY: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
-const ITEMS: Record<VerticalAlign, string> = { top: "flex-start", middle: "center", bottom: "flex-end" };
 
 const Line = styled.div`
   position: absolute;
@@ -57,7 +48,7 @@ interface LabelResolved extends Resolved {
 function LabelView({ widget, resolved }: RendererProps<Label, LabelResolved>) {
   const align = widget.align ?? "center";
   return (
-    <Line style={{ justifyContent: JUSTIFY[align], alignItems: ITEMS[widget.valign ?? "middle"] }}>
+    <Line style={{ justifyContent: FLEX_ALIGN[align], alignItems: FLEX_VALIGN[widget.valign ?? "middle"] }}>
       <Text style={{ fontSize: `calc(${FONT_SIZES[widget.size ?? "m"]}px * var(--text-scale, 1))`, textAlign: align }} title={resolved.text}>
         {resolved.text}
       </Text>
@@ -65,32 +56,28 @@ function LabelView({ widget, resolved }: RendererProps<Label, LabelResolved>) {
   );
 }
 
-function LabelEditor({ widget, ctx, theme, onPatch }: EditorProps<Label>) {
-  // A value field may be chosen after switching, so the choice is kept here until then.
-  const [mode, setMode] = useState<Mode>(widget.source ? "value" : "text");
-  const onMode = (next: Mode) => {
-    setMode(next);
-    if (next === "text") onPatch({ source: undefined }, "source");
-  };
+function LabelLook({ widget, ctx, theme, onPatch }: EditorProps<Label>) {
   return (
-    <>
-      <PanelSection>
-        <h3>Label</h3>
-        <Row label="Shows">{(id) => <SelectField id={id} value={mode} options={MODES} onChange={onMode} />}</Row>
-        {mode === "text" && (
-          <>
-            <TemplateRow label="Text" value={widget.text} onChange={(text) => onPatch({ text: text ?? "" }, "text")} placeholder="e.g. FLIGHT" ctx={ctx} />
-            <TemplateHint />
-          </>
-        )}
-        <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />
-        <VAlignRow value={widget.valign} fallback="middle" onChange={(valign) => onPatch({ valign }, "valign")} />
-        <Row label="Size">{(id) => <SelectField id={id} value={widget.size ?? "m"} options={SIZES} onChange={(size) => onPatch({ size: size === "m" ? undefined : size }, "size")} />}</Row>
-        <ColorRow label="Color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Text" defaultColor="var(--theme-text)" />
-      </PanelSection>
-      {mode === "value" && <ValueSection value={widget.source} onChange={(source, field) => onPatch({ source }, field)} ctx={ctx} theme={theme} emptyText="Choose the field to show" />}
-    </>
+    <PanelSection>
+      <h3>Label</h3>
+      {widget.source ? (
+        <Hint>Shows the value chosen in the Data tab. Remove it there to show a text instead.</Hint>
+      ) : (
+        <>
+          <TemplateRow label="Text" value={widget.text} onChange={(text) => onPatch({ text: text ?? "" }, "text")} placeholder="e.g. FLIGHT" ctx={ctx} />
+          <TemplateHint />
+        </>
+      )}
+      <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />
+      <VAlignRow value={widget.valign} fallback="middle" onChange={(valign) => onPatch({ valign }, "valign")} />
+      <Row label="Size">{(id) => <SelectField id={id} value={widget.size ?? "m"} options={SIZES} onChange={(size) => onPatch({ size: size === "m" ? undefined : size }, "size")} />}</Row>
+      <ColorRow label="Color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Text" defaultColor="var(--theme-text)" />
+    </PanelSection>
   );
+}
+
+function LabelData({ widget, ctx, theme, onPatch }: EditorProps<Label>) {
+  return <ValueSection value={widget.source} onChange={(source, field) => onPatch({ source }, field)} ctx={ctx} theme={theme} emptyText="No value: shows the text from the Look tab" />;
 }
 
 /** One line of text, fixed or from a value. */
@@ -108,5 +95,6 @@ export const labelKind = defineKind<Label, LabelResolved>({
     text: w.source ? (boundValue(w.source, ctx)?.text ?? "") : renderTemplate(w.text, ctx),
   }),
   Renderer: LabelView,
-  Editor: LabelEditor,
+  LookEditor: LabelLook,
+  DataEditor: LabelData,
 });

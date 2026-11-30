@@ -4,7 +4,7 @@ import { MONO_FAMILY } from "../layout/fonts";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { Gauge, GaugeCap } from "../layout/types";
-import { CheckField, NumberField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
+import { CheckField, Hint, NumberField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
 import { ColorRow, SmoothField, TemplateRow, ValueSection } from "../editor/fields";
 import { Sub } from "./parts";
 import { useThrottled } from "./useThrottled";
@@ -175,7 +175,11 @@ function CapSection({ title, cap, fallback, theme, onChange }: CapProps) {
   );
 }
 
-function GaugeEditor({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
+function GaugeData({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
+  return <ValueSection value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} ranged />;
+}
+
+function GaugeLook({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
   return (
     <>
       <PanelSection>
@@ -188,10 +192,10 @@ function GaugeEditor({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
         <CheckField checked={widget.reverse ?? false} onChange={(on) => onPatch({ reverse: on || undefined }, "reverse")} label="Fill from the other end" />
         <SmoothField value={widget.smooth} onChange={(smooth) => onPatch({ smooth }, "smooth")} label="Smooth changes (glide between values, calm the number)" />
         <ColorRow label="Body" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={themeRef("active")} />
+        <Hint>Zones (Data tab) color the body while the value is in them.</Hint>
       </PanelSection>
       <CapSection title="Start cap (where the fill begins)" cap={widget.startCap} fallback={DEFAULT_CAPS.startCap} theme={theme} onChange={(startCap) => onPatch({ startCap }, "startCap")} />
       <CapSection title="End cap" cap={widget.endCap} fallback={DEFAULT_CAPS.endCap} theme={theme} onChange={(endCap) => onPatch({ endCap }, "endCap")} />
-      <ValueSection value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} ranged />
     </>
   );
 }
@@ -223,6 +227,7 @@ export const gaugeKind = defineKind<Gauge, GaugeResolved>({
     };
   },
   Renderer: GaugeView,
-  Editor: GaugeEditor,
+  LookEditor: GaugeLook,
+  DataEditor: GaugeData,
   upgrade,
 });

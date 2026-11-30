@@ -3,7 +3,7 @@ import { widgetsInGroup } from "../layout/groups";
 import type { ThemePreset } from "../layout/presets";
 import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef } from "../layout/theme";
 import { cleanFont } from "../layout/fonts";
-import type { Cell, GridSize, Group, Layout, Page, TextFont, Widget, WidgetKind } from "../layout/types";
+import type { Cell, GridSize, Group, Layout, Page, TextFont, ToggleState, Widget, WidgetKind } from "../layout/types";
 import { KINDS, widgetName } from "../widgets/registry";
 
 // Edits to a layout, as pure functions: each returns a new layout and never changes its input. An
@@ -100,6 +100,15 @@ export function withPatch<T extends object>(target: T, patch: Partial<T>): T {
     else next[key] = value;
   }
   return next as T;
+}
+
+/**
+ * A button state (active, processing) with a change: its condition (Data tab) and its look (Look
+ * tab) are set apart, so either may be set alone. Undefined once nothing is left.
+ */
+export function patchState(state: ToggleState | undefined, patch: Partial<ToggleState>): ToggleState | undefined {
+  const next = withPatch(state ?? {}, patch);
+  return Object.keys(next).length > 0 ? next : undefined;
 }
 
 /** Changes a widget's own fields (not its id, kind or position: see placeWidget). */

@@ -7,7 +7,7 @@ import type { InputAction, Rocker, RockerSwitch, TextAlign, WidgetState } from "
 import type { ValueContext } from "../layout/values";
 import { ActionPanel } from "../editor/ActionPanel";
 import { CheckField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { AlignRow, ColorRow, PendingField, SteadyField, TemplateRow, ToggleStateSection } from "../editor/fields";
+import { AlignRow, ColorRow, PendingField, SteadyField, TemplateRow, StateConditionSection, StateLookSection } from "../editor/fields";
 import { replaceAt } from "../editor/listOps";
 import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, type EditorProps, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 
@@ -192,7 +192,7 @@ const COUNTS: Option<"1" | "2">[] = [
 
 const switchName = (index: number, count: number) => (count === 1 ? "Switch" : index === 0 ? "Left switch" : "Right switch");
 
-function RockerEditor({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
+function RockerLook({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
   const count = widget.switches.length;
   const setSwitch = (index: number, s: RockerSwitch, field: string) => onPatch({ switches: replaceAt(widget.switches, index, s) }, `switches.${index}.${field}`);
   const onCount = (value: "1" | "2") => {
@@ -220,9 +220,9 @@ function RockerEditor({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
               <TemplateRow label="Label" value={s.label} onChange={(label) => set({ label: label ?? "" }, "label")} placeholder="e.g. ENG" ctx={ctx} maxLength={8} />
               <CheckField checked={s.armed ?? false} onChange={(armed) => set({ armed: armed || undefined }, "armed")} label="Pip lit in the frame color in standby" />
             </PanelSection>
-            <ToggleStateSection
-              title={`${name}: active`}
-              hint="Lights the pip and flips the rocker, e.g. the engines on."
+            <StateLookSection
+              owner={name}
+              name="active"
               state={s.active}
               defaultLabel="On"
               defaultColor={widget.onColor ?? STANDBY}
@@ -231,9 +231,9 @@ function RockerEditor({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
               onChange={(active, field) => set({ active }, `active.${field}`)}
               sublabel={false}
             />
-            <ToggleStateSection
-              title={`${name}: processing`}
-              hint="Checked first; blinks the pip (unless steady)."
+            <StateLookSection
+              owner={name}
+              name="processing"
               state={s.processing}
               defaultLabel="Processing"
               defaultColor={PROCESSING}
@@ -242,6 +242,25 @@ function RockerEditor({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
               onChange={(processing, field) => set({ processing }, `processing.${field}`)}
               sublabel={false}
             />
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+/** Each switch's conditions and pending time. */
+function RockerData({ widget, ctx, onPatch }: EditorProps<Rocker>) {
+  const count = widget.switches.length;
+  return (
+    <>
+      {widget.switches.map((s, i) => {
+        const name = count > 1 ? switchName(i, count) : undefined;
+        const set = (patch: Partial<RockerSwitch>, field: string) => onPatch({ switches: replaceAt(widget.switches, i, { ...s, ...patch }) }, `switches.${i}.${field}`);
+        return (
+          <div key={i}>
+            <StateConditionSection owner={name} name="active" hint="Lights the pip and flips the rocker, e.g. the engines on." state={s.active} ctx={ctx} onChange={(active, field) => set({ active }, `active.${field}`)} />
+            <StateConditionSection owner={name} name="processing" hint="Checked first; blinks the pip (unless steady)." state={s.processing} ctx={ctx} onChange={(processing, field) => set({ processing }, `processing.${field}`)} />
             <PendingField value={s.pendingTimeoutMs} onChange={(pendingTimeoutMs) => set({ pendingTimeoutMs }, "pendingTimeoutMs")} />
           </div>
         );
@@ -289,7 +308,8 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
     return { ...base(state, o), switches };
   },
   Renderer: RockerView,
-  Editor: RockerEditor,
+  LookEditor: RockerLook,
+  DataEditor: RockerData,
   ActionEditor: RockerActions,
   states: CONTROL_STATES,
   control: true,

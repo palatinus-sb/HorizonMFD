@@ -43,30 +43,33 @@ export function ThemeSection({ layout, apply, ctx }: Props & { ctx: ValueContext
   const named = customColors(layout.theme);
 
   return (
-    <PanelSection>
-      <h3>Theme</h3>
-      <Row label="Preset">{(id) => <SelectField id={id} value={current} options={options} onChange={onPreset} />}</Row>
-      <Hint>Ship manufacturer looks, after their in-game screens. A preset fills the colors below; the named colors stay.</Hint>
-      <CheckField checked={layout.themeFromVehicle ?? false} onChange={onFollow} label="Match the ship you're in" />
-      <Hint>
-        Draws with the preset of the ship's manufacturer, and with the colors below outside a ship. Now: {now}.
-      </Hint>
-      <Hint>Clear a color to go back to its default.</Hint>
-      {THEME_ROLES.map((role) => (
-        <RoleRow key={role} role={role} layout={layout} apply={apply} />
-      ))}
-
-      <h3>Named colors</h3>
-      {named.map(([key, color]) => (
-        <NamedColor key={key} name={key} color={color} layout={layout} apply={apply} />
-      ))}
-      <Inline>
-        <PanelButton type="button" onClick={add}>
-          Add color
-        </PanelButton>
-      </Inline>
-      <Hint>Pick a theme color in any color field (the first swatches) and the widget follows the theme when the color changes.</Hint>
-    </PanelSection>
+    <>
+      <PanelSection>
+        <h3>Theme</h3>
+        <Row label="Preset">{(id) => <SelectField id={id} value={current} options={options} onChange={onPreset} />}</Row>
+        <Hint>Ship manufacturer looks, after their in-game screens. A preset fills the colors below; the named colors stay.</Hint>
+        <CheckField checked={layout.themeFromVehicle ?? false} onChange={onFollow} label="Match the ship you're in" />
+        <Hint>
+          Draws with the preset of the ship's manufacturer, and with the colors below outside a ship. Now: {now}.
+        </Hint>
+        <Hint>Clear a color to go back to its default.</Hint>
+        {THEME_ROLES.map((role) => (
+          <RoleRow key={role} role={role} layout={layout} apply={apply} />
+        ))}
+      </PanelSection>
+      <PanelSection>
+        <h3>Named colors</h3>
+        {named.map(([key, color]) => (
+          <NamedColor key={key} name={key} color={color} layout={layout} apply={apply} />
+        ))}
+        <Inline>
+          <PanelButton type="button" onClick={add}>
+            Add color
+          </PanelButton>
+        </Inline>
+        <Hint>Pick a theme color in any color field (the first swatches) and the widget follows the theme when the color changes.</Hint>
+      </PanelSection>
+    </>
   );
 }
 

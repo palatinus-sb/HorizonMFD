@@ -10,6 +10,7 @@ import {
   firstFree,
   movePage,
   outsideGrid,
+  patchState,
   placeWidget,
   renamePage,
   setFont,
@@ -142,5 +143,24 @@ describe("setFont", () => {
     expect(fonted.font).toEqual({ family: "Arial", size: 120 });
     expect(setFont(fonted, { family: "Arial", size: 120 })).toBe(fonted);
     expect("font" in setFont(fonted, { family: undefined, size: undefined })).toBe(false);
+  });
+});
+
+describe("patchState", () => {
+  const when = { ref: { section: "vehicle", path: "gear" }, op: "truthy" } as const;
+
+  it("sets a look without a condition, and a condition without a look", () => {
+    expect(patchState(undefined, { color: "#0f0" })).toEqual({ color: "#0f0" });
+    expect(patchState(undefined, { when })).toEqual({ when });
+  });
+
+  it("keeps the other half when one changes", () => {
+    expect(patchState({ when, color: "#0f0" }, { when: undefined })).toEqual({ color: "#0f0" });
+    expect(patchState({ when, color: "#0f0" }, { color: undefined })).toEqual({ when });
+  });
+
+  it("is undefined once nothing is left", () => {
+    expect(patchState({ when }, { when: undefined })).toBeUndefined();
+    expect(patchState(undefined, { label: undefined })).toBeUndefined();
   });
 });

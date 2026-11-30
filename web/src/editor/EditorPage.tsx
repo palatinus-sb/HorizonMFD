@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { ExportOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
 import { App, Breadcrumb, Button, Divider, Flex, Result, Spin, Tag, Tooltip } from "antd";
-import { useEffect, type MouseEvent } from "react";
+import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import type { Cell, WidgetKind } from "../layout/types";
@@ -18,6 +18,8 @@ import { Inspector } from "./Inspector";
 import { addGroup, addWidget, deleteGroup, deleteWidgets, duplicateWidget, placeGroup, placeWidget } from "./ops";
 import { PageTabs } from "./PageTabs";
 import { Palette } from "./Palette";
+import { INSPECTOR_WIDTH, usePanelWidth } from "./panelWidth";
+import { ResizeHandle } from "./ResizeHandle";
 import { currentPage, isDirty, redo, selectedGroup, selectedIds, selectedWidget, undo, useEditor, useHistory } from "./store";
 import { useLayoutSync } from "./useLayoutSync";
 
@@ -29,6 +31,12 @@ const Screen = styled.div`
   color: var(--ant-color-text);
   font-size: 14px;
   overflow: hidden;
+
+  /* Resizing the side panel: no text selection, and the resize cursor wherever the pointer goes. */
+  &[data-resizing="true"] {
+    cursor: col-resize;
+    user-select: none;
+  }
 `;
 
 const Toolbar = styled.header`
@@ -61,9 +69,22 @@ const LayoutName = styled.strong`
 
 const Columns = styled.div`
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr) 340px;
+  grid-template-columns: 170px minmax(0, 1fr) var(--inspector-width, ${INSPECTOR_WIDTH.default}px);
   flex: 1;
   min-height: 0;
+`;
+
+/** The side panel's column: the panel, and the handle on its left edge. */
+const PanelSlot = styled.div`
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+
+  & > aside {
+    flex: 1;
+    min-width: 0;
+  }
 `;
 
 const Centered = styled.div`
@@ -96,6 +117,8 @@ export function EditorPage() {
   const select = useEditor((s) => s.select);
   const toggleSelect = useEditor((s) => s.toggleSelect);
   const selectGroup = useEditor((s) => s.selectGroup);
+  const panel = usePanelWidth();
+  const [resizing, setResizing] = useState(false);
   useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – SC Data Tunnel` : "SC Data Tunnel – Editor");
 
   const telemetry = useHubTelemetry();
@@ -279,7 +302,7 @@ export function EditorPage() {
   );
 
   return (
-    <Screen>
+    <Screen data-resizing={resizing || undefined}>
       <Toolbar>
         <Breadcrumb
           className="crumbs"
@@ -328,7 +351,7 @@ export function EditorPage() {
         </Centered>
       )}
       {layout && page && sync.status === "ready" && (
-        <Columns>
+        <Columns style={{ "--inspector-width": `${panel.width}px` } as CSSProperties}>
           <Palette onAdd={onPaletteAdd} />
           <EditorCanvas
             layout={layout}
@@ -344,7 +367,10 @@ export function EditorPage() {
             onAddGroup={onAddGroup}
             onAdd={onAdd}
           />
-          <Inspector layout={layout} page={page} ctx={ctx} />
+          <PanelSlot>
+            <ResizeHandle width={panel.width} onResize={panel.setWidth} onCommit={panel.commit} onReset={panel.reset} onDragging={setResizing} />
+            <Inspector layout={layout} page={page} ctx={ctx} />
+          </PanelSlot>
         </Columns>
       )}
     </Screen>

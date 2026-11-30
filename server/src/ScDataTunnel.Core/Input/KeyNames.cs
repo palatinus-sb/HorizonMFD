@@ -15,9 +15,34 @@ public static class KeyNames
     public static readonly IReadOnlySet<string> Modifiers =
         new HashSet<string>(["lctrl", "rctrl", "lalt", "ralt", "lshift", "rshift"], StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The named keys (for the editor's key picker). Raw keys (<see cref="TryParseRaw"/>) aren't listed.</summary>
     public static IEnumerable<string> All => Codes.Keys;
 
-    public static bool TryGet(string name, out ScanCode code) => Codes.TryGetValue(name.Trim(), out code);
+    /// <summary>A Star Citizen key name, or a raw scan code (<c>sc_56</c>, <c>sc_e05b</c>).</summary>
+    public static bool TryGet(string name, out ScanCode code)
+    {
+        var trimmed = name.Trim();
+        return Codes.TryGetValue(trimmed, out code) || TryParseRaw(trimmed, out code);
+    }
+
+    /// <summary>
+    /// A key by its set-1 scan code: <c>sc_</c>, then <c>e0</c> for an extended key, then two hex
+    /// digits from 01 to 7F. The editor records keys this way when Star Citizen's name for them isn't
+    /// known here (web/src/editor/scanCodes.ts), so any key a keyboard has can be sent.
+    /// </summary>
+    public static bool TryParseRaw(string name, out ScanCode code)
+    {
+        code = default;
+        var span = name.AsSpan();
+        if (!span.StartsWith("sc_", StringComparison.OrdinalIgnoreCase)) return false;
+        span = span[3..];
+        var extended = span.Length == 4 && span.StartsWith("e0", StringComparison.OrdinalIgnoreCase);
+        if (extended) span = span[2..];
+        if (span.Length != 2 || !byte.TryParse(span, System.Globalization.NumberStyles.AllowHexSpecifier, null, out var value)) return false;
+        if (value is 0 or > 0x7F) return false;
+        code = new ScanCode(value, extended);
+        return true;
+    }
 
     private static IEnumerable<KeyValuePair<string, ScanCode>> Build()
     {
@@ -101,5 +126,7 @@ public static class KeyNames
         yield return K("comma", 0x33);
         yield return K("period", 0x34);
         yield return K("slash", 0x35);
+        // The extra key of ISO keyboards, left of Z (í on Hungarian, < > on German).
+        yield return K("oem_102", 0x56);
     }
 }

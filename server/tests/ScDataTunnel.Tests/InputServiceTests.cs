@@ -407,14 +407,37 @@ public sealed class KeyNamesTests
     [InlineData("rctrl", 0x1D, true)]
     [InlineData("up", 0x48, true)]
     [InlineData("space", 0x39, false)]
+    [InlineData("oem_102", 0x56, false)]
     public void Maps_star_citizen_names_to_scan_codes(string name, int code, bool extended)
     {
         Assert.True(KeyNames.TryGet(name, out var scan));
         Assert.Equal(new ScanCode((ushort)code, extended), scan);
     }
 
-    [Fact]
-    public void Unknown_names_are_not_found() => Assert.False(KeyNames.TryGet("kb1_n", out _));
+    [Theory]
+    [InlineData("sc_56", 0x56, false)]
+    [InlineData("sc_01", 0x01, false)]
+    [InlineData("sc_7f", 0x7F, false)]
+    [InlineData("sc_e05b", 0x5B, true)]
+    [InlineData("SC_E05D", 0x5D, true)]
+    public void Maps_raw_scan_codes(string name, int code, bool extended)
+    {
+        Assert.True(KeyNames.TryGet(name, out var scan));
+        Assert.Equal(new ScanCode((ushort)code, extended), scan);
+    }
+
+    [Theory]
+    [InlineData("kb1_n")]
+    [InlineData("sc_00")]
+    [InlineData("sc_80")]
+    [InlineData("sc_zz")]
+    [InlineData("sc_5")]
+    [InlineData("sc_056")]
+    [InlineData("sc_e1")]
+    [InlineData("sc_e11d")]
+    [InlineData("sc_e000")]
+    [InlineData("sc_")]
+    public void Unknown_names_are_not_found(string name) => Assert.False(KeyNames.TryGet(name, out _));
 
     [Fact]
     public void Every_name_has_a_distinct_scan_code() =>

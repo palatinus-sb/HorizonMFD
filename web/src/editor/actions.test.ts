@@ -21,6 +21,8 @@ describe("actionProblems", () => {
   it("flags what the PC would refuse", () => {
     expect(actionProblems({ kind: "tap", keys: { modifiers: [], key: "" } }, keys)).toEqual(["Key: no key is set."]);
     expect(actionProblems({ kind: "hold", keys: { modifiers: [], key: "zz" } }, keys)).toEqual(['Key: unknown key "zz".']);
+    expect(actionProblems({ kind: "hold", keys: { modifiers: [], key: "sc_e05d" } }, keys)).toEqual([]);
+    expect(actionProblems({ kind: "hold", keys: { modifiers: [], key: "sc_80" } }, keys)).toEqual(['Key: unknown key "sc_80".']);
     expect(actionProblems({ kind: "hold", keys: { modifiers: ["lalt", "lctrl", "lshift", "rshift"], key: "c" } }, keys)).toEqual(["Key: at most 3 modifiers."]);
     expect(actionProblems({ kind: "tap", keys: { modifiers: [], key: "c" }, durationMs: 6000 }, keys)).toEqual(["Duration must be between 0 and 5000 ms."]);
     expect(actionProblems({ kind: "longPress", tap: { modifiers: [], key: "c" }, long: { modifiers: [], key: "n" }, thresholdMs: 50 }, keys)).toEqual([

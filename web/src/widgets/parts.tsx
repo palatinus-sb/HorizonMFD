@@ -1,11 +1,14 @@
 import styled from "@emotion/styled";
 import { useState, type SyntheticEvent } from "react";
 import { iconImage, imageUrl } from "../layout/icons";
-import type { IconRef, TextAlign } from "../layout/types";
+import type { IconRef, TextAlign, VerticalAlign } from "../layout/types";
 
 // Content pieces the widget looks share: the text lines, the icon, and the physical keys' bezel.
 
-const FLEX_ALIGN: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
+/** A text alignment as flex alignment along the line. */
+export const FLEX_ALIGN: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
+/** A vertical alignment as flex alignment across the lines. */
+export const FLEX_VALIGN: Record<VerticalAlign, string> = { top: "flex-start", middle: "center", bottom: "flex-end" };
 
 export const Body = styled.div<{ alignTo: TextAlign }>`
   display: flex;

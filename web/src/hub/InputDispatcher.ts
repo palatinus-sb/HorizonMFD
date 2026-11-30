@@ -6,13 +6,17 @@ import type { InputAction, Widget } from "../layout/types";
  * runs the action and its timing; the viewer only says when a finger goes down and up.
  */
 export interface InputDispatcher {
-  press(widget: Widget, action: InputAction): void;
-  release(widget: Widget): void;
+  /** Starts a press. The function it returns releases that press, whichever dispatcher is current by then. */
+  press(widget: Widget, action: InputAction): ReleasePress;
 }
 
+/** Lets go of one press. Only the first call does anything. */
+export type ReleasePress = () => void;
+
+const nothingToRelease: ReleasePress = () => undefined;
+
 export const noInput: InputDispatcher = {
-  press: () => undefined,
-  release: () => undefined,
+  press: () => nothingToRelease,
 };
 
 /**
@@ -58,26 +62,26 @@ function serverMessage(error: unknown): string | undefined {
 }
 
 /**
- * Sends presses over the hub. Each press gets an id, kept per widget until its release, so the
- * server can pair them up. Messages on one connection arrive in order, so a quick tap's release
- * never overtakes its press.
+ * Sends presses over the hub. Each press gets an id, which its release function keeps, so the server
+ * can pair them up. The release doesn't go through the dispatcher: the viewer may make a new one
+ * while a finger is still down (it's rebuilt when its callbacks change), and that one doesn't know
+ * the press. Messages on one connection arrive in order, so a quick tap's release never overtakes
+ * its press.
  */
 export function createHubDispatcher(
   connection: HubLike,
   onRejected: (rejected: RejectedPress) => void,
   makeId: () => string = newPressId,
 ): InputDispatcher {
-  const pressIds = new Map<string, string>();
   const connected = () => connection.state === HubConnectionState.Connected;
 
   return {
     press(widget, action) {
       if (!connected()) {
         onRejected({ widget, reason: "disconnected" });
-        return;
+        return nothingToRelease;
       }
       const pressId = makeId();
-      pressIds.set(widget.id, pressId);
       connection.invoke<PressResult>("Press", { pressId, action }).then(
         (result) => {
           if (!result.ok) onRejected({ widget, reason: result.reason ?? "invalid" });
@@ -87,13 +91,13 @@ export function createHubDispatcher(
           onRejected(connected() ? { widget, reason: "invalid", detail: serverMessage(error) } : { widget, reason: "disconnected" });
         },
       );
-    },
-    release(widget) {
-      const pressId = pressIds.get(widget.id);
-      if (pressId === undefined) return;
-      pressIds.delete(widget.id);
-      // If the connection is gone the server has already let go of every key this viewer held.
-      if (connected()) connection.send("Release", pressId).catch(() => undefined);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        // If the connection is gone the server has already let go of every key this viewer held.
+        if (connected()) connection.send("Release", pressId).catch(() => undefined);
+      };
     },
   };
 }

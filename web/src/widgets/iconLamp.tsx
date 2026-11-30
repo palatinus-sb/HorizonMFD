@@ -28,7 +28,7 @@ const IconBody = styled(Body)`
   }
 `;
 
-function IconLampEditor({ widget, ctx, theme, onPatch }: EditorProps<IconLamp>) {
+function IconLampLook({ widget, ctx, theme, onPatch }: EditorProps<IconLamp>) {
   return (
     <>
       <PanelSection>
@@ -38,9 +38,12 @@ function IconLampEditor({ widget, ctx, theme, onPatch }: EditorProps<IconLamp>) 
         <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="optional" ctx={ctx} />
         <ColorRow label="Glow" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
       </PanelSection>
-      <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} />
     </>
   );
+}
+
+function IconLampData({ widget, ctx, onPatch }: EditorProps<IconLamp>) {
+  return <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} />;
 }
 
 /** An icon: grey and dim when off, in full color with a glow when lit. */
@@ -66,7 +69,8 @@ export const iconLampKind = defineKind<IconLamp, LampResolved>({
       {resolved.sublabel && <Sub>{resolved.sublabel}</Sub>}
     </IconBody>
   ),
-  Editor: IconLampEditor,
+  LookEditor: IconLampLook,
+  DataEditor: IconLampData,
   images: (w) => {
     const image = iconImage(w.icon);
     return image ? [image] : [];

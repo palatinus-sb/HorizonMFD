@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
 import { fitBox } from "../layout/fit";
-import { contains, groupOf, isGroupDisabled } from "../layout/groups";
+import { contains, groupOf, isGroupDisabled, widgetsInGroup } from "../layout/groups";
 import type { Resolved } from "../widgets/kind";
 import { kindOf, KINDS, resolveWidget, widgetName } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
@@ -12,6 +12,7 @@ import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
 import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
+import { MODE_COLORS, panelMode } from "./modes";
 import { groupFits, isFree, placeGroup } from "./ops";
 import { draggedKind } from "./Palette";
 import type { Selection, StatePreview } from "./store";
@@ -25,6 +26,35 @@ const Stage = styled.div`
   background: var(--theme-background);
   user-select: none;
   -webkit-user-select: none;
+
+  /* Nothing selected: the layout is what the side panel edits (modes.ts). */
+  &[data-mode="layout"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--mode-color) 45%, transparent);
+    pointer-events: none;
+  }
+`;
+
+/** "Editing layout", in the corner while nothing is selected. */
+const ModePill = styled.span`
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 4;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--mode-color) 60%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mode-color) 14%, var(--ant-color-bg-container));
+  color: var(--mode-color);
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
 `;
 
 const EditCell = styled(WidgetCell)`
@@ -33,8 +63,15 @@ const EditCell = styled(WidgetCell)`
 
   &[data-selected="true"] {
     z-index: 1;
-    outline: 2px solid var(--ant-color-primary);
+    outline: 2px solid var(--mode-color, var(--ant-color-primary));
     outline-offset: 2px;
+  }
+  /* Not what the side panel edits (a widget or a group is selected): stepped back a little. */
+  &[data-dim="true"] {
+    opacity: 0.55;
+  }
+  &[data-dim="true"][data-inert="true"] {
+    opacity: 0.2;
   }
   &[data-dragging="true"] {
     opacity: 0.35;
@@ -43,7 +80,7 @@ const EditCell = styled(WidgetCell)`
 
 const EditGroup = styled(GroupFrame)`
   &[data-selected="true"] {
-    outline: 2px solid var(--ant-color-primary);
+    outline: 2px solid var(--mode-color, var(--ant-color-primary));
     outline-offset: 1px;
   }
   &[data-dragging="true"] {
@@ -68,7 +105,7 @@ const HandleDot = styled.span`
   margin: -5px 0 0 -5px;
   border: 1px solid var(--ant-color-bg-layout);
   border-radius: 2px;
-  background: var(--ant-color-primary);
+  background: var(--mode-color, var(--ant-color-primary));
   touch-action: none;
   pointer-events: auto;
 `;
@@ -113,12 +150,14 @@ interface CellProps {
   widget: Widget;
   resolved: Resolved;
   selected: boolean;
+  /** Not part of what is being edited: dimmed. */
+  dim: boolean;
   handles: boolean;
   dragging: boolean;
   square: SquareCells | null;
 }
 
-function EditorWidget({ widget, resolved, selected, handles, dragging, square }: CellProps) {
+function EditorWidget({ widget, resolved, selected, dim, handles, dragging, square }: CellProps) {
   const Renderer = kindOf(widget).Renderer;
   return (
     <EditCell
@@ -129,6 +168,7 @@ function EditorWidget({ widget, resolved, selected, handles, dragging, square }:
       data-inert={resolved.inert || undefined}
       data-animation={resolved.animation}
       data-selected={selected}
+      data-dim={dim || undefined}
       data-dragging={dragging || undefined}
       style={cellStyle(widget, resolved, square)}
       aria-label={`${kindOf(widget).label} ${widgetName(widget)}`}
@@ -185,6 +225,10 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const selectedWidgets = selection?.kind === "widgets" ? selection.ids : [];
   const selectedGroupId = selection?.kind === "group" ? selection.id : null;
   const selectedGroup = selectedGroupId ? page.groups.find((g) => g.id === selectedGroupId) : undefined;
+  const mode = panelMode(selection);
+  // A group's widgets stay bright with it.
+  const members = new Set(selectedGroup ? widgetsInGroup(selectedGroup, page.widgets).map((w) => w.id) : []);
+  const dimmed = (id: string) => (mode === "widget" ? !selectedWidgets.includes(id) : mode === "group" ? !members.has(id) : false);
 
   const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
   const resolved = page.widgets.map((w) => {
@@ -321,7 +365,12 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
 
   return (
     // The layout theme as CSS variables, for the grid parts (gridParts.tsx), as in the viewer.
-    <Stage ref={ref} style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+    <Stage
+      ref={ref}
+      data-mode={mode}
+      style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font), "--mode-color": MODE_COLORS[mode] } as CSSProperties}
+      onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
+      {mode === "layout" && <ModePill aria-hidden>Editing layout</ModePill>}
       {size.width > 0 && (
         <Box
           ref={boxRef}
@@ -360,6 +409,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
                   widget={widget}
                   resolved={r}
                   selected={selected}
+                  dim={dimmed(widget.id)}
                   handles={selected && selectedWidgets.length === 1}
                   dragging={movingId === widget.id}
                   square={square}

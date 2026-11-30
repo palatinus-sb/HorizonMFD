@@ -2,7 +2,8 @@ import styled from "@emotion/styled";
 import { useEffect, useState, type ChangeEvent, type MouseEvent } from "react";
 import type { KeyCombo, Modifier } from "../layout/types";
 import { inputStyles, PanelButton } from "./controls";
-import { formatCombo, groupKeys, MAX_MODIFIERS, MODIFIER_ORDER, recordKey, sortModifiers, type Recording } from "./keyCapture";
+import { formatCombo, groupKeys, keyLabel, MAX_MODIFIERS, MODIFIER_ORDER, recordKey, sortModifiers, type Recording } from "./keyCapture";
+import { isRawKey } from "./scanCodes";
 
 const Box = styled.div`
   display: flex;
@@ -63,6 +64,8 @@ interface Props {
  */
 export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
   const [recording, setRecording] = useState(false);
+  /** The last key pressed while recording that can't be sent, to say so. */
+  const [unsupported, setUnsupported] = useState<string | null>(null);
   const groups = keys ? groupKeys(keys) : [];
 
   useEffect(() => {
@@ -72,11 +75,14 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
-      const step = recordKey(state, type, e.code);
+      const step = recordKey(state, type, e.code, e.timeStamp);
       if ("combo" in step) {
         onChange(step.combo);
         setRecording(false);
-      } else state = step.recording;
+        return;
+      }
+      state = step.recording;
+      if ("unsupported" in step) setUnsupported(e.code || e.key || "That key");
     };
     const down = handle("down");
     const up = handle("up");
@@ -97,10 +103,15 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
     onChange({ ...value, modifiers: sortModifiers(has ? value.modifiers.filter((m) => m !== modifier) : [...value.modifiers, modifier]) });
   };
   const pickKey = (e: ChangeEvent<HTMLSelectElement>) => onChange({ ...value, key: e.target.value });
-  const toggleRecording = () => setRecording((r) => !r);
+  const toggleRecording = () => {
+    setUnsupported(null);
+    setRecording((r) => !r);
+  };
 
   const full = value.modifiers.length >= MAX_MODIFIERS;
-  const unknown = value.key !== "" && keys !== null && !keys.includes(value.key);
+  // A raw key (recorded by scan code) isn't in the list, but the PC can send it.
+  const raw = isRawKey(value.key);
+  const unknown = value.key !== "" && keys !== null && !raw && !keys.includes(value.key);
 
   return (
     <Box>
@@ -108,6 +119,7 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
         <KeySelect value={value.key} onChange={pickKey} aria-label={label} aria-invalid={unknown || !value.key || undefined}>
           <option value="">{keys ? "Choose a key…" : "Loading keys…"}</option>
           {unknown && <option value={value.key}>{value.key} (unknown)</option>}
+          {raw && <option value={value.key}>Recorded: {keyLabel(value.key)}</option>}
           {groups.map((g) => (
             <optgroup key={g.label} label={g.label}>
               {g.keys.map((k) => (
@@ -123,13 +135,13 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
         </PanelButton>
       </KeyRow>
       {recording ? (
-        <Listening role="status">Press the key (with its modifiers) on this keyboard…</Listening>
+        <Listening role="status">{unsupported ? `${unsupported} can't be sent to the game. Press another key…` : "Press the key (with its modifiers) on this keyboard…"}</Listening>
       ) : (
         <Mods aria-label={`${label}: modifiers`}>
           {MODIFIER_ORDER.map((m) => {
             const on = value.modifiers.includes(m);
             return (
-              <PanelButton key={m} type="button" data-modifier={m} aria-pressed={on} disabled={!on && full} onClick={toggleModifier}>
+              <PanelButton key={m} type="button" data-modifier={m} aria-pressed={on} filled disabled={!on && full} onClick={toggleModifier}>
                 {MOD_LABELS[m]}
               </PanelButton>
             );

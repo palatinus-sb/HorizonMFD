@@ -1,6 +1,5 @@
 import styled from "@emotion/styled";
-import { Tabs as AntTabs } from "antd";
-import { useState } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { groupOf, isGroupDisabled } from "../layout/groups";
 import { effectiveTheme } from "../layout/presets";
 import type { InputAction, Layout, Page } from "../layout/types";
@@ -11,8 +10,10 @@ import { FONT_SIZE, layoutFamilyName } from "../layout/fonts";
 import { Hint, PanelButton, PanelSection } from "./controls";
 import { FontFields } from "./FontFields";
 import { GroupPanel, MultiPanel } from "./GroupPanel";
-import { LayoutPanel } from "./LayoutPanel";
-import { deleteWidget, duplicateWidget, updateWidget } from "./ops";
+import { LayoutGeneral, LayoutStyle } from "./LayoutPanel";
+import { MODE_COLORS, type PanelMode } from "./modes";
+import { deleteGroup, deleteWidget, duplicateWidget, updateWidget } from "./ops";
+import { PanelHeader, PanelTabs } from "./PanelHeader";
 import { StateStrip } from "./StateStrip";
 import { selectedGroup, selectedIds, selectedWidget, useEditor } from "./store";
 
@@ -33,37 +34,17 @@ const Scroll = styled.div`
   overflow-y: auto;
 `;
 
-const Header = styled.header`
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--ant-color-split);
+/** The panel in a mode: its color (`--mode-color`) for the header, the tabs and the canvas to share. */
+function ModeAside({ mode, label, children }: { mode: PanelMode; label: string; children: ReactNode }) {
+  return (
+    <Aside aria-label={label} data-mode={mode} style={{ "--mode-color": MODE_COLORS[mode] } as CSSProperties}>
+      {children}
+    </Aside>
+  );
+}
 
-  & > strong {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 13px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  & > strong > small {
-    color: var(--ant-color-text-tertiary);
-    font-weight: normal;
-  }
-`;
-
-const Tabs = styled(AntTabs)`
-  flex: none;
-
-  & .ant-tabs-nav {
-    margin: 0;
-  }
-`;
-
-type Tab = "options" | "action";
+type Tab = "look" | "data" | "action";
+type LayoutTab = "general" | "style";
 
 interface Props {
   layout: Layout;
@@ -72,8 +53,10 @@ interface Props {
 }
 
 /**
- * The side panel: the selected widget's settings in tabs, a selected group's, a multi-selection's,
- * or the layout's when nothing is selected.
+ * The side panel: the selected widget's settings in tabs (Look: how it's drawn; Data: what it reads
+ * from the game and when its states apply; Action: what a control sends), a selected group's, a
+ * multi-selection's, or the layout's when nothing is selected (General and Style). Each mode has its
+ * own header color, so it's clear what a change goes to.
  */
 export function Inspector({ layout, page, ctx }: Props) {
   const widget = useEditor(selectedWidget);
@@ -81,9 +64,11 @@ export function Inspector({ layout, page, ctx }: Props) {
   const ids = useEditor(selectedIds);
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
-  const [tab, setTab] = useState<Tab>("options");
+  const [tab, setTab] = useState<Tab>("look");
+  const [layoutTab, setLayoutTab] = useState<LayoutTab>("general");
 
   const onTab = (key: string) => setTab(key as Tab);
+  const onLayoutTab = (key: string) => setLayoutTab(key as LayoutTab);
   const id = widget?.id;
   const onPatch = (patch: object, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`);
   const duplicate = () => {
@@ -102,76 +87,99 @@ export function Inspector({ layout, page, ctx }: Props) {
   const deselect = () => select(null);
   const owner = widget ? groupOf(widget, page.groups) : undefined;
   const groupDisabled = owner ? isGroupDisabled(owner, ctx) : false;
+  const close = (
+    <PanelButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
+      ×
+    </PanelButton>
+  );
 
   if (group) {
+    const ungroup = () => {
+      apply((l) => deleteGroup(l, group.id));
+      select(null);
+    };
     return (
-      <Aside aria-label="Group settings">
-        <Header>
-          <strong>
-            {group.title || group.id} <small>group</small>
-          </strong>
-          <PanelButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
-            ×
+      <ModeAside mode="group" label="Group settings">
+        <PanelHeader mode="group" title={group.title || group.id} tag="Group">
+          <PanelButton type="button" onClick={ungroup} title="Removes the frame; the widgets stay (Del)">
+            Ungroup
           </PanelButton>
-        </Header>
+          {close}
+        </PanelHeader>
         <Scroll>
           <GroupPanel layout={layout} page={page} group={group} ctx={ctx} />
         </Scroll>
-      </Aside>
+      </ModeAside>
     );
   }
 
   if (ids.length > 1) {
     return (
-      <Aside aria-label="Selection">
+      <ModeAside mode="selection" label="Selection">
+        <PanelHeader mode="selection" title={`${ids.length} widgets`} tag="Selection">
+          {close}
+        </PanelHeader>
         <Scroll>
           <MultiPanel layout={layout} page={page} ids={ids} />
         </Scroll>
-      </Aside>
+      </ModeAside>
     );
   }
 
   if (!widget) {
     return (
-      <Aside aria-label="Layout settings">
+      <ModeAside mode="layout" label="Layout settings">
+        <PanelHeader mode="layout" title={layout.name.trim() || "Untitled layout"} tag="Layout" />
+        <PanelTabs
+          centered
+          activeKey={layoutTab}
+          onChange={onLayoutTab}
+          items={[
+            { key: "general", label: "General" },
+            { key: "style", label: "Style" },
+          ]}
+        />
         <Scroll>
-          <LayoutPanel layout={layout} ctx={ctx} apply={apply} />
+          {layoutTab === "general" && <LayoutGeneral layout={layout} apply={apply} />}
+          {layoutTab === "style" && <LayoutStyle layout={layout} ctx={ctx} apply={apply} />}
         </Scroll>
-      </Aside>
+      </ModeAside>
     );
   }
 
   const kind = kindOf(widget);
   const control = isControl(widget);
-  const shown: Tab = tab === "action" && !control ? "options" : tab;
-  const Editor = kind.Editor;
+  const DataEditor = kind.DataEditor;
+  // The tab stays as chosen from widget to widget, unless this one doesn't have it.
+  const shown: Tab = (tab === "action" && !control) || (tab === "data" && !DataEditor) ? "look" : tab;
+  const LookEditor = kind.LookEditor;
+  const theme = effectiveTheme(layout, ctx);
 
   return (
-    <Aside aria-label="Widget settings">
-      <Header>
-        <strong>
-          {widgetName(widget)} <small>{kind.label}</small>
-        </strong>
+    <ModeAside mode="widget" label="Widget settings">
+      <PanelHeader mode="widget" title={widgetName(widget) || kind.label} tag={kind.label}>
         <PanelButton type="button" onClick={duplicate} title="Duplicate (Ctrl+D)">
           Duplicate
         </PanelButton>
         <PanelButton type="button" onClick={remove} title="Delete (Del)">
           Delete
         </PanelButton>
-        <PanelButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
-          ×
-        </PanelButton>
-      </Header>
-      <Tabs
+        {close}
+      </PanelHeader>
+      <PanelTabs
         centered
         activeKey={shown}
         onChange={onTab}
-        items={[{ key: "options", label: "Options" }, ...(control ? [{ key: "action", label: "Action" }] : [])]}
+        items={[
+          { key: "look", label: "Look" },
+          ...(DataEditor ? [{ key: "data", label: "Data" }] : []),
+          ...(control ? [{ key: "action", label: "Action" }] : []),
+        ]}
       />
       {kind.states && <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />}
       <Scroll>
-        {shown === "options" && <Editor key={widget.id} widget={widget} ctx={ctx} theme={effectiveTheme(layout, ctx)} onPatch={onPatch} />}
-        {shown === "options" && kind.text && (
+        {shown === "look" && <LookEditor key={widget.id} widget={widget} ctx={ctx} theme={theme} onPatch={onPatch} />}
+        {shown === "look" && kind.text && (
           <PanelSection>
             <h3>Text</h3>
             <FontFields
@@ -184,10 +192,11 @@ export function Inspector({ layout, page, ctx }: Props) {
             <Hint>Leave empty to use the layout's text settings{kind.text === "mono" ? " (its size; this widget keeps a monospace font)" : ""}.</Hint>
           </PanelSection>
         )}
-        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={ctx} theme={effectiveTheme(layout, ctx)} onPatch={onPatch} />}
+        {shown === "data" && DataEditor && <DataEditor key={widget.id} widget={widget} ctx={ctx} theme={theme} onPatch={onPatch} />}
+        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={ctx} theme={theme} onPatch={onPatch} />}
         {/* New controls have no `action` key yet: the panel is where they get one. */}
         {shown === "action" && !kind.ActionEditor && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
       </Scroll>
-    </Aside>
+    </ModeAside>
   );
 }

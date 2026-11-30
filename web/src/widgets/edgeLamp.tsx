@@ -51,10 +51,13 @@ const EdgeBody = styled(Body)`
   &[data-edge="right"] {
     padding-right: calc(var(--edge-w) + ${EDGE_GAP * 2}px);
   }
+  /* A bar on the top or bottom edge takes the text with it, as left and right do. */
   &[data-edge="top"] {
+    justify-content: flex-start;
     padding-top: calc(var(--edge-w) + ${EDGE_GAP * 2}px);
   }
   &[data-edge="bottom"] {
+    justify-content: flex-end;
     padding-bottom: calc(var(--edge-w) + ${EDGE_GAP * 2}px);
   }
   &[data-lit="false"] > div > span:first-of-type {
@@ -167,7 +170,7 @@ function EdgeSection({ widget, onPatch }: Pick<EditorProps<EdgeLamp>, "widget" |
   );
 }
 
-function EdgeLampEditor({ widget, ctx, theme, onPatch }: EditorProps<EdgeLamp>) {
+function EdgeLampLook({ widget, ctx, theme, onPatch }: EditorProps<EdgeLamp>) {
   return (
     <>
       <PanelSection>
@@ -178,9 +181,12 @@ function EdgeLampEditor({ widget, ctx, theme, onPatch }: EditorProps<EdgeLamp>) 
         <ColorRow label="Lamp" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
       </PanelSection>
       <EdgeSection widget={widget} onPatch={onPatch} />
-      <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} />
     </>
   );
+}
+
+function EdgeLampData({ widget, ctx, onPatch }: EditorProps<EdgeLamp>) {
+  return <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} />;
 }
 
 /** A bar on one edge that lights, the label beside it. */
@@ -200,5 +206,6 @@ export const edgeLampKind = defineKind<EdgeLamp, LampResolved>({
     sublabel: w.sublabel === undefined ? undefined : renderTemplate(w.sublabel, ctx),
   }),
   Renderer: EdgeLampView,
-  Editor: EdgeLampEditor,
+  LookEditor: EdgeLampLook,
+  DataEditor: EdgeLampData,
 });

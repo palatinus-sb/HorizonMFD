@@ -8,14 +8,17 @@ import { FontFields } from "./FontFields";
 import { outsideGrid, setFont, setGrid, setName, setSquareCells } from "./ops";
 import { ThemeSection } from "./ThemeSection";
 
+// The layout's own settings, shown while nothing is selected, in two tabs: General (its name and
+// grid) and Style (its text and theme).
+
 interface Props {
   layout: Layout;
   ctx: ValueContext;
   apply: (edit: (layout: Layout) => Layout, coalesce?: string) => void;
 }
 
-/** The layout's own settings, shown while no widget is selected. */
-export function LayoutPanel({ layout, ctx, apply }: Props) {
+/** The General tab: the layout's name and grid. */
+export function LayoutGeneral({ layout, apply }: Omit<Props, "ctx">) {
   const [blocked, setBlocked] = useState<string[]>([]);
   const onName = (name: string | undefined) => apply((l) => setName(l, name ?? ""), "layout.name");
 
@@ -28,7 +31,6 @@ export function LayoutPanel({ layout, ctx, apply }: Props) {
   const onRows = (rows: number | undefined) => rows && resize({ ...layout.grid, rows }, "rows");
   const onGap = (gap: number | undefined) => resize({ ...layout.grid, gap: gap ?? 8 }, "gap");
   const onSquare = (on: boolean) => apply((l) => setSquareCells(l, on));
-  const onFont = (font: TextFont | undefined, field: string) => apply((l) => setFont(l, font), `layout.${field}`);
   const target = layout.target;
   const fit = () => target && resize({ ...fitGrid(target), gap: layout.grid.gap }, "fit");
 
@@ -72,14 +74,23 @@ export function LayoutPanel({ layout, ctx, apply }: Props) {
         )}
       </PanelSection>
       <PanelSection>
+        <Hint>Click a widget to edit it, or add one from the left. Drag widgets to move them, and their edges to resize them.</Hint>
+      </PanelSection>
+    </>
+  );
+}
+
+/** The Style tab: the text widgets draw with, and the theme. */
+export function LayoutStyle({ layout, ctx, apply }: Props) {
+  const onFont = (font: TextFont | undefined, field: string) => apply((l) => setFont(l, font), `layout.${field}`);
+  return (
+    <>
+      <PanelSection>
         <h3>Text</h3>
         <FontFields font={layout.font} onChange={onFont} inheritLabel="System (default)" inheritSize={FONT_SIZE.default} />
         <Hint>The font and size of the widgets' text. Widgets with text can set their own.</Hint>
       </PanelSection>
       <ThemeSection layout={layout} ctx={ctx} apply={apply} />
-      <PanelSection>
-        <Hint>Click a widget to edit it, or add one from the left. Drag widgets to move them, and their edges to resize them.</Hint>
-      </PanelSection>
     </>
   );
 }

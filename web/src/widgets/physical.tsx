@@ -6,7 +6,7 @@ import { themeRef } from "../layout/theme";
 import type { ApKey, LitKey, ToggleState, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { CheckField, Hint, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { ColorRow, PendingField, SteadyField, TemplateHint, TemplateRow, ToggleStateSection } from "../editor/fields";
+import { ColorRow, PendingField, StateConditionSection, StateLookSection, SteadyField, TemplateHint, TemplateRow } from "../editor/fields";
 import { base, CONTROL_STATES, controlState, defineKind, pendingOn, type EditorProps, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
@@ -129,15 +129,14 @@ function blinks(widget: LitKey | ApKey, resolved: Resolved): boolean {
   return resolved.state === "processing" && !widget.steadyProcessing;
 }
 
-/** Active / Processing / Pending, as on the touch button. */
-function StateSections<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, activeDefault }: EditorProps<W> & { activeDefault: { label: string; color: string } }) {
+/** The keys' Active and Processing looks, as on the touch button, and the steady option. */
+function KeyStateLooks<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, activeDefault }: EditorProps<W> & { activeDefault: { label: string; color: string } }) {
   const sublabel = widget.kind === "lit-key";
   const patch = onPatch as (p: Partial<LitKey | ApKey>, field: string) => void;
   return (
     <>
-      <ToggleStateSection
-        title="Active"
-        hint="Optional: shows an in-game state, e.g. the shields up."
+      <StateLookSection
+        name="active"
         state={widget.active}
         defaultLabel={activeDefault.label}
         defaultColor={activeDefault.color}
@@ -146,9 +145,8 @@ function StateSections<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, 
         onChange={(active, field) => patch({ active }, `active.${field}`)}
         sublabel={sublabel}
       />
-      <ToggleStateSection
-        title="Processing"
-        hint="Checked first, e.g. the quantum drive spooling."
+      <StateLookSection
+        name="processing"
         state={widget.processing}
         defaultLabel="Processing"
         defaultColor={PROCESSING}
@@ -157,7 +155,6 @@ function StateSections<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, 
         onChange={(processing, field) => patch({ processing }, `processing.${field}`)}
         sublabel={sublabel}
       />
-      <PendingField value={widget.pendingTimeoutMs} onChange={(pendingTimeoutMs) => patch({ pendingTimeoutMs }, "pendingTimeoutMs")} />
       <PanelSection>
         <SteadyField value={widget.steadyProcessing} onChange={(steadyProcessing) => patch({ steadyProcessing }, "steadyProcessing")} />
       </PanelSection>
@@ -165,7 +162,19 @@ function StateSections<W extends LitKey | ApKey>({ widget, ctx, theme, onPatch, 
   );
 }
 
-function LitKeyEditor(props: EditorProps<LitKey>) {
+/** The keys' Data tab: when they're active or processing, and the pending time after a press. */
+function KeyData<W extends LitKey | ApKey>({ widget, ctx, onPatch }: EditorProps<W>) {
+  const patch = onPatch as (p: Partial<LitKey | ApKey>, field: string) => void;
+  return (
+    <>
+      <StateConditionSection name="active" hint="Optional: shows an in-game state, e.g. the shields up." state={widget.active} ctx={ctx} onChange={(active, field) => patch({ active }, `active.${field}`)} />
+      <StateConditionSection name="processing" hint="Checked first, e.g. the quantum drive spooling." state={widget.processing} ctx={ctx} onChange={(processing, field) => patch({ processing }, `processing.${field}`)} />
+      <PendingField value={widget.pendingTimeoutMs} onChange={(pendingTimeoutMs) => patch({ pendingTimeoutMs }, "pendingTimeoutMs")} />
+    </>
+  );
+}
+
+function LitKeyLook(props: EditorProps<LitKey>) {
   const { widget, ctx, theme, onPatch } = props;
   return (
     <>
@@ -178,10 +187,11 @@ function LitKeyEditor(props: EditorProps<LitKey>) {
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
         <Hint>The frame is dim in standby and glows while held, active or processing.</Hint>
       </PanelSection>
-      <StateSections {...props} activeDefault={{ label: "As the frame", color: widget.color ?? STANDBY }} />
+      <KeyStateLooks {...props} activeDefault={{ label: "As the frame", color: widget.color ?? STANDBY }} />
     </>
   );
 }
+
 
 /** A square key with a glowing frame inside the cap: dim in standby, lit when held, active or processing. */
 export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean }>({
@@ -199,7 +209,8 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
     return { ...base(state, o, { color, animation: look?.animation ?? "none" }), ...keyText(w, look, ctx), litLegend: w.litLegend ?? false };
   },
   Renderer: LitKeyView,
-  Editor: LitKeyEditor,
+  LookEditor: LitKeyLook,
+  DataEditor: KeyData,
   states: CONTROL_STATES,
   control: true,
   pending: pendingOn<LitKey>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
@@ -277,7 +288,7 @@ const LIGHTS: Option<NonNullable<ApKey["light"]>>[] = [
   { value: "solid", label: "Solid bar" },
 ];
 
-function ApKeyEditor(props: EditorProps<ApKey>) {
+function ApKeyLook(props: EditorProps<ApKey>) {
   const { widget, ctx, theme, onPatch } = props;
   return (
     <>
@@ -287,9 +298,9 @@ function ApKeyEditor(props: EditorProps<ApKey>) {
         <TemplateHint />
         <Row label="Light">{(id) => <SelectField id={id} value={widget.light ?? "checker"} options={LIGHTS} onChange={(light) => onPatch({ light: light === "checker" ? undefined : light }, "light")} />}</Row>
         <ColorRow label="Light color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-        <Hint>The light is dark until the key is active; give it an Active condition below.</Hint>
+        <Hint>The light is dark until the key is active; give it an Active condition in the Data tab.</Hint>
       </PanelSection>
-      <StateSections {...props} activeDefault={{ label: "As the light", color: widget.color ?? STANDBY }} />
+      <KeyStateLooks {...props} activeDefault={{ label: "As the light", color: widget.color ?? STANDBY }} />
     </>
   );
 }
@@ -310,7 +321,8 @@ export const apKeyKind = defineKind<ApKey, KeyResolved>({
     return { ...base(state, o, { color, animation: look?.animation ?? "none" }), ...keyText(w, look, ctx) };
   },
   Renderer: ApKeyView,
-  Editor: ApKeyEditor,
+  LookEditor: ApKeyLook,
+  DataEditor: KeyData,
   states: CONTROL_STATES,
   control: true,
   pending: pendingOn<ApKey>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),

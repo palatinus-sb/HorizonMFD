@@ -9,7 +9,7 @@ import { ConditionEditor } from "./ConditionEditor";
 import { CheckField, Hint, Inline, NumberField, PanelSection, Row, SelectField, PanelButton, TextField, type Option } from "./controls";
 import { ColorRow } from "./fields";
 import { FontFields } from "./FontFields";
-import { deleteGroup, groupBoxFor, groupWidgets, updateGroup, withPatch } from "./ops";
+import { groupBoxFor, groupWidgets, updateGroup, withPatch } from "./ops";
 import { useEditor } from "./store";
 
 type Placement = NonNullable<Group["titlePlacement"]>;
@@ -41,7 +41,6 @@ interface GroupProps {
 /** A selected group (docs/PLAN.md 2.5.5): title, frame, colors, and when it dims its widgets. */
 export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const apply = useEditor((s) => s.apply);
-  const select = useEditor((s) => s.select);
   const id = group.id;
   const patch = (p: GroupPatch, field: string) => apply((l) => updateGroup(l, id, p), `${id}:${field}`);
 
@@ -60,10 +59,6 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const onFont = (font: TextFont | undefined, field: string) => patch({ font }, field);
   const onTitleColor = (titleColor: string | undefined) => patch({ titleColor }, "titleColor");
   const onTitleUpper = (upper: boolean) => patch({ titleUpper: upper || undefined }, "titleUpper");
-  const ungroup = () => {
-    apply((l) => deleteGroup(l, id));
-    select(null);
-  };
   const selectMembers = useEditor((s) => s.selectWidgets);
   const members = widgetsInGroup(group, page.widgets);
   const pickMembers = () => selectMembers(members.map((w) => w.id));
@@ -82,9 +77,6 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
         <Inline>
           <PanelButton type="button" onClick={pickMembers} disabled={members.length === 0}>
             Select its widgets
-          </PanelButton>
-          <PanelButton type="button" onClick={ungroup} title="Removes the frame; the widgets stay (Del)">
-            Ungroup
           </PanelButton>
         </Inline>
       </PanelSection>
@@ -145,7 +137,6 @@ export function MultiPanel({ layout, page, ids }: MultiProps) {
 
   return (
     <PanelSection>
-      <h3>{ids.length} widgets selected</h3>
       <Hint>Ctrl- or Shift-click widgets to add them to the selection or take them out.</Hint>
       <Inline>
         <PanelButton type="button" onClick={group} disabled={!box}>

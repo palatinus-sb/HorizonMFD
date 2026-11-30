@@ -45,7 +45,7 @@ const TagValue = styled.span`
   }
 `;
 
-function HudTagEditor({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
+function HudTagLook({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
   return (
     <>
       <PanelSection>
@@ -53,6 +53,13 @@ function HudTagEditor({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
         <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label: label ?? "" }, "label")} placeholder="e.g. ASSIST" ctx={ctx} binding={widget.value} />
         <ColorRow label="Lit color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
       </PanelSection>
+    </>
+  );
+}
+
+function HudTagData({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
+  return (
+    <>
       <ValueSection title="Value (under the label)" value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} emptyText="No value line" />
       <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} hint="Optional: the box and value take the lit color." />
     </>
@@ -81,5 +88,6 @@ export const hudTagKind = defineKind<HudTag, TagResolved>({
       {resolved.value !== undefined && <TagValue>{resolved.value}</TagValue>}
     </TagBody>
   ),
-  Editor: HudTagEditor,
+  LookEditor: HudTagLook,
+  DataEditor: HudTagData,
 });

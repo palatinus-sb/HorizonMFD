@@ -9,8 +9,9 @@ import { ColorRow, TemplateRow } from "./fields";
 import { moveBy, moveTo, removeAt, replaceAt } from "./listOps";
 import { withPatch } from "./ops";
 
-// A memo's lines as a list of collapsed rows: each shows its text, color and whether it has a
-// condition, and opens to edit them. Rows are reordered by dragging their handle (or with ↑ ↓).
+// A memo's lines as a list of collapsed rows (Look tab): each shows its text, color and whether it has a
+// condition, and opens to edit its text and color. Rows are reordered by dragging their handle (or
+// with ↑ ↓). Their conditions are in the Data tab (MemoConditionsFields).
 
 const List = styled.ol`
   display: flex;
@@ -248,7 +249,6 @@ function LineRow({ index, count, line, open, dragging, drop, defaultColor, ctx, 
   const set = (patch: Partial<MemoLine>, field: string) => onLine(withPatch(line, patch), field);
   const onText = (text: string | undefined) => set({ text: text ?? "" }, "text");
   const onColor = (color: string | undefined) => set({ color }, "color");
-  const onWhen = (when: Condition | undefined) => set({ when }, "when");
   const up = () => onMove(-1);
   const down = () => onMove(1);
 
@@ -279,7 +279,7 @@ function LineRow({ index, count, line, open, dragging, drop, defaultColor, ctx, 
           <Chevron aria-hidden>▸</Chevron>
           <Dot aria-hidden style={{ "--dot": color } as CSSProperties} />
           <span className="text">{line.text || "(empty)"}</span>
-          {line.when && <small title="Shown only while its condition matches">if…</small>}
+          {line.when && <small title="Shown only while its condition matches (Data tab)">if…</small>}
         </Toggle>
         <Small type="button" onClick={up} disabled={index === 0} aria-label={`Move line ${n} up`}>
           ↑
@@ -295,9 +295,62 @@ function LineRow({ index, count, line, open, dragging, drop, defaultColor, ctx, 
         <Body>
           <TemplateRow label="Text" value={line.text} onChange={onText} placeholder="e.g. PARK BRK" ctx={ctx} />
           <ColorRow label="Color" value={line.color} onChange={onColor} theme={theme} defaultLabel="Active" defaultColor={defaultColor} />
-          <ConditionEditor value={line.when} onChange={onWhen} ctx={ctx} emptyText="Always shown. Choose a field to show it only when…" />
         </Body>
       )}
     </Item>
+  );
+}
+
+const LineName = styled.h4`
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 4px 0 0;
+  color: var(--ant-color-text);
+  font-size: 13px;
+  font-weight: 600;
+
+  & > .text {
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+`;
+
+interface ConditionsProps {
+  lines: MemoLine[];
+  defaultColor: string;
+  ctx: ValueContext;
+  theme?: Record<string, string>;
+  onChange: (lines: MemoLine[], field: string) => void;
+}
+
+/** When each memo line shows (Data tab); lines are added, removed and reordered in the Look tab. */
+export function MemoConditionsFields({ lines, defaultColor, ctx, theme, onChange }: ConditionsProps) {
+  return (
+    <PanelSection>
+      <h3>Shown when</h3>
+      {lines.length === 0 ? (
+        <Hint>No lines yet: add them in the Look tab.</Hint>
+      ) : (
+        lines.map((line, i) => {
+          const onWhen = (when: Condition | undefined) => onChange(replaceAt(lines, i, withPatch(line, { when })), `${i}.when`);
+          const color = resolveColor(line.color ?? defaultColor, theme) ?? "transparent";
+          return (
+            <div key={i}>
+              <LineName>
+                <Dot aria-hidden style={{ "--dot": color } as CSSProperties} />
+                <span className="text">
+                  {i + 1}. {line.text || "(empty)"}
+                </span>
+              </LineName>
+              <ConditionEditor value={line.when} onChange={onWhen} ctx={ctx} emptyText="Always shown. Choose a field to show it only when…" />
+            </div>
+          );
+        })
+      )}
+    </PanelSection>
   );
 }

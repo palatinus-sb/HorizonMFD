@@ -98,9 +98,13 @@ interface InGameState {
   pendingTimeoutMs?: number;
 }
 
-/** A state of a button: when it applies and what changes. */
+/**
+ * A state of a button: when it applies (its condition, set in the Data tab) and what changes (its
+ * look, in the Look tab). Either may be set alone: without a condition it shows only in the preview
+ * and, for processing, during a pending press.
+ */
 export interface ToggleState {
-  when: Condition;
+  when?: Condition;
   label?: string;
   sublabel?: string;
   color?: string;
@@ -256,6 +260,10 @@ export interface MemoLine {
 export interface Memo extends WidgetBase, Texted {
   kind: "memo";
   lines: MemoLine[];
+  /** Default: left. */
+  align?: TextAlign;
+  /** Where the lines sit on the screen. Default: middle. */
+  valign?: VerticalAlign;
 }
 
 /** A 2-line character LCD. */
@@ -356,6 +364,18 @@ export interface ValueFormat {
   /** Multiply before display, e.g. 100 for 0–1 → %. */
   scale?: number;
   enumLabels?: Record<string, string>;
+  /**
+   * Numbers below this show as missing (—), e.g. an altitude that stops meaning much in space. In
+   * raw (unscaled) units, like `range`.
+   */
+  showMin?: number;
+  /** Numbers above this show as missing (—). Raw units, like `showMin`. */
+  showMax?: number;
+  /**
+   * `showMin`/`showMax` compare the number's size, ignoring its sign: for values that go both ways,
+   * like vertical speed, `showMin: 1` hides −1…1 and `showMax: 1000` hides beyond ±1000.
+   */
+  showAbsolute?: boolean;
 }
 
 export interface Zone {

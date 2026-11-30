@@ -26,8 +26,9 @@ function setup() {
   const hub = new FakeHub();
   const rejected: RejectedPress[] = [];
   let n = 0;
-  const dispatcher = createHubDispatcher(hub, (r) => rejected.push(r), () => `id${++n}`);
-  return { hub, rejected, dispatcher };
+  const makeId = () => `id${++n}`;
+  const dispatcher = createHubDispatcher(hub, (r) => rejected.push(r), makeId);
+  return { hub, rejected, dispatcher, makeId };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -35,10 +36,10 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe("createHubDispatcher", () => {
   it("pairs each release with its press", () => {
     const { hub, dispatcher } = setup();
-    dispatcher.press(widget("a"), tap);
-    dispatcher.press(widget("b"), tap);
-    dispatcher.release(widget("a"));
-    dispatcher.release(widget("b"));
+    const releaseA = dispatcher.press(widget("a"), tap);
+    const releaseB = dispatcher.press(widget("b"), tap);
+    releaseA();
+    releaseB();
     expect(hub.calls).toEqual([
       { method: "Press", args: [{ pressId: "id1", action: tap }] },
       { method: "Press", args: [{ pressId: "id2", action: tap }] },
@@ -47,13 +48,21 @@ describe("createHubDispatcher", () => {
     ]);
   });
 
-  it("ignores a release without a press", () => {
+  it("releases a press only once", () => {
     const { hub, dispatcher } = setup();
-    dispatcher.release(widget("a"));
-    dispatcher.press(widget("a"), tap);
-    dispatcher.release(widget("a"));
-    dispatcher.release(widget("a"));
+    const release = dispatcher.press(widget("a"), tap);
+    release();
+    release();
     expect(hub.calls.map((c) => c.method)).toEqual(["Press", "Release"]);
+  });
+
+  it("still releases after the viewer made a new dispatcher mid-press", () => {
+    const { hub, dispatcher, makeId } = setup();
+    const release = dispatcher.press(widget("a"), tap);
+    // The viewer page builds a new dispatcher when its callbacks change; the old press must still let go.
+    createHubDispatcher(hub, () => undefined, makeId);
+    release();
+    expect(hub.calls.at(-1)).toEqual({ method: "Release", args: ["id1"] });
   });
 
   it("reports the server's reason", async () => {
@@ -67,10 +76,18 @@ describe("createHubDispatcher", () => {
   it("rejects presses straight away while disconnected, without sending", () => {
     const { hub, rejected, dispatcher } = setup();
     hub.state = "Reconnecting";
-    dispatcher.press(widget("a"), tap);
-    dispatcher.release(widget("a"));
+    const release = dispatcher.press(widget("a"), tap);
+    release();
     expect(hub.calls).toEqual([]);
     expect(rejected.map((r) => r.reason)).toEqual(["disconnected"]);
+  });
+
+  it("sends no release once the connection is gone (the server let go already)", () => {
+    const { hub, dispatcher } = setup();
+    const release = dispatcher.press(widget("a"), tap);
+    hub.state = "Disconnected";
+    release();
+    expect(hub.calls.map((c) => c.method)).toEqual(["Press"]);
   });
 
   it("passes on the server's message for an invalid action", async () => {

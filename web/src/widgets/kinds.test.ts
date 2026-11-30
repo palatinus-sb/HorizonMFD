@@ -20,7 +20,9 @@ describe("the registry", () => {
     for (const [kind, def] of Object.entries(KINDS)) {
       expect(def.kind).toBe(kind);
       expect(def.Renderer).toBeTypeOf("function");
-      expect(def.Editor).toBeTypeOf("function");
+      expect(def.LookEditor).toBeTypeOf("function");
+      // Every kind reads something from the game: its value or its conditions.
+      expect(def.DataEditor).toBeTypeOf("function");
       // A new one resolves without telemetry.
       const widget = { id: "w", kind, position, ...def.create() } as Widget;
       expect(kindOf(widget).resolve(widget, vehicle({}), {}).state).toBe("idle");
