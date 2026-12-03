@@ -9,7 +9,7 @@ import { MemoConditionsFields, MemoLinesFields } from "../editor/MemoLinesFields
 import { AlignRow, VAlignRow } from "../editor/fields";
 import { LAMP_COLOR } from "./edgeLamp";
 import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
-import { FLEX_ALIGN, FLEX_VALIGN } from "./parts";
+import { fitPx, fitText, FLEX_ALIGN, FLEX_VALIGN } from "./parts";
 
 export interface MemoLineShown {
   text: string;
@@ -33,16 +33,16 @@ const Screen = styled.div`
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
+  gap: ${fitPx(2)};
   box-sizing: border-box;
-  padding: 6px 10px;
+  padding: ${fitPx(6)} ${fitPx(10)};
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--theme-frame) 60%, transparent);
   border-radius: 4px;
   background: #020403;
   /* Monospace, unless the widget has a font of its own (the layout's doesn't apply). */
   font-family: var(--widget-font, ${MONO_FAMILY});
-  font-size: calc(14px * var(--text-scale, 1));
+  font-size: ${fitText(14)};
   line-height: 1.25;
   letter-spacing: 0.04em;
 `;

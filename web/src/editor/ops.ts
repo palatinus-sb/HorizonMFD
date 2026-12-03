@@ -1,5 +1,5 @@
 import { uniqueId } from "../layout/fit";
-import { widgetsInGroup } from "../layout/groups";
+import { contains, widgetsInGroup } from "../layout/groups";
 import type { ThemePreset } from "../layout/presets";
 import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef } from "../layout/theme";
 import { cleanFont } from "../layout/fonts";
@@ -305,6 +305,58 @@ export function placeGroup(layout: Layout, groupId: string, cell: Cell): Layout 
     widgets,
     groups: pg.groups.map((g) => (g.id === groupId ? { ...g, position: { ...cell } } : g)),
   }));
+}
+
+/** The default size of a group added from the palette. */
+export const NEW_GROUP_SIZE = { w: 2, h: 2 } as const;
+
+/**
+ * Where a group from the palette goes: the first spot, row by row, on no other group and cutting
+ * through no widget (each is wholly inside or wholly outside). Falls back to a single cell; null
+ * when there is no room at all.
+ */
+export function firstGroupSpot(page: Page, grid: GridSize, size: { w: number; h: number } = NEW_GROUP_SIZE): Cell | null {
+  const clean = (cell: Cell) => groupFits(page, grid, cell) && page.widgets.every((w) => !overlaps(w.position, cell) || contains(cell, w.position));
+  for (const s of [size, { w: 1, h: 1 }]) {
+    for (let y = 0; y + s.h <= grid.rows; y++) {
+      for (let x = 0; x + s.w <= grid.columns; x++) {
+        const cell = { x, y, ...s };
+        if (clean(cell)) return cell;
+      }
+    }
+  }
+  return null;
+}
+
+/** The cell rectangle around some widgets and groups of a page (null when none of them is there). */
+export function selectionBox(page: Page, widgetIds: readonly string[], groupIds: readonly string[]): Cell | null {
+  const cells = [...page.widgets.filter((w) => widgetIds.includes(w.id)), ...page.groups.filter((g) => groupIds.includes(g.id))].map((item) => item.position);
+  return cells.length > 0 ? boundingBox(cells) : null;
+}
+
+const shifted = (cell: Cell, dx: number, dy: number): Cell => ({ ...cell, x: cell.x + dx, y: cell.y + dy });
+
+/**
+ * Moves a multi-selection by (dx, dy): the chosen widgets, and the chosen groups with their widgets
+ * (as placeGroup moves one). Refused when any of them would leave the grid, a moving widget would
+ * land on one that stays, or a moving group on one that stays.
+ */
+export function moveSelection(layout: Layout, pageId: string, widgetIds: readonly string[], groupIds: readonly string[], dx: number, dy: number): Layout {
+  const page = layout.pages.find((p) => p.id === pageId);
+  if (!page || (dx === 0 && dy === 0)) return layout;
+  const groups = new Set(page.groups.filter((g) => groupIds.includes(g.id)).map((g) => g.id));
+  const widgets = new Set(page.widgets.filter((w) => widgetIds.includes(w.id)).map((w) => w.id));
+  for (const g of page.groups) if (groups.has(g.id)) for (const w of widgetsInGroup(g, page.widgets)) widgets.add(w.id);
+  if (groups.size === 0 && widgets.size === 0) return layout;
+
+  const movedWidgets = page.widgets.map((w) => (widgets.has(w.id) ? { ...w, position: shifted(w.position, dx, dy) } : w));
+  const movedGroups = page.groups.map((g) => (groups.has(g.id) ? { ...g, position: shifted(g.position, dx, dy) } : g));
+  const stayingWidgets = page.widgets.filter((w) => !widgets.has(w.id));
+  const stayingGroups = page.groups.filter((g) => !groups.has(g.id));
+  const widgetBlocked = movedWidgets.some((w) => widgets.has(w.id) && (!insideGrid(w.position, layout.grid) || stayingWidgets.some((o) => overlaps(o.position, w.position))));
+  const groupBlocked = movedGroups.some((g) => groups.has(g.id) && (!insideGrid(g.position, layout.grid) || stayingGroups.some((o) => overlaps(o.position, g.position))));
+  if (widgetBlocked || groupBlocked) return layout;
+  return mapPage(layout, page.id, (pg) => ({ ...pg, widgets: movedWidgets, groups: movedGroups }));
 }
 
 export function updateGroup(layout: Layout, groupId: string, patch: Partial<Omit<Group, "id" | "position">>): Layout {

@@ -15,12 +15,13 @@ import { connectionProblem } from "../viewer/connectionProblem";
 import { EditorCanvas } from "./EditorCanvas";
 import { nudgeCell } from "./geometry";
 import { Inspector } from "./Inspector";
-import { addGroup, addWidget, deleteGroup, deleteWidgets, duplicateWidget, placeGroup, placeWidget } from "./ops";
+import { MODE_COLORS, panelMode } from "./modes";
+import { addGroup, addWidget, deleteGroup, deleteWidgets, duplicateWidget, firstGroupSpot, moveSelection, placeGroup, placeWidget } from "./ops";
 import { PageTabs } from "./PageTabs";
 import { Palette } from "./Palette";
 import { INSPECTOR_WIDTH, usePanelWidth } from "./panelWidth";
 import { ResizeHandle } from "./ResizeHandle";
-import { currentPage, isDirty, redo, selectedGroup, selectedIds, selectedWidget, undo, useEditor, useHistory } from "./store";
+import { currentPage, isDirty, redo, selectedGroup, selectedGroupIds, selectedIds, selectedWidget, undo, useEditor, useHistory } from "./store";
 import { useLayoutSync } from "./useLayoutSync";
 
 const Screen = styled.div`
@@ -65,6 +66,21 @@ const LayoutName = styled.strong`
   text-overflow: ellipsis;
   vertical-align: bottom;
   white-space: nowrap;
+`;
+
+/** "Editing layout", while nothing is selected: the side panel edits the layout (modes.ts). */
+const ModePill = styled.span`
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid color-mix(in srgb, var(--mode-color) 60%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mode-color) 14%, var(--ant-color-bg-container));
+  color: var(--mode-color);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-transform: uppercase;
 `;
 
 const Columns = styled.div`
@@ -117,6 +133,7 @@ export function EditorPage() {
   const select = useEditor((s) => s.select);
   const toggleSelect = useEditor((s) => s.toggleSelect);
   const selectGroup = useEditor((s) => s.selectGroup);
+  const toggleGroup = useEditor((s) => s.toggleGroup);
   const panel = usePanelWidth();
   const [resizing, setResizing] = useState(false);
   useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – SC Data Tunnel` : "SC Data Tunnel – Editor");
@@ -153,6 +170,17 @@ export function EditorPage() {
     apply(() => result.layout);
     selectGroup(result.id);
   };
+  const onPaletteGroup = () => {
+    const state = useEditor.getState();
+    const target = currentPage(state);
+    const cell = state.layout && target ? firstGroupSpot(target, state.layout.grid) : null;
+    if (cell) onAddGroup(cell);
+  };
+  const onMoveSelection = (dx: number, dy: number) => {
+    const state = useEditor.getState();
+    const target = currentPage(state);
+    if (target) apply((l) => moveSelection(l, target.id, selectedIds(state), selectedGroupIds(state), dx, dy));
+  };
 
   // Keyboard shortcuts. Ctrl+S works everywhere; the others not while typing in a field.
   useEffect(() => {
@@ -169,6 +197,8 @@ export function EditorPage() {
       const widget = selectedWidget(state);
       const ids = selectedIds(state);
       const group = selectedGroup(state);
+      const groupIds = selectedGroupIds(state);
+      const multi = ids.length + groupIds.length > 1;
       if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
         e.preventDefault();
         redo();
@@ -182,18 +212,23 @@ export function EditorPage() {
           state.apply(() => result.layout);
           state.select(result.id);
         }
-      } else if ((e.key === "Delete" || e.key === "Backspace") && (ids.length > 0 || group)) {
+      } else if ((e.key === "Delete" || e.key === "Backspace") && (ids.length > 0 || groupIds.length > 0 || group)) {
         // A group's Delete is Ungroup: its widgets stay.
         e.preventDefault();
-        state.apply((l) => (group ? deleteGroup(l, group.id) : deleteWidgets(l, ids)));
+        const ungroup = group ? [group.id] : groupIds;
+        state.apply((l) => ungroup.reduce(deleteGroup, deleteWidgets(l, ids)));
         state.select(null);
       } else if (e.key === "Escape") {
         state.select(null);
-      } else if (e.key in ARROWS && (widget || group) && !mod) {
+      } else if (e.key in ARROWS && (widget || group || multi) && !mod) {
         e.preventDefault();
         const [dx, dy] = ARROWS[e.key];
         const grid = state.layout!.grid;
-        if (widget) {
+        const page = currentPage(state);
+        if (multi) {
+          // Several at once only move: Shift (resize) means nothing for a selection.
+          if (page && !e.shiftKey) state.apply((l) => moveSelection(l, page.id, ids, groupIds, dx, dy), "selection:position");
+        } else if (widget) {
           const cell = nudgeCell(widget.position, dx, dy, e.shiftKey, grid);
           state.apply((l) => placeWidget(l, widget.id, cell), `${widget.id}:position`);
         } else if (group) {
@@ -313,6 +348,7 @@ export function EditorPage() {
           ]}
         />
         {layout && <PageTabs layout={layout} pageId={pageId} />}
+        {layout && panelMode(selection) === "layout" && <ModePill style={{ "--mode-color": MODE_COLORS.layout } as CSSProperties}>Editing layout</ModePill>}
         <span className="grow" />
         {dirty && <Tag color="warning">Unsaved changes</Tag>}
         <Tooltip title="Save (Ctrl+S)">
@@ -352,7 +388,7 @@ export function EditorPage() {
       )}
       {layout && page && sync.status === "ready" && (
         <Columns style={{ "--inspector-width": `${panel.width}px` } as CSSProperties}>
-          <Palette onAdd={onPaletteAdd} />
+          <Palette onAdd={onPaletteAdd} onAddGroup={onPaletteGroup} />
           <EditorCanvas
             layout={layout}
             page={page}
@@ -362,6 +398,8 @@ export function EditorPage() {
             onSelect={select}
             onToggle={toggleSelect}
             onSelectGroup={selectGroup}
+            onToggleGroup={toggleGroup}
+            onMoveSelection={onMoveSelection}
             onPlace={onPlace}
             onPlaceGroup={onPlaceGroup}
             onAddGroup={onAddGroup}

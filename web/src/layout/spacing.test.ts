@@ -60,6 +60,40 @@ describe("pageGutters", () => {
     expect(rows[2]).toBe(8 + 6);
   });
 
+  it("evens a group's row gaps widened by another group's frame, when asked", () => {
+    // Controls spans rows 0–2 in columns 0–3; another group ends under row 0 in columns 5–7.
+    const others = [group("b", 5, 0, 3, 1)];
+    const uneven = pageGutters(grid, [group("a", 0, 0, 4, 3), ...others]).rows;
+    expect(uneven[1]).toBe(8 + 6);
+    expect(uneven[2]).toBe(8);
+    const { rows } = pageGutters(grid, [group("a", 0, 0, 4, 3, { evenGaps: true }), ...others]);
+    expect(rows[1]).toBe(8 + 6);
+    expect(rows[2]).toBe(8 + 6);
+    // The outer edges and the gutter at the group's own edge are untouched.
+    expect(rows[0]).toBe(uneven[0]);
+    expect(rows[3]).toBe(uneven[3]);
+    expect(rows[4]).toBe(uneven[4]);
+  });
+
+  it("evens a group's column gaps too", () => {
+    const { columns } = pageGutters(grid, [group("a", 0, 0, 4, 1, { evenGaps: true }), group("b", 0, 2, 2, 1, { frame: "plate" })]);
+    expect(columns.slice(1, 4)).toEqual([8 + FRAME_INSET.plate, 8 + FRAME_INSET.plate, 8 + FRAME_INSET.plate]);
+  });
+
+  it("evens groups that share gutters until all are even", () => {
+    // a (columns 0–3) and c (columns 0–4) share gutters 1–3. b widens gutter 1; a's right edge and
+    // d's left edge make gutter 4, inside c, the widest: evening c raises 1–3, which a must keep.
+    const groups = [
+      group("a", 0, 0, 4, 1, { evenGaps: true }),
+      group("b", 0, 1, 1, 1, { frame: "plate" }),
+      group("c", 0, 2, 5, 1, { evenGaps: true }),
+      group("d", 4, 3, 1, 1, { frame: "plate" }),
+    ];
+    const { columns } = pageGutters(grid, groups);
+    const most = 8 + 6 + FRAME_INSET.plate;
+    expect(columns.slice(1, 5)).toEqual([most, most, most, most]);
+  });
+
   it("makes room for a bigger title font", () => {
     expect(titleHeight({})).toBe(TITLE_HEIGHT);
     expect(titleHeight({ font: { size: 200 } })).toBe(TITLE_HEIGHT * 2);

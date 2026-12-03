@@ -202,6 +202,8 @@ export const WidgetCell = styled.div`
   border-radius: 6px;
   background: transparent;
   color: var(--theme-text);
+  /* Kinds' text shrinks with a small cell (widgets/parts.tsx, fitText). Its size is its grid area's, never its content's. */
+  container-type: size;
   /* The text font: the widget's own, else the layout's (layout/fonts.ts). Kinds scale their text sizes by --text-scale. */
   --text-scale: var(--widget-text-scale, var(--layout-text-scale, 1));
   font-family: var(--widget-font, var(--layout-font, inherit));
@@ -303,7 +305,9 @@ function squareStyle(p: Cell, { side, gutters }: SquareCells): CSSProperties {
  * lamp or a fill) as `--widget-color`.
  */
 export function cellStyle(widget: Widget, resolved: Resolved, square: SquareCells | null = null): CSSProperties {
-  const placed = square ? { ...area(widget.position), ...squareStyle(widget.position, square) } : area(widget.position);
+  // The cells it spans, so its text can size by one grid cell (widgets/parts.tsx, fitText).
+  const span = { "--span-w": widget.position.w, "--span-h": widget.position.h } as CSSProperties;
+  const placed = { ...(square ? { ...area(widget.position), ...squareStyle(widget.position, square) } : area(widget.position)), ...span };
   const style = "font" in widget && widget.font ? { ...placed, ...widgetFontVars(widget.font) } : placed;
   return resolved.color === undefined ? style : ({ ...style, "--widget-color": resolved.color } as CSSProperties);
 }

@@ -6,7 +6,7 @@ import { themeRef } from "../layout/theme";
 import type { Gauge, GaugeCap } from "../layout/types";
 import { CheckField, Hint, NumberField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
 import { ColorRow, SmoothField, TemplateRow, ValueSection } from "../editor/fields";
-import { Sub } from "./parts";
+import { fitPx, fitText, Sub } from "./parts";
 import { useThrottled } from "./useThrottled";
 import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
 import { boundValue } from "./value";
@@ -37,9 +37,9 @@ const Box = styled.div<{ vertical: boolean }>`
   flex-direction: column;
   align-items: ${(p) => (p.vertical ? "center" : "stretch")};
   justify-content: center;
-  gap: 4px;
+  gap: ${fitPx(4)};
   box-sizing: border-box;
-  padding: 6px 8px;
+  padding: ${fitPx(6)} ${fitPx(8)};
   overflow: hidden;
 `;
 
@@ -47,7 +47,7 @@ const Line = styled.div<{ vertical: boolean }>`
   display: flex;
   flex-direction: ${(p) => (p.vertical ? "column" : "row")};
   align-items: center;
-  gap: 8px;
+  gap: ${fitPx(8)};
   ${(p) => (p.vertical ? "flex: 1; min-height: 0;" : "")}
 `;
 
@@ -70,7 +70,7 @@ const Marker = styled.div<{ vertical: boolean }>`
 `;
 
 const Value = styled.span`
-  font-size: calc(15px * var(--text-scale, 1));
+  font-size: ${fitText(15)};
   font-variant-numeric: tabular-nums;
   /* Monospace numbers, unless the widget has a font of its own. */
   font-family: var(--widget-font, ${MONO_FAMILY});
@@ -82,7 +82,7 @@ const Inside = styled(Value)`
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: ${fitText(12)};
   font-weight: 700;
   text-shadow: 0 0 3px #000, 0 0 3px #000;
 `;

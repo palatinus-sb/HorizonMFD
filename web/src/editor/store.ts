@@ -7,8 +7,11 @@ import { findGroup, findWidget } from "./ops";
 const COALESCE_MS = 1000;
 const HISTORY_LIMIT = 100;
 
-/** What is selected on the canvas: one or more widgets, or one group. */
-export type Selection = { kind: "widgets"; ids: string[] } | { kind: "group"; id: string };
+/**
+ * What is selected on the canvas: one group alone, or widgets (and with several things, groups too:
+ * a multi-selection, moved together). Build one with selectionOf.
+ */
+export type Selection = { kind: "widgets"; ids: string[]; groups?: string[] } | { kind: "group"; id: string };
 
 /** A widget shown in a chosen state on the canvas, whatever its conditions say (the States tab). */
 export interface StatePreview {
@@ -40,21 +43,38 @@ interface EditorState {
   select: (widgetId: string | null) => void;
   /** Adds a widget to the selection or takes it out (Ctrl/Shift+click). */
   toggleSelect: (widgetId: string) => void;
-  selectWidgets: (widgetIds: string[]) => void;
+  /** Selects these widgets, and these groups with them. */
+  selectWidgets: (widgetIds: string[], groupIds?: string[]) => void;
   selectGroup: (groupId: string) => void;
+  /** Adds a group to the selection or takes it out (Ctrl/Shift+click on its empty space). */
+  toggleGroup: (groupId: string) => void;
   setPreview: (preview: StatePreview | null) => void;
 }
 
 let lastCoalesce: { key: string; at: number } | null = null;
 
-const widgetSelection = (ids: string[]): Selection | null => (ids.length > 0 ? { kind: "widgets", ids } : null);
+/** The selection of these widgets and groups: nothing is null, one group alone is that group. */
+export function selectionOf(ids: string[], groups: string[] = []): Selection | null {
+  if (ids.length === 0 && groups.length === 0) return null;
+  if (ids.length === 0 && groups.length === 1) return { kind: "group", id: groups[0] };
+  return groups.length > 0 ? { kind: "widgets", ids, groups } : { kind: "widgets", ids };
+}
+
+/** The widgets and groups of a selection. */
+function partsOf(selection: Selection | null): { ids: string[]; groups: string[] } {
+  if (!selection) return { ids: [], groups: [] };
+  return selection.kind === "group" ? { ids: [], groups: [selection.id] } : { ids: selection.ids, groups: selection.groups ?? [] };
+}
+
+const without = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
 /** The part of a selection that still exists in `layout`. */
 function keepExisting(selection: Selection | null, layout: Layout): Selection | null {
   if (!selection) return null;
-  if (selection.kind === "group") return findGroup(layout, selection.id) ? selection : null;
-  const ids = selection.ids.filter((id) => findWidget(layout, id));
-  return ids.length === selection.ids.length ? selection : widgetSelection(ids);
+  const { ids, groups } = partsOf(selection);
+  const keptIds = ids.filter((id) => findWidget(layout, id));
+  const keptGroups = groups.filter((id) => findGroup(layout, id));
+  return keptIds.length === ids.length && keptGroups.length === groups.length ? selection : selectionOf(keptIds, keptGroups);
 }
 
 export const useEditor = create<EditorState>()(
@@ -101,14 +121,17 @@ export const useEditor = create<EditorState>()(
 
       markSaved: (layout, etag) => set({ saved: layout, baseEtag: etag }),
       setPage: (pageId) => set({ pageId, selection: null, preview: null }),
-      select: (widgetId) => set({ selection: widgetId ? widgetSelection([widgetId]) : null, preview: null }),
+      select: (widgetId) => set({ selection: widgetId ? selectionOf([widgetId]) : null, preview: null }),
       toggleSelect: (widgetId) => {
-        const current = get().selection;
-        const ids = current?.kind === "widgets" ? current.ids : [];
-        set({ selection: widgetSelection(ids.includes(widgetId) ? ids.filter((id) => id !== widgetId) : [...ids, widgetId]), preview: null });
+        const { ids, groups } = partsOf(get().selection);
+        set({ selection: selectionOf(without(ids, widgetId), groups), preview: null });
       },
-      selectWidgets: (widgetIds) => set({ selection: widgetSelection(widgetIds), preview: null }),
+      selectWidgets: (widgetIds, groupIds = []) => set({ selection: selectionOf(widgetIds, groupIds), preview: null }),
       selectGroup: (groupId) => set({ selection: { kind: "group", id: groupId }, preview: null }),
+      toggleGroup: (groupId) => {
+        const { ids, groups } = partsOf(get().selection);
+        set({ selection: selectionOf(ids, without(groups, groupId)), preview: null });
+      },
       setPreview: (preview) => set({ preview }),
     }),
     {
@@ -152,7 +175,7 @@ type SelectionState = Pick<EditorState, "layout" | "pageId" | "selection">;
 /** The selected widget, when exactly one is selected and it is on the current page. */
 export function selectedWidget(state: SelectionState): Widget | undefined {
   const s = state.selection;
-  if (s?.kind !== "widgets" || s.ids.length !== 1) return undefined;
+  if (s?.kind !== "widgets" || s.ids.length !== 1 || (s.groups?.length ?? 0) > 0) return undefined;
   return currentPage(state)?.widgets.find((w) => w.id === s.ids[0]);
 }
 
@@ -161,6 +184,11 @@ const NONE: readonly string[] = [];
 /** The ids of the selected widgets (empty when a group or nothing is selected). Stable while unchanged. */
 export function selectedIds(state: Pick<EditorState, "selection">): readonly string[] {
   return state.selection?.kind === "widgets" ? state.selection.ids : NONE;
+}
+
+/** The groups in a multi-selection (empty for a group selected alone, or none). Stable while unchanged. */
+export function selectedGroupIds(state: Pick<EditorState, "selection">): readonly string[] {
+  return state.selection?.kind === "widgets" ? (state.selection.groups ?? NONE) : NONE;
 }
 
 /** The selected group, if it is on the current page. */

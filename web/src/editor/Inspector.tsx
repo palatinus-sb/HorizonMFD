@@ -15,7 +15,7 @@ import { MODE_COLORS, type PanelMode } from "./modes";
 import { deleteGroup, deleteWidget, duplicateWidget, updateWidget } from "./ops";
 import { PanelHeader, PanelTabs } from "./PanelHeader";
 import { StateStrip } from "./StateStrip";
-import { selectedGroup, selectedIds, selectedWidget, useEditor } from "./store";
+import { selectedGroup, selectedGroupIds, selectedIds, selectedWidget, useEditor } from "./store";
 
 const Aside = styled.aside`
   display: flex;
@@ -62,6 +62,7 @@ export function Inspector({ layout, page, ctx }: Props) {
   const widget = useEditor(selectedWidget);
   const group = useEditor(selectedGroup);
   const ids = useEditor(selectedIds);
+  const groupIds = useEditor(selectedGroupIds);
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
   const [tab, setTab] = useState<Tab>("look");
@@ -113,14 +114,16 @@ export function Inspector({ layout, page, ctx }: Props) {
     );
   }
 
-  if (ids.length > 1) {
+  if (ids.length + groupIds.length > 1) {
+    const count = (n: number, one: string) => (n === 0 ? null : `${n} ${one}${n === 1 ? "" : "s"}`);
+    const title = [count(ids.length, "widget"), count(groupIds.length, "group")].filter(Boolean).join(", ");
     return (
       <ModeAside mode="selection" label="Selection">
-        <PanelHeader mode="selection" title={`${ids.length} widgets`} tag="Selection">
+        <PanelHeader mode="selection" title={title} tag="Selection">
           {close}
         </PanelHeader>
         <Scroll>
-          <MultiPanel layout={layout} page={page} ids={ids} />
+          <MultiPanel layout={layout} page={page} ids={ids} groupIds={groupIds} />
         </Scroll>
       </ModeAside>
     );

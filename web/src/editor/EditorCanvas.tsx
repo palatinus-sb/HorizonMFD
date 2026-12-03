@@ -7,14 +7,14 @@ import { kindOf, KINDS, resolveWidget, widgetName } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
-import type { Cell, Layout, Page, Widget, WidgetKind } from "../layout/types";
+import type { Cell, Group, Layout, Page, Widget, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
 import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
 import { MODE_COLORS, panelMode } from "./modes";
-import { groupFits, isFree, placeGroup } from "./ops";
-import { draggedKind } from "./Palette";
+import { groupFits, isFree, moveSelection, NEW_GROUP_SIZE, placeGroup, selectionBox } from "./ops";
+import { draggedGroup, draggedKind } from "./Palette";
 import type { Selection, StatePreview } from "./store";
 
 const Stage = styled.div`
@@ -36,25 +36,6 @@ const Stage = styled.div`
     box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--mode-color) 45%, transparent);
     pointer-events: none;
   }
-`;
-
-/** "Editing layout", in the corner while nothing is selected. */
-const ModePill = styled.span`
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  z-index: 4;
-  padding: 1px 8px;
-  border: 1px solid color-mix(in srgb, var(--mode-color) 60%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--mode-color) 14%, var(--ant-color-bg-container));
-  color: var(--mode-color);
-  font-family: system-ui, sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  pointer-events: none;
 `;
 
 const EditCell = styled(WidgetCell)`
@@ -139,10 +120,18 @@ const HANDLES: Array<{ key: string; left: number; top: number; handle: Handle; c
 ];
 const HANDLE_BY_KEY = new Map(HANDLES.map((h) => [h.key, h.handle]));
 
-/** Moving or resizing a widget or a group, or drawing a new group over empty cells. */
+/**
+ * Moving or resizing a widget or a group, moving a multi-selection (`start` and `cell`: the box
+ * around it; `clicked`: what the pointer went down on, selected alone if it doesn't move), or
+ * drawing a new group over empty cells.
+ */
 type Drag =
   | { kind: "widget" | "group"; pointerId: number; id: string; start: Cell; grab: GridPoint; handle?: Handle; cell: Cell }
+  | { kind: "selection"; pointerId: number; start: Cell; grab: GridPoint; cell: Cell; clicked: { kind: "widget" | "group"; id: string } }
   | { kind: "draw"; pointerId: number; from: GridPoint; cell: Cell };
+
+/** What is dropped from the palette: a widget kind, or a group. */
+type Dropped = { kind: WidgetKind; cell: Cell } | { kind: "group"; cell: Cell };
 
 const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
 
@@ -194,6 +183,10 @@ interface Props {
   /** Ctrl/Shift+click: adds a widget to the selection or takes it out. */
   onToggle: (id: string) => void;
   onSelectGroup: (id: string) => void;
+  /** Ctrl/Shift+click on a group's empty space: adds it to the selection or takes it out. */
+  onToggleGroup: (id: string) => void;
+  /** Moves a multi-selection by whole cells; only called when it can go there (ops.ts, moveSelection). */
+  onMoveSelection: (dx: number, dy: number) => void;
   /** Moves or resizes a widget; only called with a free cell. */
   onPlace: (id: string, cell: Cell) => void;
   /** Moves (with its widgets) or resizes a group; only called when it fits. */
@@ -207,11 +200,12 @@ interface Props {
 /**
  * One page on its grid, drawn like the viewer draws it and showing live values. Widgets: click to
  * select (Ctrl/Shift+click for several), drag to move, drag the handles to resize. Groups: click an
- * empty cell inside one to select it, drag to move it with its widgets, drag its handles to resize
- * it. Dragging over empty cells outside groups draws a new group. A dashed outline shows where
- * things will go, red where they can't.
+ * empty cell inside one to select it (Ctrl/Shift+click adds it to a multi-selection), drag to move
+ * it with its widgets, drag its handles to resize it. Dragging any part of a multi-selection moves
+ * all of it. Dragging over empty cells outside groups draws a new group. A dashed outline shows
+ * where things will go, red where they can't.
  */
-export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, onToggle, onSelectGroup, onPlace, onPlaceGroup, onAddGroup, onAdd }: Props) {
+export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, onToggle, onSelectGroup, onToggleGroup, onMoveSelection, onPlace, onPlaceGroup, onAddGroup, onAdd }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const boxRef = useRef<HTMLDivElement>(null);
   const box = fitBox(size, layout.target);
@@ -220,10 +214,15 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const gridStyle = gridTemplate(gutters);
   const square = squareCells(box, gutters, layout.squareCells);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [drop, setDrop] = useState<{ kind: WidgetKind; cell: Cell } | null>(null);
+  const [drop, setDrop] = useState<Dropped | null>(null);
 
   const selectedWidgets = selection?.kind === "widgets" ? selection.ids : [];
   const selectedGroupId = selection?.kind === "group" ? selection.id : null;
+  // A multi-selection's groups (a group selected alone is selectedGroupId).
+  const multiGroups = selection?.kind === "widgets" ? (selection.groups ?? []) : [];
+  const multi = selectedWidgets.length + multiGroups.length > 1;
+  /** Where a multi-selection moved by `cell - start` may go: the moved layout, or the same one. */
+  const movedSelection = (start: Cell, cell: Cell) => moveSelection(layout, page.id, selectedWidgets, multiGroups, cell.x - start.x, cell.y - start.y);
   const selectedGroup = selectedGroupId ? page.groups.find((g) => g.id === selectedGroupId) : undefined;
   const mode = panelMode(selection);
   // A group's widgets stay bright with it.
@@ -256,13 +255,24 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
       return;
     }
 
+    const modifier = e.ctrlKey || e.metaKey || e.shiftKey;
+    // A part of a multi-selection: moves all of it (a click without moving selects just that part).
+    const moveAll = (clicked: { kind: "widget" | "group"; id: string }) => {
+      const box = selectionBox(page, selectedWidgets, multiGroups);
+      if (!box) return false;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDrag({ ...base, kind: "selection", start: box, cell: box, clicked });
+      return true;
+    };
+
     const id = target.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
     const widget = id ? page.widgets.find((w) => w.id === id) : undefined;
     if (widget) {
-      if (e.ctrlKey || e.metaKey || e.shiftKey) {
+      if (modifier) {
         onToggle(widget.id);
         return;
       }
+      if (multi && selectedWidgets.includes(widget.id) && moveAll({ kind: "widget", id: widget.id })) return;
       onSelect(widget.id);
       const handleKey = target.closest<HTMLElement>("[data-handle]")?.dataset.handle;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -273,6 +283,11 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     // An empty cell: inside a group selects (and moves) the group, elsewhere draws a new one.
     const spot = { x: point.col, y: point.row, w: 1, h: 1 };
     const group = page.groups.find((g) => contains(g.position, spot));
+    if (group && modifier) {
+      onToggleGroup(group.id);
+      return;
+    }
+    if (group && multi && multiGroups.includes(group.id) && moveAll({ kind: "group", id: group.id })) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     if (group) {
       onSelectGroup(group.id);
@@ -287,6 +302,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     const now = pointCell(e.clientX, e.clientY);
     let cell: Cell;
     if (drag.kind === "draw") cell = rectBetween(drag.from, now);
+    else if (drag.kind === "selection") cell = moveCell(drag.start, drag.grab, now, layout.grid);
     else cell = drag.handle ? resizeCell(drag.start, drag.handle, now, layout.grid) : moveCell(drag.start, drag.grab, now, layout.grid);
     if (!sameCell(cell, drag.cell)) setDrag({ ...drag, cell });
   };
@@ -298,6 +314,15 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
       // A click on an empty cell (no drag) only clears the selection.
       if (drag.cell.w === 1 && drag.cell.h === 1) onSelect(null);
       else if (groupFits(page, layout.grid, drag.cell)) onAddGroup(drag.cell);
+      return;
+    }
+    if (drag.kind === "selection") {
+      if (sameCell(drag.cell, drag.start)) {
+        if (drag.clicked.kind === "widget") onSelect(drag.clicked.id);
+        else onSelectGroup(drag.clicked.id);
+      } else if (movedSelection(drag.start, drag.cell) !== layout) {
+        onMoveSelection(drag.cell.x - drag.start.x, drag.cell.y - drag.start.y);
+      }
       return;
     }
     if (sameCell(drag.cell, drag.start)) return;
@@ -322,12 +347,12 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [drag]);
 
-  const dropCell = (e: DragEvent<HTMLDivElement>): { kind: WidgetKind; cell: Cell } | null => {
-    const kind = draggedKind(e.dataTransfer.types);
+  const dropCell = (e: DragEvent<HTMLDivElement>): Dropped | null => {
+    const kind = draggedGroup(e.dataTransfer.types) ? "group" : draggedKind(e.dataTransfer.types);
     if (!kind) return null;
-    const size = KINDS[kind].size;
+    const size = kind === "group" ? NEW_GROUP_SIZE : KINDS[kind].size;
     const cell = moveCell({ x: 0, y: 0, ...size }, { col: 0, row: 0 }, pointCell(e.clientX, e.clientY), layout.grid);
-    return { kind, cell };
+    return { kind, cell } as Dropped;
   };
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
     const next = dropCell(e);
@@ -344,24 +369,51 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     setDrop(null);
     if (!next) return;
     e.preventDefault();
+    if (next.kind === "group") {
+      if (groupFits(page, layout.grid, next.cell)) onAddGroup(next.cell);
+      return;
+    }
     // addWidget finds the nearest free spot (or a single cell) if this one is taken.
     onAdd(next.kind, { x: next.cell.x, y: next.cell.y });
   };
 
-  let ghost: { cell: Cell; ok: boolean; kind: "widget" | "group" } | null = null;
+  // Where things will go: one outline each (several for a multi-selection), and what they'd look like.
+  type GhostItem = { key: string; cell: Cell; kind: "widget" | "group"; group?: Group };
+  let ghosts: GhostItem[] = [];
+  let ghostOk = true;
+  const moving = new Set<string>();
   if (drag?.kind === "draw") {
-    if (drag.cell.w > 1 || drag.cell.h > 1) ghost = { cell: drag.cell, ok: groupFits(page, layout.grid, drag.cell), kind: "group" };
+    if (drag.cell.w > 1 || drag.cell.h > 1) {
+      ghosts = [{ key: "draw", cell: drag.cell, kind: "group" }];
+      ghostOk = groupFits(page, layout.grid, drag.cell);
+    }
+  } else if (drag?.kind === "selection") {
+    if (!sameCell(drag.cell, drag.start)) {
+      const dx = drag.cell.x - drag.start.x;
+      const dy = drag.cell.y - drag.start.y;
+      const groups = page.groups.filter((g) => multiGroups.includes(g.id));
+      const widgets = new Set(selectedWidgets);
+      for (const g of groups) for (const w of widgetsInGroup(g, page.widgets)) widgets.add(w.id);
+      const shift = (c: Cell) => ({ ...c, x: c.x + dx, y: c.y + dy });
+      ghosts = [
+        ...groups.map((g) => ({ key: `g:${g.id}`, cell: shift(g.position), kind: "group" as const, group: g })),
+        ...page.widgets.filter((w) => widgets.has(w.id)).map((w) => ({ key: `w:${w.id}`, cell: shift(w.position), kind: "widget" as const })),
+      ];
+      ghostOk = movedSelection(drag.start, drag.cell) !== layout;
+      for (const g of groups) moving.add(g.id);
+      for (const id of widgets) moving.add(id);
+    }
   } else if (drag && !sameCell(drag.cell, drag.start)) {
-    const ok = drag.kind === "widget" ? isFree(page, layout.grid, drag.cell, drag.id) : placeGroup(layout, drag.id, drag.cell) !== layout;
-    ghost = { cell: drag.cell, ok, kind: drag.kind };
+    ghostOk = drag.kind === "widget" ? isFree(page, layout.grid, drag.cell, drag.id) : placeGroup(layout, drag.id, drag.cell) !== layout;
+    const group = drag.kind === "group" ? page.groups.find((g) => g.id === drag.id) : undefined;
+    ghosts = [{ key: "drag", cell: drag.cell, kind: drag.kind, group }];
+    moving.add(drag.id);
   } else if (drop) {
-    ghost = { cell: drop.cell, ok: isFree(page, layout.grid, drop.cell), kind: "widget" };
+    ghosts = [{ key: "drop", cell: drop.cell, kind: drop.kind === "group" ? "group" : "widget" }];
+    ghostOk = drop.kind === "group" ? groupFits(page, layout.grid, drop.cell) : isFree(page, layout.grid, drop.cell);
   }
-  const movingId = ghost && drag && drag.kind !== "draw" ? drag.id : null;
   // A group's ghost is drawn like its frame would be there; a new group's like a default (line) one.
-  const ghostGroup = drag?.kind === "group" ? page.groups.find((g) => g.id === drag.id) : undefined;
-  const ghostStyle = (g: { cell: Cell; kind: "widget" | "group" }) =>
-    g.kind === "group" ? frameStyle({ frame: "line", ...ghostGroup, position: g.cell }) : area(g.cell);
+  const ghostStyle = (g: GhostItem) => (g.kind === "group" ? frameStyle({ frame: "line", ...g.group, position: g.cell }) : area(g.cell));
 
   return (
     // The layout theme as CSS variables, for the grid parts (gridParts.tsx), as in the viewer.
@@ -370,7 +422,6 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
       data-mode={mode}
       style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font), "--mode-color": MODE_COLORS[mode] } as CSSProperties}
       onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
-      {mode === "layout" && <ModePill aria-hidden>Editing layout</ModePill>}
       {size.width > 0 && (
         <Box
           ref={boxRef}
@@ -393,8 +444,8 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
                 key={g.id}
                 {...groupFrameProps(g)}
                 data-disabled={groupStates.get(g.id) ?? false}
-                data-selected={g.id === selectedGroupId}
-                data-dragging={movingId === g.id || undefined}
+                data-selected={g.id === selectedGroupId || multiGroups.includes(g.id)}
+                data-dragging={moving.has(g.id) || undefined}
               >
                 {g.title && <span>{g.title}</span>}
               </EditGroup>
@@ -411,7 +462,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
                   selected={selected}
                   dim={dimmed(widget.id)}
                   handles={selected && selectedWidgets.length === 1}
-                  dragging={movingId === widget.id}
+                  dragging={moving.has(widget.id)}
                   square={square}
                 />
               );
@@ -426,9 +477,11 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
               </GroupOutline>
             </Layer>
           )}
-          {ghost && (
+          {ghosts.length > 0 && (
             <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
-              <Ghost data-ok={ghost.ok} data-kind={ghost.kind} style={ghostStyle(ghost)} />
+              {ghosts.map((g) => (
+                <Ghost key={g.key} data-ok={ghostOk} data-kind={g.kind} style={ghostStyle(g)} />
+              ))}
             </Layer>
           )}
         </Box>

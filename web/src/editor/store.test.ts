@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Layout } from "../layout/types";
 import { addGroup, addPage, addWidget, renamePage, setName } from "./ops";
-import { currentPage, isDirty, redo, selectedGroup, selectedIds, selectedWidget, undo, useEditor } from "./store";
+import { currentPage, isDirty, redo, selectedGroup, selectedGroupIds, selectedIds, selectedWidget, undo, useEditor } from "./store";
 
 function layout(): Layout {
   return { id: "t", version: 1, name: "T", grid: { columns: 4, rows: 3, gap: 8 }, pages: [{ id: "p1", name: "One", groups: [], widgets: [] }] };
@@ -94,6 +94,38 @@ describe("the editor store", () => {
     const l = state().layout!;
     state().load({ ...l, pages: [{ ...l.pages[0], widgets: l.pages[0].widgets.filter((w) => w.id === "split-button") }] }, null);
     expect(selectedIds(state())).toEqual(["split-button"]);
+  });
+
+  it("adds groups to a multi-selection and takes them out again", () => {
+    state().apply((l) => addGroup(addWidget(l, "p1", "touch-button")!.layout, "p1", { x: 3, y: 2, w: 1, h: 1 })!.layout);
+    state().select("touch-button");
+    state().toggleGroup("group");
+    expect(selectedIds(state())).toEqual(["touch-button"]);
+    expect(selectedGroupIds(state())).toEqual(["group"]);
+    expect(selectedWidget(state())).toBeUndefined();
+    // Down to the group alone: it is selected as a group.
+    state().toggleSelect("touch-button");
+    expect(state().selection).toEqual({ kind: "group", id: "group" });
+    // From a group alone, a widget joins it.
+    state().toggleSelect("touch-button");
+    expect(state().selection).toEqual({ kind: "widgets", ids: ["touch-button"], groups: ["group"] });
+    state().toggleGroup("group");
+    expect(state().selection).toEqual({ kind: "widgets", ids: ["touch-button"] });
+  });
+
+  it("selects a group with its widgets", () => {
+    state().apply((l) => addGroup(addWidget(l, "p1", "touch-button")!.layout, "p1", { x: 0, y: 0, w: 4, h: 3 })!.layout);
+    state().selectWidgets(["touch-button"], ["group"]);
+    expect(state().selection).toEqual({ kind: "widgets", ids: ["touch-button"], groups: ["group"] });
+  });
+
+  it("drops groups gone after a reload from a multi-selection", () => {
+    state().apply((l) => addGroup(addWidget(l, "p1", "touch-button")!.layout, "p1", { x: 3, y: 2, w: 1, h: 1 })!.layout);
+    state().select("touch-button");
+    state().toggleGroup("group");
+    const l = state().layout!;
+    state().load({ ...l, pages: [{ ...l.pages[0], groups: [] }] }, null);
+    expect(state().selection).toEqual({ kind: "widgets", ids: ["touch-button"] });
   });
 
   it("falls back to the first page when the current one is gone", () => {

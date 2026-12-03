@@ -69,7 +69,7 @@ const blink = keyframes`
 /** The lens on the key's face: two legends over each other. */
 const Lens = styled(KeyCap)`
   display: grid;
-  grid-template-rows: 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
   overflow: hidden;
   background: #0b0c0d;
   box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.85);
@@ -87,7 +87,8 @@ const LegendText = styled.span`
   overflow: hidden;
   padding: 0 4px;
   color: ${UNLIT};
-  font-size: calc(15px * var(--text-scale, 1));
+  /* Shrinks with a small key (like the physical keys' labels), never past its full size. */
+  font-size: calc(min(15px, var(--k) * 0.15) * var(--text-scale, 1));
   font-weight: 700;
   font-stretch: 80%;
   letter-spacing: 0.06em;
@@ -118,7 +119,7 @@ const LegendText = styled.span`
     justify-self: stretch;
     min-width: 0;
     min-height: 0;
-    margin: max(5px, calc(var(--k) * 0.06));
+    margin: max(2px, calc(var(--k) * 0.05));
     overflow: hidden;
     box-sizing: border-box;
     padding: 0 0.3em;

@@ -59,9 +59,10 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const onFont = (font: TextFont | undefined, field: string) => patch({ font }, field);
   const onTitleColor = (titleColor: string | undefined) => patch({ titleColor }, "titleColor");
   const onTitleUpper = (upper: boolean) => patch({ titleUpper: upper || undefined }, "titleUpper");
+  const onEvenGaps = (on: boolean) => patch({ evenGaps: on || undefined }, "evenGaps");
   const selectMembers = useEditor((s) => s.selectWidgets);
   const members = widgetsInGroup(group, page.widgets);
-  const pickMembers = () => selectMembers(members.map((w) => w.id));
+  const pickMembers = () => selectMembers(members.map((w) => w.id), [group.id]);
   const dimmed = isGroupDisabled(group, ctx);
   const { w, h } = group.position;
   const theme = effectiveTheme(layout, ctx);
@@ -75,8 +76,8 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
           resize the frame only.
         </Hint>
         <Inline>
-          <PanelButton type="button" onClick={pickMembers} disabled={members.length === 0}>
-            Select its widgets
+          <PanelButton type="button" onClick={pickMembers} disabled={members.length === 0} title="Selects the group and its widgets, to move or delete them together">
+            Select with its widgets
           </PanelButton>
         </Inline>
       </PanelSection>
@@ -93,9 +94,11 @@ export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
         <Row label="Padding (px)">
           {(fid) => <NumberField id={fid} value={group.style?.padding} onChange={onPadding} min={0} max={40} integer placeholder={String(Math.max(FRAME_INSET[group.frame], borderWidth(group) + 4))} />}
         </Row>
+        <CheckField checked={group.evenGaps ?? false} onChange={onEvenGaps} label="Even gaps between its widgets" />
         <Hint>
           Padding is the space between the frame and its widgets; empty uses the frame's own. The grid widens the gaps around a group to make room, so
-          frames never overlap. Hazard stripes use the theme's processing color unless a frame color is set.
+          frames never overlap. Rows and columns run across the whole page, so that can leave a group's own gaps uneven: even gaps widens the narrower
+          ones to match its widest. Hazard stripes use the theme's processing color unless a frame color is set.
         </Hint>
       </PanelSection>
       <PanelSection>
@@ -119,14 +122,17 @@ interface MultiProps {
   layout: Layout;
   page: Page;
   ids: readonly string[];
+  /** Groups in the selection: they move along, but can't be grouped. */
+  groupIds: readonly string[];
 }
 
-/** Several widgets selected: group them, or delete them. */
-export function MultiPanel({ layout, page, ids }: MultiProps) {
+/** Several widgets (and groups) selected: move them together, group the widgets, or delete them. */
+export function MultiPanel({ layout, page, ids, groupIds }: MultiProps) {
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
   const selectGroup = useEditor((s) => s.selectGroup);
-  const box = groupBoxFor(page, layout.grid, ids);
+  const hasGroups = groupIds.length > 0;
+  const box = hasGroups ? null : groupBoxFor(page, layout.grid, ids);
   const group = () => {
     const result = groupWidgets(useEditor.getState().layout!, page.id, ids);
     if (!result) return;
@@ -137,7 +143,10 @@ export function MultiPanel({ layout, page, ids }: MultiProps) {
 
   return (
     <PanelSection>
-      <Hint>Ctrl- or Shift-click widgets to add them to the selection or take them out.</Hint>
+      <Hint>
+        Ctrl- or Shift-click widgets, or a group's empty space, to add them to the selection or take them out. Drag any of them, or use the arrow keys,
+        to move them all together; groups take their widgets along.
+      </Hint>
       <Inline>
         <PanelButton type="button" onClick={group} disabled={!box}>
           Group
@@ -146,8 +155,12 @@ export function MultiPanel({ layout, page, ids }: MultiProps) {
           Clear selection
         </PanelButton>
       </Inline>
-      {!box && <Hint>They can't be grouped here: a frame around them would overlap another group.</Hint>}
-      <Hint>Del deletes them all.</Hint>
+      {hasGroups ? (
+        <Hint>Groups can't go inside a group: take them out of the selection to group the widgets.</Hint>
+      ) : (
+        !box && <Hint>They can't be grouped here: a frame around them would overlap another group.</Hint>
+      )}
+      <Hint>{hasGroups ? "Del deletes the widgets and ungroups the groups (their widgets stay)." : "Del deletes them all."}</Hint>
     </PanelSection>
   );
 }

@@ -15,4 +15,9 @@ describe("panelMode", () => {
   it("is the group for a selected group", () => {
     expect(panelMode({ kind: "group", id: "g" })).toBe("group");
   });
+
+  it("counts groups in a multi-selection", () => {
+    expect(panelMode({ kind: "widgets", ids: ["a"], groups: ["g"] })).toBe("selection");
+    expect(panelMode({ kind: "widgets", ids: [], groups: ["g", "h"] })).toBe("selection");
+  });
 });

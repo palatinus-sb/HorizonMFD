@@ -7,7 +7,7 @@ import type { ValueContext } from "../layout/values";
 import { NumberField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
 import { ColorRow, ConditionSection, TemplateHint, TemplateRow, UnlitLookSection, type UnlitText } from "../editor/fields";
 import { withPatch } from "../editor/ops";
-import { Body, Main, Sub } from "./parts";
+import { Body, fitPx, Main, Sub } from "./parts";
 import { base, defineKind, LAMP_STATE_LABELS, LAMP_STATES, lampLit, litBy, type EditorProps, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 
 export interface LampResolved extends Resolved {
@@ -109,7 +109,7 @@ const Content = styled.div`
   display: flex;
   flex-direction: column;
   align-items: inherit;
-  gap: 2px;
+  gap: ${fitPx(2)};
   max-width: 100%;
   & > span {
     transition: color 0.2s;

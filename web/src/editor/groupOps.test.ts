@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Layout, Widget } from "../layout/types";
-import { addGroup, deleteGroup, deleteWidgets, findGroup, groupWidgets, placeGroup, updateGroup } from "./ops";
+import { addGroup, deleteGroup, deleteWidgets, findGroup, firstGroupSpot, groupWidgets, moveSelection, placeGroup, updateGroup } from "./ops";
 
 const w = (id: string, x: number, y: number, ww = 1, h = 1): Widget => ({ id, kind: "touch-button", label: id, position: { x, y, w: ww, h } });
 
@@ -96,5 +96,51 @@ describe("deleteWidgets", () => {
     const l = layout();
     expect(page(deleteWidgets(l, ["a", "c"])).widgets.map((x) => x.id)).toEqual(["b"]);
     expect(deleteWidgets(l, ["zz"])).toBe(l);
+  });
+});
+
+describe("moveSelection", () => {
+  // A group around a and b (columns 0–3, rows 0–2), c alone at the far right.
+  const grouped = () => groupWidgets(layout(), "p1", ["a", "b"])!;
+
+  it("moves the chosen widgets, and the chosen groups with their widgets, together", () => {
+    const { layout: l, id } = grouped();
+    const page2 = { ...page(l), widgets: [...page(l).widgets, w("d", 4, 3)] };
+    const start = { ...l, pages: [page2] };
+    const moved = moveSelection(start, "p1", ["d"], [id], 1, 0);
+    expect(findGroup(moved, id)!.position).toEqual({ x: 1, y: 0, w: 4, h: 3 });
+    expect(pos(moved, "a")).toMatchObject({ x: 2, y: 1 });
+    expect(pos(moved, "b")).toMatchObject({ x: 3, y: 1 });
+    expect(pos(moved, "d")).toMatchObject({ x: 5, y: 3 });
+    expect(pos(moved, "c")).toMatchObject({ x: 5, y: 0 });
+  });
+
+  it("is refused at the grid's edge, on a widget that stays, or on a group that stays", () => {
+    const { layout: l, id } = grouped();
+    expect(moveSelection(l, "p1", ["c"], [], 1, 0)).toBe(l);
+    expect(moveSelection(l, "p1", ["a"], [], 1, 0)).toBe(l);
+    const two = addGroup(l, "p1", { x: 4, y: 3, w: 2, h: 1 })!.layout;
+    expect(moveSelection(two, "p1", [], [id], 1, 1)).toBe(two);
+    expect(moveSelection(l, "p1", ["a", "b"], [], 0, 0)).toBe(l);
+  });
+
+  it("moves widgets next to each other in a row, as one", () => {
+    const l = layout();
+    const moved = moveSelection(l, "p1", ["a", "b"], [], 1, 0);
+    expect(pos(moved, "a")).toMatchObject({ x: 2, y: 1 });
+    expect(pos(moved, "b")).toMatchObject({ x: 3, y: 1 });
+  });
+});
+
+describe("firstGroupSpot", () => {
+  it("takes the first spot on no group that cuts through no widget", () => {
+    const l = layout();
+    page(l).widgets.push(w("wide", 0, 0, 2, 1));
+    // Row 0 starting at x 0 holds "wide" whole; x 1 would cut it.
+    expect(firstGroupSpot(page(l), l.grid)).toEqual({ x: 0, y: 0, w: 2, h: 2 });
+    const taken = addGroup(l, "p1", { x: 0, y: 0, w: 6, h: 3 })!.layout;
+    expect(firstGroupSpot(page(taken), taken.grid)).toEqual({ x: 0, y: 3, w: 1, h: 1 });
+    const full = addGroup(taken, "p1", { x: 0, y: 3, w: 6, h: 1 })!.layout;
+    expect(firstGroupSpot(page(full), full.grid)).toBeNull();
   });
 });

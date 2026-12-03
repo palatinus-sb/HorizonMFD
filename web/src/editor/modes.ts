@@ -13,9 +13,10 @@ export const MODE_COLORS: Record<PanelMode, string> = {
   selection: "#f0a35a",
 };
 
-/** The mode for a canvas selection: nothing is the layout, several widgets a selection. */
+/** The mode for a canvas selection: nothing is the layout, several things (widgets, groups) a selection. */
 export function panelMode(selection: Selection | null): PanelMode {
   if (!selection) return "layout";
   if (selection.kind === "group") return "group";
-  return selection.ids.length > 1 ? "selection" : selection.ids.length === 1 ? "widget" : "layout";
+  const count = selection.ids.length + (selection.groups?.length ?? 0);
+  return count > 1 ? "selection" : selection.ids.length === 1 ? "widget" : selection.groups?.length === 1 ? "group" : "layout";
 }

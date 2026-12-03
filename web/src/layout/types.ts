@@ -443,6 +443,11 @@ export interface Group {
   titleColor?: string;
   /** The title in capitals, letter-spaced, as stenciled on a panel. */
   titleUpper?: boolean;
+  /**
+   * Its gaps between rows, and between columns, are each as wide as its widest: the page widens
+   * some gaps for other groups' frames (layout/spacing.ts), which can leave a group's own uneven.
+   */
+  evenGaps?: boolean;
   /** Dims the group and ignores presses inside it. */
   disabledWhen?: Condition;
 }

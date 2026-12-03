@@ -14,6 +14,14 @@ export function draggedKind(types: readonly string[]): WidgetKind | null {
   return isKind(kind) ? kind : null;
 }
 
+/** Drag data for a new group from the palette. */
+export const GROUP_DRAG = "application/x-sc-group";
+
+/** Whether a group is being dragged from the palette. */
+export function draggedGroup(types: readonly string[]): boolean {
+  return types.includes(GROUP_DRAG);
+}
+
 const GROUPS = KIND_GROUPS.map(({ group, title }) => ({ title, items: Object.values(KINDS).filter((k) => k.group === group) }));
 
 const Nav = styled.nav`
@@ -69,20 +77,38 @@ const Item = styled.button`
 
 interface Props {
   onAdd: (kind: WidgetKind) => void;
+  /** Adds a group in the first spot with room. */
+  onAddGroup: () => void;
   disabled?: boolean;
 }
 
-/** The widget kinds: click one to put it in the first free spot, or drag it onto a cell. */
-export function Palette({ onAdd, disabled }: Props) {
+/** The widget kinds, and a group: click one to put it in the first free spot, or drag it onto a cell. */
+export function Palette({ onAdd, onAddGroup, disabled }: Props) {
   const click = (e: MouseEvent<HTMLButtonElement>) => onAdd(e.currentTarget.dataset.kind as WidgetKind);
   const dragStart = (e: DragEvent<HTMLButtonElement>) => {
     const kind = e.currentTarget.dataset.kind!;
     e.dataTransfer.setData(DRAG_PREFIX + kind, kind);
     e.dataTransfer.effectAllowed = "copy";
   };
+  const groupDragStart = (e: DragEvent<HTMLButtonElement>) => {
+    e.dataTransfer.setData(GROUP_DRAG, "group");
+    e.dataTransfer.effectAllowed = "copy";
+  };
 
   return (
     <Nav aria-label="Add a widget">
+      <h3>Frames</h3>
+      <Item
+        type="button"
+        draggable={!disabled}
+        onClick={onAddGroup}
+        onDragStart={groupDragStart}
+        disabled={disabled}
+        title="A frame and title around widgets. Click to add, or drag onto the grid; dragging over empty cells draws one too."
+      >
+        Group
+        <small>A frame and title around widgets</small>
+      </Item>
       {GROUPS.map((group) => (
         <Fragment key={group.title}>
           <h3>{group.title}</h3>

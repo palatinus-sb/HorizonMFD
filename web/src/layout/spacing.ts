@@ -4,7 +4,9 @@ import type { GridSize, Group, GroupFrame } from "./types";
 // The space a page's grid leaves between its cells. Without groups every gap is `grid.gap` and the
 // outer edges are GRID_PADDING. A group needs room for its frame and title, so the gutters where a
 // group edge falls get wider: frames never overlap each other, nor the widgets around them, and
-// columns and rows stay shared (widgets line up across the whole page). The viewer and the editor
+// columns and rows stay shared (widgets line up across the whole page). Since they are shared, a
+// gutter widened for one group's frame widens it inside other groups too; a group with `evenGaps`
+// gets its other inner gutters widened to match. The viewer and the editor
 // draw with these gutters (viewer/gridParts.tsx) and the editor hit-tests with them (editor/geometry.ts).
 
 export interface Sides {
@@ -118,8 +120,41 @@ export function pageGutters(grid: GridSize, groups: readonly Group[]): Gutters {
     put(rowStart, y, inset.top + outset.top);
     put(rowEnd, y + h, inset.bottom + outset.bottom);
   }
-  return {
+  const gutters = {
     columns: columns.map((g, i) => g + colEnd[i] + colStart[i]),
     rows: rows.map((g, i) => g + rowEnd[i] + rowStart[i]),
   };
+  evenOut(gutters, groups);
+  return gutters;
+}
+
+/** Raises `list[from … to]` (inclusive) to their max; whether anything changed. */
+function raiseToMax(list: number[], from: number, to: number): boolean {
+  const inner = list.slice(Math.max(0, from), Math.min(list.length, to + 1));
+  if (inner.length < 2) return false;
+  const most = Math.max(...inner);
+  let changed = false;
+  for (let i = Math.max(0, from); i <= Math.min(list.length - 1, to); i++) {
+    if (list[i] < most) {
+      list[i] = most;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * Evens out the inner gutters of groups with `evenGaps`. Rows and columns are page-wide, so evening
+ * one group can leave another sharing them uneven: repeat until none changes (gutters only grow, to the
+ * widest there is, so this ends).
+ */
+function evenOut(gutters: Gutters, groups: readonly Group[]): void {
+  const even = groups.filter((g) => g.evenGaps);
+  for (let changed = even.length > 0; changed; ) {
+    changed = false;
+    for (const { position: p } of even) {
+      changed = raiseToMax(gutters.columns, p.x + 1, p.x + p.w - 1) || changed;
+      changed = raiseToMax(gutters.rows, p.y + 1, p.y + p.h - 1) || changed;
+    }
+  }
 }

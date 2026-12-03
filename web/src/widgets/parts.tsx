@@ -10,29 +10,43 @@ export const FLEX_ALIGN: Record<TextAlign, string> = { left: "flex-start", cente
 /** A vertical alignment as flex alignment across the lines. */
 export const FLEX_VALIGN: Record<VerticalAlign, string> = { top: "flex-start", middle: "center", bottom: "flex-end" };
 
+/** The short side of a cell, px, at or above which widget text is drawn at its full size (fitGrid's preferred cell). */
+export const FIT_CELL = 88;
+
+/**
+ * A length of `px` at full size that shrinks with smaller grid cells, down to 40 %: for a widget's
+ * spacing (padding, gaps), so it shrinks along with its text (fitText). The widget's cell is a size
+ * container spanning --span-w × --span-h grid cells (viewer/gridParts.tsx), so a big widget shrinks
+ * like a small one on the same grid.
+ */
+export const fitPx = (px: number) => `calc(${px} * max(0.4px, min(1px, min(100cqw / var(--span-w, 1), 100cqh / var(--span-h, 1)) / ${FIT_CELL})))`;
+
+/** A text size of `px` at full size that shrinks with smaller grid cells (fitPx), scaled by the widget's font size (--text-scale). */
+export const fitText = (px: number) => `calc(${fitPx(px)} * var(--text-scale, 1))`;
+
 export const Body = styled.div<{ alignTo: TextAlign }>`
   display: flex;
   flex-direction: column;
   align-items: ${(p) => FLEX_ALIGN[p.alignTo]};
   justify-content: center;
-  gap: 2px;
+  gap: ${fitPx(2)};
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 4px 6px;
+  padding: ${fitPx(4)} ${fitPx(6)};
   overflow: hidden;
   text-align: ${(p) => p.alignTo};
   line-height: 1.2;
 `;
 
 export const Main = styled.span`
-  font-size: calc(15px * var(--text-scale, 1));
+  font-size: ${fitText(15)};
   font-weight: 600;
   overflow-wrap: anywhere;
 `;
 
 export const Sub = styled.span`
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: ${fitText(12)};
   color: var(--theme-muted);
 `;
 

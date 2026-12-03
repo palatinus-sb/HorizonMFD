@@ -10,6 +10,7 @@ import { Hint, PanelSection } from "../editor/controls";
 import { ColorRow, TemplateRow } from "../editor/fields";
 import { ValueRefField } from "../editor/ValueRefField";
 import { base, defineKind, type EditorProps, type Resolved } from "./kind";
+import { fitPx, fitText } from "./parts";
 
 interface AnnunciatorResolved extends Resolved {
   level: Level;
@@ -38,14 +39,14 @@ const flash = keyframes`
 
 const Plate = styled.div`
   position: absolute;
-  inset: 4px;
+  inset: ${fitPx(4)};
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: ${fitPx(2)};
   box-sizing: border-box;
-  padding: 2px 6px;
+  padding: ${fitPx(2)} ${fitPx(6)};
   overflow: hidden;
   border: 2px solid transparent;
   border-radius: 6px;
@@ -57,11 +58,11 @@ const Plate = styled.div`
   transition: background 0.15s, border-color 0.15s, color 0.15s;
 
   & > span:first-of-type {
-    font-size: calc(15px * var(--text-scale, 1));
+    font-size: ${fitText(15)};
     font-weight: 600;
   }
   & > span + span {
-    font-size: calc(11px * var(--text-scale, 1));
+    font-size: ${fitText(11)};
     opacity: 0.85;
   }
   &[data-level="off"] {

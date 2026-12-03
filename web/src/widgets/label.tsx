@@ -4,7 +4,7 @@ import type { Label } from "../layout/types";
 import { AlignRow, ColorRow, TemplateHint, TemplateRow, VAlignRow, ValueSection } from "../editor/fields";
 import { Hint, PanelSection, Row, SelectField, type Option } from "../editor/controls";
 import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
-import { FLEX_ALIGN, FLEX_VALIGN } from "./parts";
+import { fitPx, fitText, FLEX_ALIGN, FLEX_VALIGN } from "./parts";
 import { boundValue } from "./value";
 
 // One line of text: fixed (with `{field}` placeholders) or a value from telemetry, written with
@@ -27,7 +27,7 @@ const Line = styled.div`
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 4px 8px;
+  padding: ${fitPx(4)} ${fitPx(8)};
   overflow: hidden;
 `;
 
@@ -49,7 +49,7 @@ function LabelView({ widget, resolved }: RendererProps<Label, LabelResolved>) {
   const align = widget.align ?? "center";
   return (
     <Line style={{ justifyContent: FLEX_ALIGN[align], alignItems: FLEX_VALIGN[widget.valign ?? "middle"] }}>
-      <Text style={{ fontSize: `calc(${FONT_SIZES[widget.size ?? "m"]}px * var(--text-scale, 1))`, textAlign: align }} title={resolved.text}>
+      <Text style={{ fontSize: fitText(FONT_SIZES[widget.size ?? "m"]), textAlign: align }} title={resolved.text}>
         {resolved.text}
       </Text>
     </Line>

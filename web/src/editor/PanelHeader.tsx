@@ -18,7 +18,8 @@ const ICONS: Record<PanelMode, ReactNode> = {
 const Bar = styled.header`
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   flex: none;
   padding: 9px 12px 10px;
   border-top: 3px solid var(--mode-color);
@@ -40,7 +41,8 @@ const Chip = styled.span`
 
 const Titles = styled.div`
   display: flex;
-  flex: 1;
+  /* A narrow panel: the buttons wrap to a line of their own rather than squeeze the title. */
+  flex: 1 1 120px;
   flex-direction: column;
   min-width: 0;
 
@@ -55,7 +57,11 @@ const Titles = styled.div`
 
 const Tag = styled.span`
   align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
   padding: 0 6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   border: 1px solid color-mix(in srgb, var(--mode-color) 60%, transparent);
   border-radius: 999px;
   color: var(--mode-color);
@@ -64,6 +70,13 @@ const Tag = styled.span`
   letter-spacing: 0.06em;
   line-height: 16px;
   text-transform: uppercase;
+`;
+
+const Actions = styled.div`
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
 `;
 
 interface Props {
@@ -83,7 +96,7 @@ export function PanelHeader({ mode, title, tag, children }: Props) {
         <strong>{title}</strong>
         <Tag>{tag}</Tag>
       </Titles>
-      {children}
+      {children && <Actions>{children}</Actions>}
     </Bar>
   );
 }

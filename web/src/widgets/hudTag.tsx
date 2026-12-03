@@ -3,7 +3,7 @@ import { themeRef } from "../layout/theme";
 import type { HudTag } from "../layout/types";
 import { PanelSection } from "../editor/controls";
 import { ColorRow, TemplateRow, ValueSection } from "../editor/fields";
-import { Body } from "./parts";
+import { Body, fitPx, fitText } from "./parts";
 import { LAMP_COLOR, LampUnlitSection, lampVars, LitSection, resolveLamp, type LampResolved } from "./edgeLamp";
 import { defineKind, LAMP_STATE_LABELS, LAMP_STATES, type EditorProps } from "./kind";
 import { boundValue } from "./value";
@@ -13,7 +13,7 @@ interface TagResolved extends LampResolved {
 }
 
 const TagBody = styled(Body)`
-  gap: 5px;
+  gap: ${fitPx(5)};
   --tag-color: var(--unlit-color, color-mix(in srgb, var(--theme-text) 72%, var(--theme-background)));
   &[data-lit="true"] {
     --tag-color: var(--widget-color);
@@ -21,10 +21,10 @@ const TagBody = styled(Body)`
 `;
 
 const TagLabel = styled.span`
-  padding: 2px 9px;
+  padding: ${fitPx(2)} ${fitPx(9)};
   border: 1px solid var(--tag-color);
   color: var(--tag-color);
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: ${fitText(12)};
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -33,7 +33,7 @@ const TagLabel = styled.span`
 `;
 
 const TagValue = styled.span`
-  font-size: calc(15px * var(--text-scale, 1));
+  font-size: ${fitText(15)};
   font-weight: 500;
   letter-spacing: 0.08em;
   text-transform: uppercase;
