@@ -76,7 +76,7 @@ public class GameLogTests
     [Fact]
     public void Reads_only_the_start_of_a_large_log()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, GameLogHeader.FileName);
         File.WriteAllText(path, LiveHeader + "\n" + new string('x', GameLogHeader.MaxHeaderBytes * 2));

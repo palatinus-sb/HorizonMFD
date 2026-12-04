@@ -51,7 +51,7 @@ function PairingPanel({ info, now, onStart, starting }: PairingPanelProps) {
       <Card title="Pair a device">
         <Typography.Text type="secondary">
           LAN access is off. Turn on <i>Phones and tablets on this network can connect</i> in{" "}
-          <Link to="/settings">Settings</Link> and restart sc-data-tunnel to use phones and tablets.
+          <Link to="/settings">Settings</Link> and restart StarMFD to use phones and tablets.
         </Typography.Text>
       </Card>
     );
@@ -154,7 +154,7 @@ function ThisPcPanel() {
 type Outcome = { ok: boolean; message: string };
 
 export function DevicesPage() {
-  useDocumentTitle("SC Data Tunnel – Devices");
+  useDocumentTitle("StarMFD – Devices");
   const { modal, notification } = App.useApp();
   const now = useNow();
   const { info, error, forbidden, startPairing, revoke } = useDevices();
@@ -215,7 +215,7 @@ export function DevicesPage() {
     });
   };
 
-  useNotice(notification, "devices-unreachable", error && !forbidden ? { tone: "warning", title: `Can't reach sc-data-tunnel (${error}). Is it running?` } : null);
+  useNotice(notification, "devices-unreachable", error && !forbidden ? { tone: "warning", title: `Can't reach StarMFD (${error}). Is it running?` } : null);
 
   if (forbidden) {
     return (
@@ -228,7 +228,7 @@ export function DevicesPage() {
   return (
     <AppShell title="Devices">
       <Intro>
-        Phones, tablets and other PCs on your network can use sc-data-tunnel once they are paired. Unpaired devices
+        Phones, tablets and other PCs on your network can use StarMFD once they are paired. Unpaired devices
         only see the pairing page.
       </Intro>
 

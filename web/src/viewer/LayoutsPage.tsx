@@ -21,7 +21,7 @@ const Star = styled(StarFilled)`
 
 /** The layouts on the PC, to pick one to view. */
 export function LayoutsPage() {
-  useDocumentTitle("SC Data Tunnel – Layouts");
+  useDocumentTitle("StarMFD – Layouts");
   useScreenReport();
   const { state } = useHub();
   const { layouts, error } = useLayouts();
@@ -52,7 +52,7 @@ export function LayoutsPage() {
     <AppShell title="Layouts" extra={local && <LinkButton to="/edit">Edit layouts</LinkButton>}>
       <Intro>
         Pick a layout to use on this device. Layouts are stored on the PC, in{" "}
-        <Typography.Text code>%APPDATA%\sc-data-tunnel\layouts</Typography.Text>; changes to them show up here straight away.
+        <Typography.Text code>%APPDATA%\StarMFD\layouts</Typography.Text>; changes to them show up here straight away.
       </Intro>
       <Flex vertical gap={16}>
         <Card>

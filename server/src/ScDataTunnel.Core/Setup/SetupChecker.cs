@@ -7,7 +7,7 @@ using ScDataTunnel.Core.Store;
 namespace ScDataTunnel.Core.Setup;
 
 /// <summary>
-/// Runs the setup checks from docs/PLAN.md 2.9, in order. Only reads: the user environment, process
+/// Runs the setup checks in order. Only reads: the user environment, process
 /// info, <c>user.cfg</c>, <c>Game.log</c> and the telemetry status.
 /// </summary>
 public sealed class SetupChecker(
@@ -81,7 +81,7 @@ public sealed class SetupChecker(
         {
             return new(SetupIds.Install, CheckStatus.Failed, title,
                 "No StarCitizen folder with LIVE, PTU or EPTU was found. Start the game once from the RSI Launcher, or set the folder in the settings.",
-                ["Set \"gameDir\" in %APPDATA%\\sc-data-tunnel\\settings.json to your StarCitizen folder (the one holding LIVE), then restart sc-data-tunnel."]);
+                ["Set \"gameDir\" in %APPDATA%\\StarMFD\\settings.json to your StarCitizen folder (the one holding LIVE), then restart StarMFD."]);
         }
         var channels = string.Join(", ", state.Installs.Select(i => i.Channel));
         var root = GamePaths.RootFromExe(state.Installs[0].ExePath) ?? state.Installs[0].Dir;
@@ -236,12 +236,12 @@ public sealed class SetupChecker(
         if (listening.FirstOrDefault(telemetryPorts.Contains) is var other and > 0)
         {
             return new(SetupIds.PortReachable, CheckStatus.Failed, title,
-                $"The game listens on port {other}, but sc-data-tunnel connects to {status.GrpcAddress}. Set grpcAddress to \"auto\", or make the port in user.cfg match.",
-                [$"In %APPDATA%\\sc-data-tunnel\\settings.json, set \"grpcAddress\" to \"auto\" or \"127.0.0.1:{other}\", then restart sc-data-tunnel."]);
+                $"The game listens on port {other}, but StarMFD connects to {status.GrpcAddress}. Set grpcAddress to \"auto\", or make the port in user.cfg match.",
+                [$"In %APPDATA%\\StarMFD\\settings.json, set \"grpcAddress\" to \"auto\" or \"127.0.0.1:{other}\", then restart StarMFD."]);
         }
         var port = targetPort is { } p ? $" ({p})" : "";
         return new(SetupIds.PortReachable, CheckStatus.Waiting, title,
-            $"The game opens its telemetry port{port} once you've loaded in. sc-data-tunnel connects then.", []);
+            $"The game opens its telemetry port{port} once you've loaded in. StarMFD connects then.", []);
     }
 
     private static SetupCheck CheckFrames(TelemetryStatus status, DateTimeOffset now)
@@ -286,7 +286,7 @@ public sealed class SetupChecker(
         const string title = "Windows Firewall for devices on your network";
         string[] manual =
         [
-            "Windows Security → Firewall & network protection → Allow an app through firewall → Change settings → Allow another app → pick sc-data-tunnel.exe, and tick Private.",
+            "Windows Security → Firewall & network protection → Allow an app through firewall → Change settings → Allow another app → pick StarMFD.exe, and tick Private.",
             "Your Wi-Fi or Ethernet network must be set to Private: Settings → Network & internet → (your network) → Network profile type → Private network.",
         ];
         if (!supported) return new(SetupIds.Firewall, CheckStatus.Skipped, title, "Can't be checked on this platform yet.", []);
@@ -297,7 +297,7 @@ public sealed class SetupChecker(
         if (lastClient is not null)
         {
             return new(SetupIds.Firewall, CheckStatus.Ok, title,
-                $"Devices can connect: {lastClient.Address} reached sc-data-tunnel at {Local(lastClient.At)}.", []);
+                $"Devices can connect: {lastClient.Address} reached StarMFD at {Local(lastClient.At)}.", []);
         }
         if (target.ExePath is null || state is null)
         {
@@ -309,7 +309,7 @@ public sealed class SetupChecker(
         }
 
         var fix = new SetupFix(SetupFixIds.Firewall, "Allow on private networks",
-            $"Add a Windows Firewall rule that lets devices on private networks reach sc-data-tunnel (TCP port {target.Port})? Windows asks for admin rights.");
+            $"Add a Windows Firewall rule that lets devices on private networks reach StarMFD (TCP port {target.Port})? Windows asks for admin rights.");
         if (state.Rules.FirstOrDefault(r => r is { Enabled: true, Allow: false } && r.Profiles.HasFlag(FirewallProfiles.Private)) is { } block)
         {
             return new(SetupIds.Firewall, CheckStatus.Failed, title,
@@ -321,7 +321,7 @@ public sealed class SetupChecker(
             return new(SetupIds.Firewall, CheckStatus.Ok, title, $"Allowed: a rule lets devices on private networks reach port {target.Port}.", []);
         }
         return new(SetupIds.Firewall, CheckStatus.Waiting, title,
-            "Not confirmed yet: no device on your network has connected since sc-data-tunnel started, and there is no firewall rule for it. If a phone can't open the address, allow it.",
+            "Not confirmed yet: no device on your network has connected since StarMFD started, and there is no firewall rule for it. If a phone can't open the address, allow it.",
             manual, fix);
     }
 

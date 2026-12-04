@@ -52,7 +52,7 @@ async function claim(code: string, name: string): Promise<string | null> {
 
 /** `/pair`: an unpaired device's only page, so it has no menu. */
 export function PairPage() {
-  useDocumentTitle("SC Data Tunnel – Pair this device");
+  useDocumentTitle("StarMFD – Pair this device");
   const navigate = useNavigate();
   const { notification } = App.useApp();
   const [params] = useSearchParams();
@@ -136,7 +136,7 @@ export function PairPage() {
       </Flex>
       <Flex vertical gap={16}>
         <Typography.Text type="secondary">
-          On the gaming PC, open the sc-data-tunnel tray menu and choose <strong>Pair a device…</strong>. Then scan the
+          On the gaming PC, open the StarMFD tray menu and choose <strong>Pair a device…</strong>. Then scan the
           QR code it shows, or enter its 6-digit code here.
         </Typography.Text>
 

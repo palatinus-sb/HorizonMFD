@@ -116,7 +116,7 @@ function inField(target: EventTarget | null): boolean {
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
-/** The layout editor (docs/PLAN.md 2.5): palette, canvas with live values, and the settings of what is selected. */
+/** The layout editor: palette, canvas with live values, and the settings of what is selected. */
 export function EditorPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
@@ -136,7 +136,7 @@ export function EditorPage() {
   const toggleGroup = useEditor((s) => s.toggleGroup);
   const panel = usePanelWidth();
   const [resizing, setResizing] = useState(false);
-  useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – SC Data Tunnel` : "SC Data Tunnel – Editor");
+  useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – StarMFD` : "StarMFD – Editor");
 
   const telemetry = useHubTelemetry();
   const now = useNow(1000);

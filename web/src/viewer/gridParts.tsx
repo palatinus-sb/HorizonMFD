@@ -39,7 +39,7 @@ export const CellOutline = styled.div`
 /**
  * A group's frame: its cells grown by its inset (frameStyle), in the room the gutters keep for it.
  * Each frame style (data-frame) draws in --c (the frame color), --bw wide (its line), with --fill
- * (the fill) when set; the looks are the ones in docs/button-concepts/overview.html.
+ * (the fill) when set.
  */
 export const GroupFrame = styled.div`
   --c: var(--frame-c, var(--theme-frame));

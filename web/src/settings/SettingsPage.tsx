@@ -49,9 +49,9 @@ const same = (a: SettingsValues, b: SettingsValues) => JSON.stringify(a) === JSO
 
 type Restart = { kind: "idle" } | { kind: "waiting"; address: string } | { kind: "failed"; message: string };
 
-/** The app's settings (docs/PLAN.md 2.1), saved to settings.json on this PC. */
+/** The app's settings, saved to settings.json on this PC. */
 export function SettingsPage() {
-  useDocumentTitle("SC Data Tunnel – Settings");
+  useDocumentTitle("StarMFD – Settings");
   const { info, error, forbidden, load, save, restart } = useSettings();
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [saving, setSaving] = useState(false);
@@ -118,7 +118,7 @@ export function SettingsPage() {
     const up = await waitForApp(origin, origin === window.location.origin, 60_000, () => leaving.current);
     if (leaving.current) return;
     if (up) window.location.href = address;
-    else setRestartState({ kind: "failed", message: `sc-data-tunnel didn't come back at ${origin} within a minute. Check the tray, or the log folder.` });
+    else setRestartState({ kind: "failed", message: `StarMFD didn't come back at ${origin} within a minute. Check the tray, or the log folder.` });
   };
 
   const channelList = draft && !KNOWN_CHANNELS.includes(draft.channel) ? [...KNOWN_CHANNELS, draft.channel] : KNOWN_CHANNELS;
@@ -131,14 +131,14 @@ export function SettingsPage() {
     notification,
     "settings-restart",
     restartState.kind === "waiting"
-      ? { tone: "info", title: "Restarting…", description: `This page reloads at ${restartState.address} once sc-data-tunnel is back.` }
+      ? { tone: "info", title: "Restarting…", description: `This page reloads at ${restartState.address} once StarMFD is back.` }
       : restartState.kind === "failed"
         ? { tone: "error", title: "Not restarted", description: restartState.message }
         : pending.length > 0
           ? {
               tone: "success",
               title: "Saved",
-              description: `${pending.map((p) => LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart sc-data-tunnel from its tray icon's menu."}`,
+              description: `${pending.map((p) => LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart StarMFD from its tray icon's menu."}`,
               actions: info?.canRestart && (
                 <Button type="primary" onClick={restartNow}>
                   Restart now

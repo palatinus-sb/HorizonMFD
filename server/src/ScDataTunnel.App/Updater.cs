@@ -5,12 +5,12 @@ using Velopack.Sources;
 namespace ScDataTunnel.App;
 
 /// <summary>
-/// Checks GitHub Releases for a new version (docs/PLAN.md 2.1.2), downloads it in the background
+/// Checks GitHub Releases for a new version, downloads it in the background
 /// and applies it on restart. Inactive in dev runs, which Velopack didn't install.
 /// </summary>
 internal sealed class Updater : IDisposable
 {
-    public const string RepoUrl = "https://github.com/palatinus-sb/sc-data-tunnel";
+    public const string RepoUrl = "https://github.com/palatinus-sb/StarMFD";
 
     private static readonly TimeSpan FirstCheckDelay = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);

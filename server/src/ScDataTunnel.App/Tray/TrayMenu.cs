@@ -26,12 +26,8 @@ internal sealed record TrayMenuState(
 internal sealed record TrayMenuActions(
     Action Open,
     Action OpenEditor,
-    Action OpenViewer,
-    Action OpenSettings,
-    Action OpenDebug,
-    Action OpenSetup,
-    Action CopyAddress,
     Action PairDevice,
+    Action OpenSettings,
     Action OpenLogs,
     Action ToggleAutostart,
     Action CheckForUpdates,
@@ -39,23 +35,23 @@ internal sealed record TrayMenuActions(
     Action Restart,
     Action Exit);
 
+/// <summary>
+/// Only ways in and what must work without the web UI: once a page is open, its header links to
+/// every other page (viewer, debug, setup), so those need no item here.
+/// </summary>
 internal static class TrayMenu
 {
     public static IReadOnlyList<TrayMenuItem> Build(TrayMenuState state, TrayMenuActions actions)
     {
         var items = new List<TrayMenuItem>
         {
-            new($"sc-data-tunnel {state.Version}", Enabled: false),
+            new($"StarMFD {state.Version}", Enabled: false),
             new(state.StatusLine, Enabled: false),
             TrayMenuItem.Separator,
-            new("Open sc-data-tunnel", actions.Open, IsDefault: true),
+            new("Open StarMFD", actions.Open, IsDefault: true),
             new("Open editor", actions.OpenEditor),
-            new("Open viewer", actions.OpenViewer),
-            new("Settings…", actions.OpenSettings),
-            new("Open debug page", actions.OpenDebug),
-            new("Setup / diagnostics", actions.OpenSetup),
-            new("Copy page address", actions.CopyAddress),
             new("Pair a device…", actions.PairDevice),
+            new("Settings…", actions.OpenSettings),
             TrayMenuItem.Separator,
             new("Open log folder", actions.OpenLogs),
         };
@@ -67,7 +63,7 @@ internal static class TrayMenu
             if (state.PendingVersion is { } pending) items.Add(new($"Restart to update to {pending}", actions.ApplyUpdate));
         }
         items.Add(TrayMenuItem.Separator);
-        if (state.CanRestart) items.Add(new("Restart sc-data-tunnel", actions.Restart));
+        if (state.CanRestart) items.Add(new("Restart StarMFD", actions.Restart));
         items.Add(new("Exit", actions.Exit));
         return items;
     }

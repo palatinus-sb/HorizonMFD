@@ -18,7 +18,7 @@ public sealed record BackupRestoreResult(string? Error, IReadOnlyList<string> Re
 
 /// <summary>
 /// Manual backups (settings page): a zip of the layouts, their images and <c>settings.json</c>, in
-/// <c>Documents\sc-data-tunnel\backups</c>. Paired devices are left out, since their tokens belong to
+/// <c>Documents\StarMFD\backups</c>. Paired devices are left out, since their tokens belong to
 /// this install. Backups are only made when asked for, and nothing here deletes them.
 /// </summary>
 public sealed partial class BackupService(string backupDir, LayoutStore layouts, ImageStore images, SettingsStore settings)
@@ -37,7 +37,8 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
 
     public string Directory => backupDir;
 
-    [GeneratedRegex(@"^sc-data-tunnel-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d{1,3})?\.zip$")]
+    // Backups made before the rename (sc-data-tunnel-backup-…) are still listed and restorable.
+    [GeneratedRegex(@"^(StarMFD|sc-data-tunnel)-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d{1,3})?\.zip$")]
     private static partial Regex NamePattern();
 
     public static bool IsValidName(string? name) => name is not null && NamePattern().IsMatch(name);
@@ -62,7 +63,7 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
         lock (_lock)
         {
             System.IO.Directory.CreateDirectory(backupDir);
-            var stem = "sc-data-tunnel-backup-" + time.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
+            var stem = "StarMFD-backup-" + time.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture);
             var name = stem + ".zip";
             for (var n = 2; File.Exists(Path.Combine(backupDir, name)); n++) name = $"{stem}-{n}.zip";
             var path = Path.Combine(backupDir, name);
@@ -168,7 +169,7 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
                 var manifest = JsonNode.Parse(ReadAll(entry, 64 * 1024));
                 if (manifest?["format"]?.GetValue<int>() is not { } format || format > FormatVersion)
                 {
-                    throw new InvalidDataException("Made by a newer version of sc-data-tunnel, or not a backup");
+                    throw new InvalidDataException("Made by a newer version of StarMFD, or not a backup");
                 }
                 hasManifest = true;
             }
@@ -198,7 +199,7 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
                 throw new InvalidDataException($"Unexpected file {name}");
             }
         }
-        if (!hasManifest) throw new InvalidDataException("Not an sc-data-tunnel backup (no backup.json)");
+        if (!hasManifest) throw new InvalidDataException("Not a StarMFD backup (no backup.json)");
         return new Contents(layoutNodes, imageBytes, settingsJson);
     }
 

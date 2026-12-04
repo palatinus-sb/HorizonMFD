@@ -7,7 +7,7 @@ namespace ScDataTunnel.Core.Protos;
 
 /// <summary>
 /// Finds the telemetry descriptors that protoc-generated C++ code embeds in the game exe
-/// (serialized <c>FileDescriptorProto</c>s), docs/PLAN.md 2.1.1. Reads the file on disk only.
+/// (serialized <c>FileDescriptorProto</c>s). Reads the file on disk only.
 /// </summary>
 /// <remarks>
 /// Each embedded descriptor starts with its <c>name</c> field: tag <c>0x0A</c>, a varint length,

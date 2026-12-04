@@ -66,7 +66,7 @@ function useFullscreenSection() {
 }
 
 export function DebugPage() {
-  useDocumentTitle("SC Data Tunnel – Debug");
+  useDocumentTitle("StarMFD – Debug");
   const { status, sections, events, streamState, paused, togglePause } = useTelemetry();
   const now = useNow(500);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreenSection();

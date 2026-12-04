@@ -10,7 +10,7 @@ import { ColorRow, PendingField, StateConditionSection, StateLookSection, Steady
 import { base, CONTROL_STATES, controlState, defineKind, pendingOn, type EditorProps, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
-// The physical cockpit keys (docs/physical-button-concepts/, 01–03): a square key in a bezel,
+// The physical cockpit keys: a square key in a bezel,
 // sized to its cell. Both press keys and, given Active / Processing conditions, show the in-game
 // state like the touch button; held sinks the key.
 

@@ -16,7 +16,7 @@ namespace ScDataTunnel.Core.Http;
 /// </summary>
 public static class LocalWriteGuard
 {
-    public const string HeaderName = "X-Sc-Data-Tunnel";
+    public const string HeaderName = "X-StarMFD";
     public const string HeaderValue = "1";
 
     private static readonly string[] LoopbackHosts = ["127.0.0.1", "localhost", "[::1]", "::1"];

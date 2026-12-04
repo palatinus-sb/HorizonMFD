@@ -11,7 +11,7 @@ import { AlignRow, ColorRow, PendingField, SteadyField, TemplateRow, StateCondit
 import { replaceAt } from "../editor/listOps";
 import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, type EditorProps, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 
-// The rocker switch (docs/physical-button-concepts/, 04): a glowing slot with a rocker in it, a pip
+// The rocker switch: a glowing slot with a rocker in it, a pip
 // that shows the state, and the label engraved under it. A cell holds one or two switches, since
 // one is narrow; each is a control of its own (its own action, states and pending press), told
 // apart by `data-part` on the switch.

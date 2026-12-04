@@ -1,4 +1,5 @@
-import { Badge, Card, Col, Row, Typography } from "antd";
+import styled from "@emotion/styled";
+import { Alert, Badge, Card, Col, Row, Typography } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { settle } from "../api";
@@ -7,10 +8,16 @@ import type { LayoutSummary } from "../layout/types";
 import type { SetupReport } from "../setup/types";
 import { useSetupChecks } from "../setup/useSetupChecks";
 import { AppShell, Intro, NAV_PAGES } from "../ui/AppShell";
+import { Attribution } from "../ui/Attribution";
 import { useClientKind } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 
-type Tone = "success" | "processing" | "warning" | "error" | "default";
+/** CIG's fan project notice, for every visitor (phones and tablets too), at the foot of the page. */
+const Disclaimer = styled(Alert)`
+  margin-top: 32px;
+`;
+
+type Tone ="success" | "processing" | "warning" | "error" | "default";
 
 const DESCRIPTIONS: Record<string, string> = {
   "/view": "Open a layout full screen, to see telemetry and press its buttons.",
@@ -59,7 +66,7 @@ const SETUP_LINES: Record<string, { failed: string; waiting: string }> = {
 };
 
 function setupStatus(report: SetupReport | null, error: string | null): [Tone, string] {
-  if (error) return ["error", "Can't reach sc-data-tunnel. Is it running?"];
+  if (error) return ["error", "Can't reach StarMFD. Is it running?"];
   if (!report) return ["default", "Checking…"];
   if (!report.supported) return ["default", "No automatic checks on this system: follow the manual steps"];
   const problem = report.checks.find((c) => c.id === report.firstProblem);
@@ -83,7 +90,7 @@ function PcStatus({ children }: { children: (setup: [Tone, string]) => ReactNode
 
 /** `/`: a card per page, each with a one-line status. Phones and tablets only get the layouts. */
 export function HomePage() {
-  useDocumentTitle("SC Data Tunnel");
+  useDocumentTitle("StarMFD");
   const client = useClientKind();
   const local = client === "local";
   const layouts = useJson<{ layouts: LayoutSummary[] }>(client ? "/layouts" : null)?.layouts ?? null;
@@ -135,13 +142,20 @@ export function HomePage() {
   };
 
   return (
-    <AppShell title="SC Data Tunnel">
+    <AppShell title="StarMFD">
       <Intro>
         {local
           ? "Star Citizen telemetry on your phones and tablets. Start with the game setup, then pair a device and give it a layout."
           : "Pick a layout to show on this device."}
       </Intro>
       {local ? <PcStatus>{render}</PcStatus> : render(null)}
+      <Disclaimer
+        type="warning"
+        showIcon
+        title="Made by the Community"
+        description="StarMFD is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies, and not endorsed or approved by CIG: use it at your own discretion. All content not authored by its host or users is property of its respective owners."
+      />
+      <Attribution />
     </AppShell>
   );
 }

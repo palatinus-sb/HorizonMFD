@@ -4,7 +4,7 @@ using ScDataTunnel.Core.Game;
 namespace ScDataTunnel.Core.Setup;
 
 /// <summary>
-/// Applies the setup assistant's fixes (docs/PLAN.md 2.9). Only called after the user confirmed one
+/// Applies the setup assistant's fixes. Only called after the user confirmed one
 /// on the setup page; every change is logged.
 /// </summary>
 public sealed class SetupFixer(
@@ -105,6 +105,6 @@ public sealed class SetupFixer(
         logger?.LogInformation("[setup] removed the user environment variable {Name}", SetupChecker.EnvVar);
         foreach (var dir in changed) logger?.LogInformation("[setup] removed the added telemetry lines from user.cfg in {Dir}", dir);
         game.Refresh(rescanInstalls: true);
-        return (true, "Telemetry disabled: removed the environment variable and the user.cfg lines sc-data-tunnel added. Restart the RSI Launcher to apply it.");
+        return (true, "Telemetry disabled: removed the environment variable and the user.cfg lines StarMFD added. Restart the RSI Launcher to apply it.");
     }
 }

@@ -14,7 +14,7 @@ public enum ClientKind
 }
 
 /// <summary>
-/// LAN access control (docs/PLAN.md 2.2). Requests from this PC pass as before. Requests from the
+/// LAN access control. Requests from this PC pass as before. Requests from the
 /// LAN need a paired device's token, from the <see cref="CookieName"/> cookie (pages, <c>fetch</c>
 /// and <c>EventSource</c> send it on their own) or an <c>Authorization: Bearer</c> header (scripts,
 /// overlays). Unpaired devices only reach the pairing page: page loads are sent there, everything
@@ -22,7 +22,10 @@ public enum ClientKind
 /// </summary>
 public static class AccessControl
 {
-    public const string CookieName = "sc-data-tunnel-token";
+    public const string CookieName = "starmfd-token";
+
+    /// <summary>The cookie devices paired before the rename (sc-data-tunnel) still send.</summary>
+    public const string LegacyCookieName = "sc-data-tunnel-token";
 
     /// <summary>The longest cookie lifetime browsers accept.</summary>
     public static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(400);
@@ -81,7 +84,9 @@ public static class AccessControl
     {
         var auth = request.Headers.Authorization.ToString();
         if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return auth["Bearer ".Length..].Trim();
-        return request.Cookies.TryGetValue(CookieName, out var cookie) ? cookie : null;
+        return request.Cookies.TryGetValue(CookieName, out var cookie) || request.Cookies.TryGetValue(LegacyCookieName, out cookie)
+            ? cookie
+            : null;
     }
 
     private static (ClientKind Kind, PairedDevice? Device) Classify(HttpContext ctx)

@@ -21,7 +21,7 @@ public sealed record PressResult(bool Ok, string? Reason = null)
 }
 
 /// <summary>
-/// Runs button presses as key events (docs/PLAN.md 2.7). The viewer only says when a finger goes
+/// Runs button presses as key events. The viewer only says when a finger goes
 /// down and up; timing (minimum hold, tap length, long-press threshold, sequence delays) happens
 /// here, so network jitter can't shorten a tap or reorder a sequence.
 /// <list type="bullet">

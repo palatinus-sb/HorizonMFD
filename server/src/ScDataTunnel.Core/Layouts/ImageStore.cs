@@ -14,7 +14,7 @@ public sealed record ImageFile(string Name, byte[] Bytes, string ContentType, st
 public sealed record ImageAddResult(ImageSummary? Saved, string? Error, bool TooLarge = false);
 
 /// <summary>
-/// Images for widget icons (docs/PLAN.md, phase 6), shared by every layout, in
+/// Images for widget icons, shared by every layout, in
 /// <c>&lt;app data&gt;/layouts/images/</c>. Layouts refer to them by name. The type comes from the
 /// file's bytes, never from what the client says, and names are made here, so a name is always safe
 /// to use in a path and a URL.

@@ -5,7 +5,7 @@ namespace ScDataTunnel.Core.Input;
 /// <summary>
 /// Star Citizen's keyboard key names (the part after <c>kb1_</c> in <c>actionmaps.xml</c>, e.g.
 /// <c>n</c>, <c>np_1</c>, <c>f1</c>, <c>lalt</c>) mapped to set-1 scan codes for <c>SendInput</c>.
-/// Layouts use the same names, so phase 7 (keybinds) can reuse this table.
+/// Layouts use the same names, so reading the game's keybinds can reuse this table.
 /// </summary>
 public static class KeyNames
 {

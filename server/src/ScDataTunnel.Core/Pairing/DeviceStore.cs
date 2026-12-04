@@ -64,7 +64,7 @@ public sealed record PairingResult(PairedDevice? Device, string? Token, string? 
 }
 
 /// <summary>
-/// Paired devices (docs/PLAN.md 2.2), in <c>devices.json</c> in the app data folder. A device pairs by
+/// Paired devices, in <c>devices.json</c> in the app data folder. A device pairs by
 /// entering the one-time code the PC shows, and gets a long-lived random token in return. The file
 /// only holds token hashes, so reading it does not let anyone in.
 /// </summary>

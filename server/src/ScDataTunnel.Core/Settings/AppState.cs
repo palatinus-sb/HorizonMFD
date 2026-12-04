@@ -10,7 +10,7 @@ public sealed record AppState
 {
     public const string FileName = "state.json";
 
-    /// <summary>The setup page was offered once (docs/PLAN.md 2.9: opened on first run when something is wrong).</summary>
+    /// <summary>The setup page was offered once (opened on first run when something is wrong).</summary>
     public bool SetupShown { get; init; }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };

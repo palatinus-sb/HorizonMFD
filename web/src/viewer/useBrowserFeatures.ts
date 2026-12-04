@@ -24,7 +24,7 @@ export type WakeLockMode = "api" | "video";
 
 /**
  * Keeps the screen on while the viewer is visible. The Wake Lock API needs a secure context, so on
- * plain http:// LAN addresses (docs/PLAN.md, Decisions) a tiny silent video plays on a loop instead
+ * plain http:// LAN addresses a tiny silent video plays on a loop instead
  * (NoSleep.js), which phones treat as watching a video and don't dim for. Playing it may need a tap
  * first, so every tap starts it again until it runs.
  */

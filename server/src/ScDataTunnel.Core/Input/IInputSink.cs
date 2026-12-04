@@ -1,7 +1,7 @@
 namespace ScDataTunnel.Core.Input;
 
 /// <summary>
-/// Sends simulated key presses to the OS (docs/PLAN.md 2.7). Windows uses <c>SendInput</c>,
+/// Sends simulated key presses to the OS. Windows uses <c>SendInput</c>,
 /// Linux will use <c>/dev/uinput</c>. Implementations track held keys so
 /// <see cref="ReleaseAll"/> can lift them, e.g. when a viewer disconnects.
 /// </summary>

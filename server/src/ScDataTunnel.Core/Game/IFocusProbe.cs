@@ -1,7 +1,7 @@
 namespace ScDataTunnel.Core.Game;
 
 /// <summary>
-/// Which process owns the foreground window (docs/PLAN.md 2.10, "Focus"). Only reads window
+/// Which process owns the foreground window. Only reads window
 /// information; never touches the game process.
 /// </summary>
 public interface IFocusProbe : IDisposable

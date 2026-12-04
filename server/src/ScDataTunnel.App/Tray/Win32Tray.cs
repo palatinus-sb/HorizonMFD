@@ -14,7 +14,7 @@ namespace ScDataTunnel.App.Tray;
 [SupportedOSPlatform("windows")]
 internal sealed unsafe partial class Win32Tray : IDisposable
 {
-    private const string ClassName = "sc-data-tunnel.tray";
+    private const string ClassName = "starmfd.tray";
     private const uint IconId = 1;
     private const uint CallbackMessage = WmApp + 1;
     private const uint PostedWorkMessage = WmApp + 2;
@@ -63,7 +63,7 @@ internal sealed unsafe partial class Win32Tray : IDisposable
         }
         // A hidden top-level window, not a message-only one: only top-level windows get the
         // TaskbarCreated broadcast, and the menu needs a window that can take the foreground.
-        _hwnd = CreateWindowExW(WsExToolWindow, ClassName, "sc-data-tunnel", 0, 0, 0, 0, 0, 0, 0, module, 0);
+        _hwnd = CreateWindowExW(WsExToolWindow, ClassName, "StarMFD", 0, 0, 0, 0, 0, 0, 0, module, 0);
         if (_hwnd == 0)
         {
             var error = Marshal.GetLastPInvokeError();
@@ -131,40 +131,6 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     {
         _posted.Enqueue(action);
         PostMessageW(_hwnd, PostedWorkMessage, 0, 0);
-    }
-
-    /// <summary>Puts text on the clipboard (owned by the tray window, which SetClipboardData needs).</summary>
-    public bool SetClipboardText(string text)
-    {
-        var opened = false;
-        for (var i = 0; i < 5 && !(opened = OpenClipboard(_hwnd)); i++) Thread.Sleep(20); // another app may hold it briefly
-        if (!opened) return false;
-        try
-        {
-            EmptyClipboard();
-            var bytes = (nuint)((text.Length + 1) * sizeof(char));
-            var memory = GlobalAlloc(GmemMoveable, bytes);
-            if (memory == 0) return false;
-            var target = (char*)GlobalLock(memory);
-            if (target == null)
-            {
-                GlobalFree(memory);
-                return false;
-            }
-            text.AsSpan().CopyTo(new Span<char>(target, text.Length));
-            target[text.Length] = '\0';
-            GlobalUnlock(memory);
-            if (SetClipboardData(CfUnicodeText, memory) == 0)
-            {
-                GlobalFree(memory);
-                return false;
-            }
-            return true; // the clipboard owns the memory now
-        }
-        finally
-        {
-            CloseClipboard();
-        }
     }
 
     /// <summary>Pumps messages until <see cref="Exit"/>.</summary>
@@ -336,7 +302,6 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     private const uint TpmRightButton = 0x0002, TpmReturnCmd = 0x0100;
     private const uint ImageIcon = 1, LrLoadFromFile = 0x0010, WsExToolWindow = 0x00000080;
     private const int SmCxSmIcon = 49, SmCySmIcon = 50, ErrorClassAlreadyExists = 1410;
-    private const uint CfUnicodeText = 13, GmemMoveable = 0x0002;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct WNDCLASSEXW
@@ -472,32 +437,4 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetForegroundWindow(nint hwnd);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool OpenClipboard(nint owner);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool EmptyClipboard();
-
-    [LibraryImport("user32.dll")]
-    private static partial nint SetClipboardData(uint format, nint memory);
-
-    [LibraryImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool CloseClipboard();
-
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GlobalAlloc(uint flags, nuint bytes);
-
-    [LibraryImport("kernel32.dll")]
-    private static partial void* GlobalLock(nint memory);
-
-    [LibraryImport("kernel32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static partial bool GlobalUnlock(nint memory);
-
-    [LibraryImport("kernel32.dll")]
-    private static partial nint GlobalFree(nint memory);
 }

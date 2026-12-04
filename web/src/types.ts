@@ -20,7 +20,7 @@ export interface Status {
   lastError: string | null;
   /** Only the fields the pages use; the server sends more (see `/status`). */
   game?: { running: boolean };
-  /** Whether key presses can reach the game (docs/PLAN.md 2.7). */
+  /** Whether key presses can reach the game. */
   input?: InputStatus;
 }
 

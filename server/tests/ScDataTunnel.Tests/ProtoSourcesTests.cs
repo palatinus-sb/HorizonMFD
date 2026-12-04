@@ -77,7 +77,7 @@ public class ExtractorTests
 
 public class ProtoCacheTests
 {
-    private static string TempDir() => Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+    private static string TempDir() => Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
 
     private static ProtoCacheMeta Meta(string build) => new()
     {

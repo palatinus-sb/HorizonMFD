@@ -13,7 +13,7 @@ public class SettingsTests
     [Fact]
     public void Creates_the_file_with_defaults_and_reads_it_back()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
         try
         {
             var first = SettingsLoader.Load(dir, NoEnv);
@@ -31,9 +31,32 @@ public class SettingsTests
         }
     }
 
+    [Fact]
+    public void Moves_the_folder_from_before_the_rename_once()
+    {
+        var parent = NewDir();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(parent, "sc-data-tunnel", "layouts"));
+            var moved = AppPaths.MoveFolder(parent).ToList();
+            Assert.Single(moved);
+            Assert.True(Directory.Exists(Path.Combine(parent, AppPaths.AppName, "layouts")));
+            Assert.False(Directory.Exists(Path.Combine(parent, "sc-data-tunnel")));
+
+            // Once StarMFD has its own folder, an old one appearing again is left alone.
+            Directory.CreateDirectory(Path.Combine(parent, "sc-data-tunnel"));
+            Assert.Empty(AppPaths.MoveFolder(parent));
+            Assert.True(Directory.Exists(Path.Combine(parent, "sc-data-tunnel")));
+        }
+        finally
+        {
+            Directory.Delete(parent, recursive: true);
+        }
+    }
+
     private static string NewDir()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -104,7 +127,7 @@ public class SettingsTests
     [Fact]
     public void Null_or_blank_strings_in_the_file_fall_back_to_the_defaults()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
         try
         {
             Directory.CreateDirectory(dir);
@@ -173,16 +196,29 @@ public class TrayStatusTests
     [Fact]
     public void Maps_status_to_icon_state()
     {
-        Assert.Equal(TrayState.Red, TrayStatus.From(Status(false, Now), Now));
         Assert.Equal(TrayState.Green, TrayStatus.From(Status(true, Now.AddSeconds(-1)), Now));
         Assert.Equal(TrayState.Amber, TrayStatus.From(Status(true, Now.AddSeconds(-6)), Now));
+        // A setup problem only matters while not connected.
+        Assert.Equal(TrayState.Green, TrayStatus.From(Status(true, Now), Now, "GRPC_CLIENT_SERVER_ENABLED is set"));
+    }
+
+    [Fact]
+    public void Not_connected_is_amber_while_all_is_set_and_the_game_is_closed()
+    {
+        var closed = Status(false, Now);
+        Assert.Equal(TrayState.Amber, TrayStatus.From(closed, Now));
+        Assert.Equal(TrayState.Red, TrayStatus.From(closed, Now, "GRPC_CLIENT_SERVER_ENABLED is set"));
+
+        var running = closed with { Game = new ScDataTunnel.Core.Game.GameStatus { Running = true } };
+        Assert.Equal(TrayState.Red, TrayStatus.From(running, Now));
+        Assert.Equal(TrayState.Red, TrayStatus.From(running, Now, "GRPC_CLIENT_SERVER_ENABLED is set"));
     }
 
     [Fact]
     public void Tooltip_includes_the_error_and_fits_the_windows_limit()
     {
         var tooltip = TrayStatus.Tooltip(TrayState.Red, Status(false, error: "Unavailable: " + new string('x', 200)));
-        Assert.StartsWith("sc-data-tunnel: waiting for the game\n127.0.0.1:2942\nUnavailable", tooltip);
+        Assert.StartsWith("StarMFD: waiting for the game\n127.0.0.1:2942\nUnavailable", tooltip);
         Assert.True(tooltip.Length <= 127);
     }
 
@@ -218,7 +254,7 @@ public class TrayStatusTests
         };
         var tooltip = TrayStatus.Tooltip(TrayState.Green, status);
         Assert.Equal(
-            "sc-data-tunnel: receiving telemetry\nLIVE 4.10.0 (13220821) · 127.0.0.1:2942\nUsing bundled protos (may not match this build)",
+            "StarMFD: receiving telemetry\nLIVE 4.10.0 (13220821) · 127.0.0.1:2942\nUsing bundled protos (may not match this build)",
             tooltip);
     }
 
@@ -228,6 +264,7 @@ public class TrayStatusTests
         Assert.Equal("Receiving telemetry", TrayStatus.Headline(TrayState.Green, Status(true, Now)));
         Assert.Equal("Connected, no recent frames", TrayStatus.Headline(TrayState.Amber, Status(true)));
         Assert.Equal("Waiting for the game", TrayStatus.Headline(TrayState.Red, Status(false)));
+        Assert.Equal("Waiting for the game", TrayStatus.Headline(TrayState.Amber, Status(false)));
         var running = Status(false) with { Game = new ScDataTunnel.Core.Game.GameStatus { Running = true, Channel = "LIVE", Branch = "sc-alpha-4.10.0", Changelist = "13220821" } };
         Assert.Equal("Game running, not connected", TrayStatus.Headline(TrayState.Red, running));
 
@@ -250,7 +287,7 @@ public class TrayStatusTests
 public class TrayMenuTests
 {
     private static readonly TrayMenuActions NoActions = new(
-        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
+        () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
 
     private static TrayMenuState State(bool? autostart = false, string? updates = null, string? pending = null, bool canRestart = true) =>
         new("0.1.0", "Waiting for the game", autostart, updates, pending, canRestart);
@@ -262,12 +299,12 @@ public class TrayMenuTests
     {
         var items = TrayMenu.Build(State(), NoActions);
         Assert.Equal(
-            ["sc-data-tunnel 0.1.0", "Waiting for the game", "-", "Open sc-data-tunnel", "Open editor", "Open viewer", "Settings…", "Open debug page", "Setup / diagnostics",
-             "Copy page address", "Pair a device…", "-", "Open log folder", "Start with Windows", "-", "Restart sc-data-tunnel", "Exit"],
+            ["StarMFD 0.1.0", "Waiting for the game", "-", "Open StarMFD", "Open editor", "Pair a device…", "Settings…",
+             "-", "Open log folder", "Start with Windows", "-", "Restart StarMFD", "Exit"],
             Texts(items));
         Assert.False(items[0].Enabled);
         Assert.False(items[1].Enabled);
-        Assert.True(items.Single(i => i.Text == "Open sc-data-tunnel").IsDefault);
+        Assert.True(items.Single(i => i.Text == "Open StarMFD").IsDefault);
         Assert.Single(items, i => i.IsDefault);
     }
 
@@ -276,7 +313,7 @@ public class TrayMenuTests
     {
         var dev = Texts(TrayMenu.Build(State(autostart: null, canRestart: false), NoActions));
         Assert.DoesNotContain("Start with Windows", dev);
-        Assert.DoesNotContain("Restart sc-data-tunnel", dev);
+        Assert.DoesNotContain("Restart StarMFD", dev);
         Assert.DoesNotContain("Check for updates", dev);
 
         var items = TrayMenu.Build(State(autostart: true, updates: "Check for updates", pending: "0.2.0"), NoActions);
@@ -293,7 +330,7 @@ public class TrayMenuTests
         var log = new List<string>();
         var actions = NoActions with { Exit = () => log.Add("exit"), Open = () => log.Add("open"), OpenEditor = () => log.Add("editor"), OpenSettings = () => log.Add("settings") };
         var items = TrayMenu.Build(State(), actions);
-        items.Single(i => i.Text == "Open sc-data-tunnel").OnClick!();
+        items.Single(i => i.Text == "Open StarMFD").OnClick!();
         items.Single(i => i.Text == "Open editor").OnClick!();
         items.Single(i => i.Text == "Settings…").OnClick!();
         items.Single(i => i.Text == "Exit").OnClick!();
@@ -315,11 +352,11 @@ public class Win32TrayTests
         Assert.True(File.Exists(icon), $"{icon} is copied next to the app");
 
         using var tray = new Win32Tray();
-        tray.SetTooltip("sc-data-tunnel test");
+        tray.SetTooltip("StarMFD test");
         Assert.False(tray.IsIconShown); // nothing to show without an icon
         tray.SetIcon(icon);
         Assert.True(tray.IsIconShown);
-        tray.SetTooltip("sc-data-tunnel test, updated");
+        tray.SetTooltip("StarMFD test, updated");
         Assert.True(tray.IsIconShown);
         tray.Dispose();
         Assert.False(tray.IsIconShown);

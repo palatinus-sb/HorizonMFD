@@ -8,7 +8,7 @@ using ScDataTunnel.Core.Pairing;
 namespace ScDataTunnel.Core.Http;
 
 /// <summary>
-/// Pairing devices on the LAN (docs/PLAN.md 2.2). The <c>/devices</c> API is for this PC only: it
+/// Pairing devices on the LAN. The <c>/devices</c> API is for this PC only: it
 /// shows the pairing code and the paired devices. <c>/pair</c> is where a new device enters the code.
 /// None of these send CORS headers, so other websites can't read the code or the device list.
 /// </summary>

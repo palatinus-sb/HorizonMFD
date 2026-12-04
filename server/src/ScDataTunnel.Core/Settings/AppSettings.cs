@@ -35,7 +35,7 @@ public sealed record AppSettings
 
     /// <summary>
     /// The address the web server listens on. <c>0.0.0.0</c> (the default) also serves the LAN, where
-    /// devices must pair first (docs/PLAN.md 2.2); <c>127.0.0.1</c> keeps it on this PC.
+    /// devices must pair first; <c>127.0.0.1</c> keeps it on this PC.
     /// </summary>
     public string HttpHost { get; init; } = "0.0.0.0";
 

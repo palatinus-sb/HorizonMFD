@@ -9,7 +9,7 @@ using ScDataTunnel.Core.Layouts;
 namespace ScDataTunnel.Core.Http;
 
 /// <summary>
-/// Layouts (docs/PLAN.md 2.3): <c>GET /layouts</c>, <c>GET/PUT/DELETE /layouts/{id}</c>, and the
+/// Layouts: <c>GET /layouts</c>, <c>GET/PUT/DELETE /layouts/{id}</c>, and the
 /// pages <c>/view</c>, <c>/view/{id}</c>, <c>/edit</c> and <c>/edit/{id}</c>. Reads are open like
 /// telemetry. Writes are for this PC only (<see cref="LocalWriteGuard"/>, checked in
 /// <see cref="Endpoints.UseScDataTunnelHttpRules"/>): a paired device can open the editor but not save.

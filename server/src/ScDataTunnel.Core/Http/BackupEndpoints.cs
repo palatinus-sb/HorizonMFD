@@ -41,7 +41,7 @@ internal static class BackupEndpoints
 
         app.MapPost(OpenFolderPath, ctx =>
         {
-            if (!control.CanOpenFolder) return Json.Write(ctx, 409, new { error = "This copy of sc-data-tunnel can't open folders. The backups are in " + backups.Directory });
+            if (!control.CanOpenFolder) return Json.Write(ctx, 409, new { error = "This copy of StarMFD can't open folders. The backups are in " + backups.Directory });
             control.OpenFolder(backups.Directory);
             return Json.Write(ctx, 200, new { opened = backups.Directory });
         });

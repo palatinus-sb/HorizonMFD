@@ -24,7 +24,7 @@ async function fetchLayoutJson(id: string): Promise<Layout> {
 async function saveAsNew(layout: Layout, taken: readonly string[]): Promise<string> {
   const id = uniqueId(slugify(layout.name), taken);
   const result = await putLayout({ ...layout, id }, "new");
-  if (!result.ok) throw new Error(!result.conflict && result.status === 403 ? "Layouts can only be saved on the PC that runs SC Data Tunnel." : result.error);
+  if (!result.ok) throw new Error(!result.conflict && result.status === 403 ? "Layouts can only be saved on the PC that runs StarMFD." : result.error);
   return id;
 }
 
@@ -98,7 +98,7 @@ function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: r
 
 /** /edit: the layouts to edit, and new ones (blank for a screen size, or imported from a file). */
 export function EditorListPage() {
-  useDocumentTitle("SC Data Tunnel – Edit layouts");
+  useDocumentTitle("StarMFD – Edit layouts");
   const navigate = useNavigate();
   const { layouts, error: listError } = useLayouts();
   const [creating, setCreating] = useState(false);
@@ -173,7 +173,7 @@ export function EditorListPage() {
   return (
     <AppShell title="Edit layouts">
       <Intro>
-        Layouts are stored on the PC, and every paired device sees the same ones. Editing works best on a PC or tablet; saving works on the PC that runs SC Data Tunnel.
+        Layouts are stored on the PC, and every paired device sees the same ones. Editing works best on a PC or tablet; saving works on the PC that runs StarMFD.
       </Intro>
       <Flex vertical gap={16}>
         {/* Just the header: its buttons are the card. */}

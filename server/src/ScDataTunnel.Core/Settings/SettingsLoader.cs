@@ -37,7 +37,7 @@ public static class SettingsLoader
     /// file has no <c>settingsVersion</c>). Earlier builds wrote every default into the file, so
     /// values there that equal an old default were never chosen by the user:
     /// <list type="bullet">
-    /// <item>before 2: <c>"httpHost": "127.0.0.1"</c> becomes <c>0.0.0.0</c> (this PC and the LAN, docs/PLAN.md 2.2);</item>
+    /// <item>before 2: <c>"httpHost": "127.0.0.1"</c> becomes <c>0.0.0.0</c> (this PC and the LAN);</item>
     /// <item>before 3: <c>"httpPort": 3000</c> (busy with web dev servers) becomes <see cref="AppSettings.DefaultHttpPort"/>.</item>
     /// </list>
     /// Values written after a file has the current version are respected.

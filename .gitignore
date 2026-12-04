@@ -8,3 +8,6 @@ obj/
 .vs/
 TestResults/
 
+
+# Local docs, not published
+docs/

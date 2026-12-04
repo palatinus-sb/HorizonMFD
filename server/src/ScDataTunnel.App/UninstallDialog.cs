@@ -144,7 +144,7 @@ internal static unsafe partial class UninstallDialog
 
         var items = new List<Item>
         {
-            new(IdIntro, StaticClass, SsLeft, 7, 7, 286, 10, "sc-data-tunnel is being uninstalled. Also remove these? Anything not ticked stays on this PC."),
+            new(IdIntro, StaticClass, SsLeft, 7, 7, 286, 10, "StarMFD is being uninstalled. Also remove these? Anything not ticked stays on this PC."),
             new(IdFirewall, ButtonClass, BsAutoCheckBox | WsTabStop | WsGroup, 7, 24, 286, 10,
                 Label("The firewall rule that lets phones and tablets connect (asks for admin rights)", findings.FirewallRule)),
             new(IdGameSetup, ButtonClass, BsAutoCheckBox | WsTabStop, 7, 38, 286, 10,
@@ -169,7 +169,7 @@ internal static unsafe partial class UninstallDialog
         w.Int16(142);
         w.UInt16(0); // no menu
         w.UInt16(0); // default class
-        w.String("Uninstall sc-data-tunnel");
+        w.String("Uninstall StarMFD");
         w.UInt16(9); // font size, points
         w.String("Segoe UI");
         foreach (var item in items)

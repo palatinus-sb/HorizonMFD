@@ -34,7 +34,7 @@ const SOURCES: Record<string, string> = {
   reflection: "Read from the running game",
   cache: "Taken from the game's exe earlier (cached)",
   extracted: "Taken from the game's exe",
-  bundled: "Bundled with sc-data-tunnel (may be older than the game)",
+  bundled: "Bundled with StarMFD (may be older than the game)",
 };
 
 const ORIGINS: Record<string, string> = {

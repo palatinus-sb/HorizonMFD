@@ -16,7 +16,7 @@ export function hasActions(layout: Layout): boolean {
 export function inputProblem(status: Status | null, layoutHasActions: boolean): string | null {
   if (!layoutHasActions || !status?.input || !status.game?.running) return null;
   if (!status.input.supported) return "This PC can't send key presses.";
-  if (status.input.gameElevated) return "Star Citizen runs as administrator, so Windows blocks key presses. Run SC Data Tunnel as administrator too.";
+  if (status.input.gameElevated) return "Star Citizen runs as administrator, so Windows blocks key presses. Run StarMFD as administrator too.";
   return null;
 }
 
@@ -39,7 +39,7 @@ export function rejectionMessage(reason: PressRejection, detail?: string): strin
     case "gameNotRunning":
       return "Not sent: Star Citizen isn't running.";
     case "gameElevated":
-      return "Not sent: Star Citizen runs as administrator. Run SC Data Tunnel as administrator too.";
+      return "Not sent: Star Citizen runs as administrator. Run StarMFD as administrator too.";
     case "unsupported":
       return "Not sent: this PC can't send key presses.";
     case "disconnected":

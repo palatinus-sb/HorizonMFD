@@ -8,7 +8,7 @@ using ScDataTunnel.Core.Protos;
 namespace ScDataTunnel.Tests;
 
 /// <summary>
-/// docs/PLAN.md 2.1.1: the dynamic decoder (used for reflection, cache and extracted descriptors)
+/// The dynamic decoder (used for reflection, cache and extracted descriptors)
 /// must produce exactly the JSON of the generated classes.
 /// </summary>
 public class DecoderEquivalenceTests

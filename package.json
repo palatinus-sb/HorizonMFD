@@ -1,8 +1,9 @@
 {
-  "name": "sc-data-tunnel",
+  "name": "starmfd",
   "version": "0.1.0",
   "private": true,
-  "description": "The web pages (debug, setup, devices, viewer) served by the sc-data-tunnel desktop app.",
+  "license": "GPL-3.0-only",
+  "description": "The web pages (debug, setup, devices, viewer) served by the StarMFD desktop app.",
   "type": "module",
   "engines": {
     "node": ">=20.12"

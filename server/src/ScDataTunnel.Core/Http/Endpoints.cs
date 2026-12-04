@@ -118,7 +118,7 @@ public static class Endpoints
 
         app.MapGet("/schema", ctx => Json.Write(ctx, 200, SchemaBuilder.Build(protos.Current, protos.Build)));
 
-        // The key names layouts may use (docs/PLAN.md 2.7), for the editor's key picker.
+        // The key names layouts may use, for the editor's key picker.
         app.MapGet(InputKeysPath, ctx => Json.Write(ctx, 200, new
         {
             keys = KeyNames.All.Order(StringComparer.Ordinal),

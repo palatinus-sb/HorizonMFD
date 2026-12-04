@@ -2,7 +2,7 @@ import { HubConnectionState } from "@microsoft/signalr";
 import type { InputAction, Widget } from "../layout/types";
 
 /**
- * Where button presses go: over the viewer hub (`Press` / `Release`, docs/PLAN.md 2.7). The server
+ * Where button presses go: over the viewer hub (`Press` / `Release`). The server
  * runs the action and its timing; the viewer only says when a finger goes down and up.
  */
 export interface InputDispatcher {

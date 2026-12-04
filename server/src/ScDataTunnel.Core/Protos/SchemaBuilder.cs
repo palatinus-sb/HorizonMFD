@@ -16,7 +16,7 @@ public sealed record SchemaField(
 public sealed record SchemaMessage(IReadOnlyList<SchemaField> Fields);
 
 /// <summary>
-/// The <c>GET /schema</c> body (docs/PLAN.md 2.4): sections map to message names; messages and
+/// The <c>GET /schema</c> body: sections map to message names; messages and
 /// enums are listed flat by full name, so recursive types are fine.
 /// </summary>
 public sealed record Schema(

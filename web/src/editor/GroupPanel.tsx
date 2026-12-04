@@ -38,7 +38,7 @@ interface GroupProps {
   ctx: ValueContext;
 }
 
-/** A selected group (docs/PLAN.md 2.5.5): title, frame, colors, and when it dims its widgets. */
+/** A selected group: title, frame, colors, and when it dims its widgets. */
 export function GroupPanel({ layout, page, group, ctx }: GroupProps) {
   const apply = useEditor((s) => s.apply);
   const id = group.id;

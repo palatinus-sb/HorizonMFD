@@ -7,7 +7,7 @@ export function contains(outer: Cell, inner: Cell): boolean {
   return inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.w <= outer.x + outer.w && inner.y + inner.h <= outer.y + outer.h;
 }
 
-/** The widgets in a group: membership is by position (docs/PLAN.md 2.5.5), never stored. */
+/** The widgets in a group: membership is by position, never stored. */
 export function widgetsInGroup(group: Group, widgets: Widget[]): Widget[] {
   return widgets.filter((w) => contains(group.position, w.position));
 }

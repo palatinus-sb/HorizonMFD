@@ -121,7 +121,7 @@ export function useLayoutSync(id: string) {
     } else if (result.conflict) {
       setRemote({ kind: result.etag ? "conflict" : "deleted" });
     } else {
-      setSaveError(result.status === 403 ? "Layouts can only be saved on the PC that runs SC Data Tunnel." : `Not saved: ${result.error}`);
+      setSaveError(result.status === 403 ? "Layouts can only be saved on the PC that runs StarMFD." : `Not saved: ${result.error}`);
     }
     savingRef.current = false;
     setSaving(false);

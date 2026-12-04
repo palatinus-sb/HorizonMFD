@@ -9,7 +9,7 @@ import { Inline, Input, PanelButton } from "./controls";
 // stores a reference (`var(--theme-standby)`, shown as "theme: standby"), so the widget follows the
 // theme when it changes (layout/theme.ts).
 
-const RECENT_KEY = "sc-data-tunnel.recentColors";
+const RECENT_KEY = "starmfd.recentColors";
 const RECENT_MAX = 10;
 
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;

@@ -17,7 +17,7 @@ public sealed record SectionState(JsonElement? Data, DateTimeOffset? UpdatedAt)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Stale { get; init; }
 
-    /// <summary>Feature 1 (docs/PLAN.md): hides data last updated more than <paramref name="maxAge"/> before <paramref name="now"/>.</summary>
+    /// <summary>Hides data last updated more than <paramref name="maxAge"/> before <paramref name="now"/>.</summary>
     public SectionState ApplyMaxAge(TimeSpan maxAge, DateTimeOffset now)
     {
         var stale = UpdatedAt is { } at && now - at > maxAge;
@@ -42,7 +42,7 @@ public sealed record TelemetryStatus
     public InputStatus Input { get; init; } = new();
 }
 
-/// <summary>The <c>input</c> block of <c>/status</c>: whether key presses can reach the game right now (docs/PLAN.md 2.7).</summary>
+/// <summary>The <c>input</c> block of <c>/status</c>: whether key presses can reach the game right now.</summary>
 public sealed record InputStatus
 {
     /// <summary>This platform can send key presses.</summary>

@@ -15,7 +15,10 @@ namespace ScDataTunnel.App;
 internal static class Program
 {
     /// <summary>Per-session mutex: one running instance per signed-in user.</summary>
-    private const string MutexName = @"Local\sc-data-tunnel";
+    private const string MutexName = @"Local\StarMFD";
+
+    /// <summary>The mutex of a copy from before the rename (sc-data-tunnel).</summary>
+    private const string LegacyMutexName = @"Local\sc-data-tunnel";
 
     [STAThread]
     public static int Main(string[] args)
@@ -56,15 +59,29 @@ internal static class Program
         using var mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
         if (!createdNew)
         {
-            const string message = "sc-data-tunnel is already running. Look for its icon in the system tray.";
+            const string message = "StarMFD is already running. Look for its icon in the system tray.";
             if (headless) Console.Error.WriteLine(message);
             else NativeMethods.ShowMessage(message);
             return 1;
         }
 
+        // A copy from before the rename (sc-data-tunnel) would hold the same port and data folder.
+        if (OperatingSystem.IsWindows() && Mutex.TryOpenExisting(LegacyMutexName, out var legacy))
+        {
+            legacy.Dispose();
+            const string message = "sc-data-tunnel, the earlier version of StarMFD, is running. Exit it from its tray icon "
+                + "(and uninstall it), then start StarMFD again: your layouts and settings come along.";
+            if (headless) Console.Error.WriteLine(message);
+            else NativeMethods.ShowMessage(message);
+            return 1;
+        }
+        var migrated = AppPaths.MigrateLegacyFolders();
+        RemoveLegacyAutostart();
+
         Log.Logger = CreateLogger(console: headless);
-        Log.Information("[startup] sc-data-tunnel {Version} starting, {Ms} ms after launch",
+        Log.Information("[startup] StarMFD {Version} starting, {Ms} ms after launch",
             typeof(Program).Assembly.GetName().Version?.ToString(3), StartupClock.ElapsedMs);
+        foreach (var line in migrated) Log.Information("[startup] {Migration}", line);
         try
         {
             var settings = SettingsLoader.Load(AppPaths.AppDataDir, onMigrated: m => Log.Information("[settings] {Change}", m));
@@ -77,7 +94,7 @@ internal static class Program
 
             if (headless || !OperatingSystem.IsWindows())
             {
-                // The tray is Win32 only; Linux gets its own in phase 9 (docs/PLAN.md 2.8).
+                // The tray is Win32 only; Linux may get its own later.
                 if (!headless) Log.Information("No tray icon on this platform yet: running headless");
                 web.Start();
                 LogAddresses(web, settings);
@@ -111,8 +128,8 @@ internal static class Program
         }
         catch (Exception ex)
         {
-            Log.Fatal(ex, "sc-data-tunnel failed");
-            if (!headless) NativeMethods.ShowMessage($"sc-data-tunnel failed to start:\n\n{ex.Message}");
+            Log.Fatal(ex, "StarMFD failed");
+            if (!headless) NativeMethods.ShowMessage($"StarMFD failed to start:\n\n{ex.Message}");
             return 1;
         }
         finally
@@ -147,7 +164,7 @@ internal static class Program
         };
 
     /// <summary>
-    /// "Restart sc-data-tunnel": the web host is stopped and the icon removed by now. Release the
+    /// "Restart StarMFD": the web host is stopped and the icon removed by now. Release the
     /// single-instance mutex and the log file first, so the new copy doesn't think one is running
     /// or write to a second log.
     /// </summary>
@@ -167,11 +184,10 @@ internal static class Program
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            NativeMethods.ShowMessage($"sc-data-tunnel could not restart itself:\n\n{ex.Message}\n\nStart it again from the Start menu.");
+            NativeMethods.ShowMessage($"StarMFD could not restart itself:\n\n{ex.Message}\n\nStart it again from the Start menu.");
         }
     }
 
-    /// <summary>An uninstalled app must not stay in the Run key.</summary>
     /// <summary>
     /// Uninstalling: asks whether to remove the firewall rule, the game setup changes and the app
     /// data too (UninstallDialog), then does. Never fails the uninstall.
@@ -193,6 +209,7 @@ internal static class Program
         }
     }
 
+    /// <summary>An uninstalled app must not stay in the Run key.</summary>
     private static void RemoveAutostart()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -206,6 +223,23 @@ internal static class Program
         }
     }
 
+    /// <summary>
+    /// A copy from before the rename starts with Windows under its old Run key value; StarMFD
+    /// replaces it (its own entry follows the "Start with Windows" setting).
+    /// </summary>
+    private static void RemoveLegacyAutostart()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try
+        {
+            new WindowsRunKeyAutostart("", AppPaths.LegacyAppName).SetEnabled(false);
+        }
+        catch (Exception)
+        {
+            // Best effort: left behind, it starts the old copy, which StarMFD then refuses to run beside.
+        }
+    }
+
 
     private static Serilog.ILogger CreateLogger(bool console)
     {
@@ -214,7 +248,7 @@ internal static class Program
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
             .WriteTo.File(
-                Path.Combine(AppPaths.LogDir, "sc-data-tunnel-.log"),
+                Path.Combine(AppPaths.LogDir, "StarMFD-.log"),
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: 14,
                 outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}");

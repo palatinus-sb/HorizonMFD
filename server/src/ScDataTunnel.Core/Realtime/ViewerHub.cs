@@ -7,7 +7,7 @@ using ScDataTunnel.Core.Store;
 namespace ScDataTunnel.Core.Realtime;
 
 /// <summary>
-/// The viewer's live connection (docs/PLAN.md 2.6), a SignalR hub at <see cref="Path"/>.
+/// The viewer's live connection, a SignalR hub at <see cref="Path"/>.
 /// Server to client:
 /// <list type="bullet">
 /// <item><c>snapshot</c> on connect, then <c>update</c> (≤ 10 Hz) and <c>status</c> (every second): the same JSON as the SSE stream (<see cref="TelemetryBroadcaster"/>).</item>
@@ -44,7 +44,7 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     }
 
     /// <summary>
-    /// A finger went down on a button (docs/PLAN.md 2.7). The server runs the action; the result
+    /// A finger went down on a button. The server runs the action; the result
     /// says whether it was sent, or why not (<see cref="PressRejection"/>).
     /// </summary>
     public PressResult Press(PressRequest request)

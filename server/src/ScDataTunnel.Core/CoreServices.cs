@@ -27,7 +27,7 @@ public static class CoreServices
         this IServiceCollection services, AppSettings settings, bool startBackgroundServices = true)
     {
         services.AddSingleton(settings);
-        // The settings page edits the file; the app keeps running on `settings` (docs/PLAN.md 2.1).
+        // The settings page edits the file; the app keeps running on `settings`.
         services.AddSingleton(_ => new SettingsStore(AppPaths.AppDataDir, settings));
         services.AddSingleton<IAppControl, NoAppControl>();
         services.AddSingleton<BundledProtoSource>();
@@ -36,7 +36,7 @@ public static class CoreServices
         services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
         services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
         services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
-        // Key presses from the viewer hub (docs/PLAN.md 2.7).
+        // Key presses from the viewer hub.
         services.AddSingleton<IInputSink>(sp => OperatingSystem.IsWindows()
             ? new WindowsSendInputSink(sp.GetService<ILogger<WindowsSendInputSink>>())
             : new NoInputSink());

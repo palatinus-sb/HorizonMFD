@@ -59,7 +59,7 @@ export function useNotices(options: { top?: number; container?: () => HTMLElemen
 
 /**
  * The messages that have popped up and are still in force, by kind, for the whole app: another page showing the
- * same one ("can't reach sc-data-tunnel" on setup, then on devices) only lists it. A kind is forgotten when a page
+ * same one ("can't reach StarMFD" on setup, then on devices) only lists it. A kind is forgotten when a page
  * sees it end, so it pops up again when it comes back. Leaving a page (unmounting) doesn't forget it.
  */
 const popped = new Set<string>();

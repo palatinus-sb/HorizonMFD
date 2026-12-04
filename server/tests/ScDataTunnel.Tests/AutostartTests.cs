@@ -7,9 +7,9 @@ namespace ScDataTunnel.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class AutostartTests : IDisposable
 {
-    private readonly string _base = $@"Software\sc-data-tunnel-tests\{Guid.NewGuid():N}";
+    private readonly string _base = $@"Software\starmfd-tests\{Guid.NewGuid():N}";
 
-    private WindowsRunKeyAutostart Create(string exe = @"C:\Apps\sc-data-tunnel.exe") => new(exe, "sc-data-tunnel", _base);
+    private WindowsRunKeyAutostart Create(string exe = @"C:\Apps\StarMFD.exe") => new(exe, "StarMFD", _base);
 
     public void Dispose() => Registry.CurrentUser.DeleteSubKeyTree(_base, throwOnMissingSubKey: false);
 
@@ -23,7 +23,7 @@ public sealed class AutostartTests : IDisposable
         Assert.True(autostart.IsEnabled);
         using (var run = Registry.CurrentUser.OpenSubKey(_base + @"\Run"))
         {
-            Assert.Equal("\"C:\\Apps\\sc-data-tunnel.exe\"", run!.GetValue("sc-data-tunnel"));
+            Assert.Equal("\"C:\\Apps\\StarMFD.exe\"", run!.GetValue("StarMFD"));
         }
 
         autostart.SetEnabled(false);
@@ -37,7 +37,7 @@ public sealed class AutostartTests : IDisposable
         autostart.SetEnabled(true);
         using (var approved = Registry.CurrentUser.CreateSubKey(_base + @"\Explorer\StartupApproved\Run"))
         {
-            approved.SetValue("sc-data-tunnel", new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+            approved.SetValue("StarMFD", new byte[] { 0x03, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
         }
         Assert.False(autostart.IsEnabled);
 
@@ -48,11 +48,11 @@ public sealed class AutostartTests : IDisposable
     [Fact]
     public void Refresh_points_an_enabled_entry_at_the_current_exe()
     {
-        Create(@"C:\Old\sc-data-tunnel.exe").SetEnabled(true);
+        Create(@"C:\Old\StarMFD.exe").SetEnabled(true);
         var current = Create();
         current.Refresh();
         using var run = Registry.CurrentUser.OpenSubKey(_base + @"\Run");
-        Assert.Equal(current.Command, run!.GetValue("sc-data-tunnel"));
+        Assert.Equal(current.Command, run!.GetValue("StarMFD"));
 
         // Refresh never enables a disabled entry.
         current.SetEnabled(false);
@@ -63,15 +63,15 @@ public sealed class AutostartTests : IDisposable
     [Fact]
     public void Refresh_leaves_an_entry_for_another_exe_that_still_exists()
     {
-        var installed = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"), "sc data tunnel.exe");
+        var installed = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"), "star mfd.exe");
         Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
         File.WriteAllBytes(installed, []);
         try
         {
             Create(installed).SetEnabled(true);
-            Create(@"C:\dev\bin\Debug\sc-data-tunnel.exe").Refresh();
+            Create(@"C:\dev\bin\Debug\StarMFD.exe").Refresh();
             using var run = Registry.CurrentUser.OpenSubKey(_base + @"\Run");
-            Assert.Equal($"\"{installed}\"", run!.GetValue("sc-data-tunnel"));
+            Assert.Equal($"\"{installed}\"", run!.GetValue("StarMFD"));
         }
         finally
         {

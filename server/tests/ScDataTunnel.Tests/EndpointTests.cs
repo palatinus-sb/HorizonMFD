@@ -13,7 +13,7 @@ namespace ScDataTunnel.Tests;
 
 public sealed class EndpointTests : IAsyncLifetime
 {
-    private readonly string _webDir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _webDir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
     private WebApplication _app = null!;
     private HttpClient _http = null!;
     private TelemetryStore Store => _app.Services.GetRequiredService<TelemetryStore>();

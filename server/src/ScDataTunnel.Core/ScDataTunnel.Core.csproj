@@ -17,7 +17,7 @@
     <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
   </ItemGroup>
 
-  <!-- Bundled protos (fallback source, see docs/PLAN.md 2.1.1). Both client and server stubs are
+  <!-- Bundled protos (the last fallback, after reflection, the cache and extraction from the exe). Both client and server stubs are
        generated so tests can host a fake GameTelemetryService. -->
   <ItemGroup>
     <Protobuf Include="..\..\..\proto\sc\game\telemetry\v1\*.proto"

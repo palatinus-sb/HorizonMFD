@@ -36,7 +36,7 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
   const warnings: string[] = [];
   const input = (raw ?? {}) as Partial<Layout>;
   if (typeof input.version === "number" && input.version > LAYOUT_VERSION) {
-    warnings.push(`Made by a newer version of sc-data-tunnel (layout version ${input.version}); some parts may not show.`);
+    warnings.push(`Made by a newer version of StarMFD (layout version ${input.version}); some parts may not show.`);
   }
   const grid = {
     columns: positiveInt(input.grid?.columns, 8),

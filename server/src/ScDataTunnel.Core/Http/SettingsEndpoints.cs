@@ -8,7 +8,7 @@ using ScDataTunnel.Core.Settings;
 namespace ScDataTunnel.Core.Http;
 
 /// <summary>
-/// The settings page (docs/PLAN.md 2.1): <c>/settings</c>, <c>GET/PUT /settings/values</c>,
+/// The settings page: <c>/settings</c>, <c>GET/PUT /settings/values</c>,
 /// <c>POST /settings/restart</c>, the protos (<see cref="ProtoSettingsEndpoints"/>) and backups (<see cref="BackupEndpoints"/>). Everything is for this PC only and same-origin: the values name
 /// folders on the PC, and changing them can open the app to the LAN.
 /// </summary>

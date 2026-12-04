@@ -9,10 +9,13 @@ public enum TrayState
     /// <summary>Connected and frames are flowing.</summary>
     Green,
 
-    /// <summary>Connected, but no frame for a while (e.g. in the menus, not spawned yet).</summary>
+    /// <summary>
+    /// All is well, waiting on the game: connected but no frame for a while (e.g. in the menus, not
+    /// spawned yet), or the game is not running and setup is complete.
+    /// </summary>
     Amber,
 
-    /// <summary>Not connected to the game.</summary>
+    /// <summary>Needs attention: the game runs but is not connected, or a setup check fails.</summary>
     Red,
 }
 
@@ -23,17 +26,21 @@ public static class TrayStatus
     /// <summary>Windows truncates tray tooltips at 127 characters.</summary>
     private const int MaxTooltip = 127;
 
-    public static TrayState From(TelemetryStatus status, DateTimeOffset now)
+    /// <param name="setupProblem">Title of the first failing setup check, if any; only read while not connected.</param>
+    public static TrayState From(TelemetryStatus status, DateTimeOffset now, string? setupProblem = null)
     {
-        if (!status.Connected) return TrayState.Red;
+        if (!status.Connected)
+        {
+            return status.Game.Running || setupProblem is not null ? TrayState.Red : TrayState.Amber;
+        }
         return status.LastFrameAt is { } last && now - last <= StaleAfter ? TrayState.Green : TrayState.Amber;
     }
 
     /// <summary>The state in a few words, e.g. "Receiving telemetry".</summary>
-    public static string Headline(TrayState state, TelemetryStatus status) => state switch
+    public static string Headline(TrayState state, TelemetryStatus status) => (status.Connected, state) switch
     {
-        TrayState.Green => "Receiving telemetry",
-        TrayState.Amber => "Connected, no recent frames",
+        (true, TrayState.Green) => "Receiving telemetry",
+        (true, _) => "Connected, no recent frames",
         _ => status.Game.Running ? "Game running, not connected" : "Waiting for the game",
     };
 
@@ -42,7 +49,7 @@ public static class TrayStatus
         status.Game.Describe() is { } game ? $"{Headline(state, status)} · {game}" : Headline(state, status);
 
     /// <summary>
-    /// Where "Open sc-data-tunnel" (and a left click) goes: the setup page while a check fails,
+    /// Where "Open StarMFD" (and a left click) goes: the setup page while a check fails,
     /// otherwise the home page, which links to every other page.
     /// </summary>
     public static string OpenTarget(SetupReport? report) =>
@@ -55,7 +62,7 @@ public static class TrayStatus
         var headline = Headline(state, status);
         var lines = new List<string>
         {
-            $"sc-data-tunnel: {char.ToLowerInvariant(headline[0])}{headline[1..]}",
+            $"StarMFD: {char.ToLowerInvariant(headline[0])}{headline[1..]}",
             game is null ? status.GrpcAddress : $"{game} · {status.GrpcAddress}",
         };
         if (status.ProtoSource == "bundled" && status.Game.Channel is not null)

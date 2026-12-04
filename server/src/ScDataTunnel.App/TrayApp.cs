@@ -58,7 +58,7 @@ internal sealed class TrayApp : IDisposable
         _tray.Activated += OpenUi;
     }
 
-    /// <summary>Set by "Restart sc-data-tunnel": <see cref="Program"/> starts the app again once this one has stopped.</summary>
+    /// <summary>Set by "Restart StarMFD": <see cref="Program"/> starts the app again once this one has stopped.</summary>
     public bool RestartRequested { get; private set; }
 
     /// <summary>Our own exe, to restart; null when started through dotnet.exe.</summary>
@@ -102,12 +102,8 @@ internal sealed class TrayApp : IDisposable
         return TrayMenu.Build(menuState, new TrayMenuActions(
             Open: OpenUi,
             OpenEditor: () => OpenShell(BaseUrl() + LayoutEndpoints.EditPage),
-            OpenViewer: () => OpenShell(BaseUrl() + LayoutEndpoints.ViewPage),
-            OpenSettings: () => OpenShell(BaseUrl() + SettingsEndpoints.SettingsPage),
-            OpenDebug: () => OpenShell(BaseUrl() + Endpoints.DebugPrefix),
-            OpenSetup: () => OpenShell(BaseUrl() + Endpoints.SetupPage),
-            CopyAddress: CopyAddress,
             PairDevice: () => OpenShell(BaseUrl() + PairingEndpoints.DevicesPage),
+            OpenSettings: () => OpenShell(BaseUrl() + SettingsEndpoints.SettingsPage),
             OpenLogs: () =>
             {
                 Directory.CreateDirectory(AppPaths.LogDir);
@@ -134,10 +130,10 @@ internal sealed class TrayApp : IDisposable
     /// <summary>Whether <see cref="RequestRestart"/> works: the tray runs, as our own exe.</summary>
     internal static bool CanRestartNow => s_running is { _ownExe: not null };
 
-    /// <summary>Restarts like the menu's *Restart sc-data-tunnel* (the settings page). Safe to call from any thread.</summary>
+    /// <summary>Restarts like the menu's *Restart StarMFD* (the settings page). Safe to call from any thread.</summary>
     internal static void RequestRestart() => s_running?._tray.Post(() => s_running?.Restart("the settings page"));
 
-    /// <summary>The setup page while a setup check fails, otherwise the debug page.</summary>
+    /// <summary>The setup page while a setup check fails, otherwise the home page.</summary>
     private void OpenUi()
     {
         SetupReport? report = null;
@@ -150,13 +146,6 @@ internal sealed class TrayApp : IDisposable
             Log.Warning(ex, "Setup checks failed");
         }
         OpenShell(BaseUrl() + TrayStatus.OpenTarget(report));
-    }
-
-    private void CopyAddress()
-    {
-        var address = BaseUrl() + Endpoints.DebugPrefix;
-        if (_tray.SetClipboardText(address)) Log.Information("Copied {Address} to the clipboard", address);
-        else Log.Warning("Could not copy {Address} to the clipboard", address);
     }
 
     private void ToggleAutostart()
@@ -175,18 +164,20 @@ internal sealed class TrayApp : IDisposable
     private void UpdateTray()
     {
         var status = _store.Status;
-        var state = TrayStatus.From(status, DateTimeOffset.UtcNow);
+        // While not connected, a failing setup check decides between amber (all set, waiting) and red.
+        var setupProblem = status.Connected ? null : SetupHint();
+        var state = TrayStatus.From(status, DateTimeOffset.UtcNow, setupProblem);
         if (state != _shownState)
         {
             _tray.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", $"tray-{state.ToString().ToLowerInvariant()}.ico"));
             _shownState = state;
         }
-        _tray.SetTooltip(TrayStatus.Tooltip(state, status, state == TrayState.Red ? SetupHint() : null));
+        _tray.SetTooltip(TrayStatus.Tooltip(state, status, setupProblem));
     }
 
     /// <summary>
-    /// The first setup problem, for the red tooltip. The checks read files and the registry, so they
-    /// run at most every <see cref="SetupHintInterval"/>, not on every tray tick.
+    /// The first failing setup check, for the tray color and the red tooltip. The checks read files and
+    /// the registry, so they run at most every <see cref="SetupHintInterval"/>, not on every tray tick.
     /// </summary>
     private string? SetupHint()
     {
@@ -206,7 +197,7 @@ internal sealed class TrayApp : IDisposable
     }
 
     /// <summary>
-    /// First run only (docs/PLAN.md 2.9): open the setup page if a check fails. Waits a moment so the
+    /// First run only: open the setup page if a check fails. Waits a moment so the
     /// first game scan and connection attempt are done. Remembered either way, so it never nags.
     /// </summary>
     private void OfferSetupOnFirstRun()
@@ -253,7 +244,7 @@ internal sealed class TrayApp : IDisposable
     private string BaseUrl() => $"http://{BrowserHost(_settings.HttpHost)}:{_settings.HttpPort}";
 
     /// <summary>
-    /// Our exe, when running as it: started as <c>dotnet sc-data-tunnel.dll</c>, the process path is
+    /// Our exe, when running as it: started as <c>dotnet StarMFD.dll</c>, the process path is
     /// dotnet.exe, which would make a broken Run entry and a wrong restart.
     /// </summary>
     private static string? OwnExe() =>

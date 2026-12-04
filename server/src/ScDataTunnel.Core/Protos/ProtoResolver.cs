@@ -13,7 +13,7 @@ namespace ScDataTunnel.Core.Protos;
 public sealed record ProtoExtractionStatus(bool Extracting, string? LastError, DateTimeOffset? LastExtractedAt);
 
 /// <summary>
-/// Picks the proto source (docs/PLAN.md 2.1.1): reflection (tried once per app run, on the first
+/// Picks the proto source: reflection (tried once per app run, on the first
 /// connection), then the cache for the active build, then extraction from the exe (in the
 /// background, writing the cache), then the bundled protos.
 /// </summary>
@@ -294,7 +294,7 @@ public sealed class ProtoResolver : BackgroundService
     }
 
     /// <summary>
-    /// The launcher patched the files while the game runs (docs/PLAN.md 2.10): the manifest and exe
+    /// The launcher patched the files while the game runs: the manifest and exe
     /// on disk are the new build, but the session still speaks the old protos. Keep reflection
     /// descriptors (they come from the session), else use a cached build with the session's
     /// changelist. Returns false to fall back to the normal chain for the installed build.

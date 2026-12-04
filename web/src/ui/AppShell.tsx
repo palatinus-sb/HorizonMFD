@@ -114,7 +114,7 @@ export function AppShell({ title, extra, wide = false, subheader, children }: Pr
   return (
     <Shell>
       <Header>
-        <Brand to="/">SC Data Tunnel</Brand>
+        <Brand to="/">StarMFD</Brand>
         <Nav mode="horizontal" items={items} selectedKeys={[selectedKey(pathname)]} />
         <NoticeIndicator />
       </Header>

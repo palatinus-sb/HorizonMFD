@@ -63,7 +63,7 @@ internal sealed class FakeSetupEnvironment : ISetupEnvironment
 
 public class FirewallTests
 {
-    private static readonly FirewallTarget Target = new(@"C:\Apps\sc-data-tunnel\current\sc-data-tunnel.exe", 3000, LanEnabled: true);
+    private static readonly FirewallTarget Target = new(@"C:\Apps\StarMFD\current\StarMFD.exe", 3000, LanEnabled: true);
 
     private static FirewallRule Rule(bool allow, FirewallProfiles profiles, bool enabled = true) => new("rule", enabled, allow, profiles);
 
@@ -135,14 +135,14 @@ public class FirewallTests
     }
 
     [Theory]
-    [InlineData(@"C:\Apps\sc-data-tunnel\current\sc-data-tunnel.exe", null, 6, true)]
-    [InlineData(@"c:\apps\SC-DATA-TUNNEL\current\sc-data-tunnel.exe", "*", 256, true)]
+    [InlineData(@"C:\Apps\StarMFD\current\StarMFD.exe", null, 6, true)]
+    [InlineData(@"c:\apps\STARMFD\current\starmfd.exe", "*", 256, true)]
     [InlineData(@"C:\Other\app.exe", "3000", 6, false)]
     [InlineData(null, "3000", 6, true)]
     [InlineData("", "80,2990-3010", 6, true)]
     [InlineData(null, "*", 6, false)]
     [InlineData(null, "3001", 6, false)]
-    [InlineData(@"C:\Apps\sc-data-tunnel\current\sc-data-tunnel.exe", null, 17, false)]
+    [InlineData(@"C:\Apps\StarMFD\current\StarMFD.exe", null, 17, false)]
     public void Rules_apply_to_the_exe_or_an_explicit_port(string? program, string? ports, int protocol, bool expected) =>
         Assert.Equal(expected, Firewall.Applies(program, ports, protocol, Target.ExePath!, Target.Port));
 
@@ -150,8 +150,8 @@ public class FirewallTests
     public void The_fix_replaces_the_apps_rules_with_one_for_private_networks()
     {
         var command = Firewall.FixCommand(Target.ExePath!, 3000);
-        Assert.Contains("delete rule name=all program=\"C:\\Apps\\sc-data-tunnel\\current\\sc-data-tunnel.exe\"", command, StringComparison.Ordinal);
-        Assert.EndsWith("dir=in action=allow program=\"C:\\Apps\\sc-data-tunnel\\current\\sc-data-tunnel.exe\" protocol=TCP localport=3000 profile=private", command, StringComparison.Ordinal);
+        Assert.Contains("delete rule name=all program=\"C:\\Apps\\StarMFD\\current\\StarMFD.exe\"", command, StringComparison.Ordinal);
+        Assert.EndsWith("dir=in action=allow program=\"C:\\Apps\\StarMFD\\current\\StarMFD.exe\" protocol=TCP localport=3000 profile=private", command, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -174,10 +174,18 @@ public class UserCfgFileTests
     {
         var text = UserCfgFile.Apply("", defaultPort: 2942, requiredPort: null);
         Assert.Equal(
-            "-- added by sc-data-tunnel\r\ngrpc.client.server.port = 2942\r\n-- added by sc-data-tunnel\r\nserver.game.telemetry.enabled = 1\r\n",
+            "-- added by StarMFD\r\ngrpc.client.server.port = 2942\r\n-- added by StarMFD\r\nserver.game.telemetry.enabled = 1\r\n",
             text);
         Assert.True(UserCfgFile.Check(text, null).Ok);
         Assert.Equal(2942, GamePaths.ParseUserCfgPort(text));
+    }
+
+    [Fact]
+    public void Lines_added_before_the_rename_are_ours_too()
+    {
+        const string text = "r.graphicsRenderer = 2\r\n-- added by sc-data-tunnel\r\ngrpc.client.server.port = 2942\r\n";
+        Assert.True(UserCfgFile.Check(text, null).PortIsOurs);
+        Assert.Equal("r.graphicsRenderer = 2\r\n", UserCfgFile.Remove(text));
     }
 
     [Fact]
@@ -541,7 +549,7 @@ internal static class TempDir
 {
     public static string Create()
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         return dir;
     }
@@ -570,7 +578,7 @@ public class SetupFixerTests
         _fixer = new SetupFixer(checker, _env, _monitor, firewall: Firewall);
     }
 
-    private static readonly FirewallTarget Firewall = new(@"C:\Apps\sc-data-tunnel.exe", 3000, LanEnabled: true);
+    private static readonly FirewallTarget Firewall = new(@"C:\Apps\StarMFD.exe", 3000, LanEnabled: true);
 
     [Fact]
     public async Task Allows_the_app_through_the_firewall_and_rereads_the_rules()

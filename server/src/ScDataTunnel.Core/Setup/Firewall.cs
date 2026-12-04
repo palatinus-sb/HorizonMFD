@@ -24,7 +24,7 @@ public sealed record FirewallTarget(string? ExePath, int Port, bool LanEnabled);
 /// <summary>Helpers for reading rules: which ones apply to the app, and what they add up to.</summary>
 public static class Firewall
 {
-    public const string RuleName = "sc-data-tunnel";
+    public const string RuleName = "StarMFD";
 
     /// <summary>
     /// Whether a rule with these fields applies to the app: inbound TCP (or any protocol), and either

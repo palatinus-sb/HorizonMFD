@@ -20,13 +20,16 @@ public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnab
 }
 
 /// <summary>
-/// Reads and edits the telemetry cvars in a channel's <c>user.cfg</c> (docs/PLAN.md 2.9, check 4).
+/// Reads and edits the telemetry cvars in a channel's <c>user.cfg</c>.
 /// Lines this app adds are preceded by a <see cref="Marker"/> comment line, so
 /// <see cref="Remove"/> takes out exactly those and nothing the user wrote.
 /// </summary>
 public static partial class UserCfgFile
 {
-    public const string Marker = "-- added by sc-data-tunnel";
+    public const string Marker = "-- added by StarMFD";
+
+    /// <summary>The marker written before the rename: the lines after it are ours too.</summary>
+    public const string LegacyMarker = "-- added by sc-data-tunnel";
     public const string PortKey = "grpc.client.server.port";
     public const string TelemetryKey = "server.game.telemetry.enabled";
 
@@ -142,7 +145,9 @@ public static partial class UserCfgFile
         return result;
     }
 
-    private static bool IsMarker(string line) => line.Trim().Equals(Marker, StringComparison.OrdinalIgnoreCase);
+    private static bool IsMarker(string line) =>
+        line.Trim() is var trimmed
+        && (trimmed.Equals(Marker, StringComparison.OrdinalIgnoreCase) || trimmed.Equals(LegacyMarker, StringComparison.OrdinalIgnoreCase));
 
     private static List<string> SplitLines(string text)
     {

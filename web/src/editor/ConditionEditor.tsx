@@ -92,7 +92,7 @@ interface Props {
 }
 
 /**
- * A condition over telemetry (docs/PLAN.md 2.5.3): rules joined by "all" or "any", each of which
+ * A condition over telemetry: rules joined by "all" or "any", each of which
  * may be negated, with one level of nested groups. A rule is only added once its field is picked,
  * so the layout never holds a rule without a field.
  */

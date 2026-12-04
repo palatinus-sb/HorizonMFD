@@ -6,7 +6,7 @@ namespace ScDataTunnel.Core.Input;
 /// <summary>
 /// Sends scan codes with Win32 <c>SendInput</c> (<c>KEYEVENTF_SCANCODE</c>): Star Citizen reads raw
 /// input and ignores virtual-key events. Input goes to the foreground window; the focus guard
-/// (docs/PLAN.md 2.7) is the caller's job.
+/// is the caller's job.
 /// </summary>
 public sealed partial class WindowsSendInputSink(ILogger<WindowsSendInputSink>? logger = null) : InputSinkBase
 {

@@ -47,7 +47,7 @@ public sealed record LayoutPutResult(LayoutSummary? Saved, string? ETag, string?
 public sealed record LayoutChange(string Id, string? ETag, bool Deleted);
 
 /// <summary>
-/// Layouts (docs/PLAN.md 2.3) as one JSON file each in <c>&lt;app data&gt;/layouts/</c>. The server
+/// Layouts as one JSON file each in <c>&lt;app data&gt;/layouts/</c>. The server
 /// keeps them opaque: the web app owns the schema, and only the fields needed to list and route a
 /// layout are checked here. Files are read on every request, so hand edits apply straight away, and
 /// a <see cref="FileSystemWatcher"/> reports them (<see cref="StartWatching"/>).

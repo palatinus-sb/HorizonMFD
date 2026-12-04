@@ -1,7 +1,7 @@
 import type { CompareOp, Condition, ValueRef } from "../layout/types";
 import type { ValueKind } from "./schema";
 
-// Editing conditions (docs/PLAN.md 2.5.3) as pure functions. The editor shows a condition as a
+// Editing conditions as pure functions. The editor shows a condition as a
 // list of items joined by "all" or "any"; each item is a rule or a nested group, and may be
 // negated (`{ not }`). A single rule is stored as itself, not as a group of one.
 

@@ -195,7 +195,7 @@ public class ProtoTextPrinterTests
 
         public FileDescriptorSet Compile(IEnumerable<(string Name, string Text)> files)
         {
-            var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
             var names = new List<string>();
             foreach (var (name, text) in files)
             {

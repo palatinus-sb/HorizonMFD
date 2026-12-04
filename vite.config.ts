@@ -15,16 +15,16 @@ export default defineConfig({
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     // The manifest makes the viewer installable (Add to Home Screen). The service worker only runs in
-    // a secure context (localhost, not the LAN address: docs/PLAN.md, Decisions) and only caches the
+    // a secure context (localhost, not the plain http:// LAN address) and only caches the
     // built files under /assets/, never pages or API answers.
     VitePWA({
       injectRegister: false,
       registerType: "autoUpdate",
       manifest: {
         id: "/view",
-        name: "SC Data Tunnel",
-        short_name: "SC Tunnel",
-        description: "Star Citizen telemetry and buttons on a phone or tablet.",
+        name: "StarMFD",
+        short_name: "StarMFD",
+        description: "Star Citizen telemetry and cockpit panels on your phone or tablet.",
         start_url: "/view",
         scope: "/",
         display: "fullscreen",

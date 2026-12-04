@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace ScDataTunnel.Core.Settings;
 
-/// <summary>The settings the settings page edits (docs/PLAN.md 2.1). The rest of the file is kept as it is.</summary>
+/// <summary>The settings the settings page edits. The rest of the file is kept as it is.</summary>
 public sealed record SettingsEdit(
     string GrpcAddress,
     string Channel,

@@ -4,7 +4,7 @@ namespace ScDataTunnel.Tests;
 
 public class UninstallCleanupTests
 {
-    private const string Ours = "-- added by sc-data-tunnel\r\ngrpc.client.server.port = 2942\r\n";
+    private const string Ours = "-- added by StarMFD\r\ngrpc.client.server.port = 2942\r\n";
 
     private static (UninstallCleanup Cleanup, FakeSetupEnvironment Env, string AppData, string Install) Setup(string? userCfg = null)
     {
@@ -12,7 +12,7 @@ public class UninstallCleanupTests
         var appData = TempDir.Create();
         var install = TempDir.Create();
         if (userCfg is not null) File.WriteAllText(Path.Combine(install, "user.cfg"), userCfg);
-        return (new UninstallCleanup(env, appData, @"C:\Apps\sc-data-tunnel.exe", 29100, [install]), env, appData, install);
+        return (new UninstallCleanup(env, appData, @"C:\Apps\StarMFD.exe", 29100, [install]), env, appData, install);
     }
 
     [Fact]
@@ -70,10 +70,10 @@ public class UninstallCleanupTests
     [Fact]
     public void The_remove_command_deletes_the_rules_by_name_and_exe_only()
     {
-        var command = Firewall.RemoveCommand(@"C:\Apps\sc-data-tunnel.exe");
-        Assert.Contains("delete rule name=\"sc-data-tunnel\"", command);
-        Assert.Contains("delete rule name=all program=\"C:\\Apps\\sc-data-tunnel.exe\"", command);
+        var command = Firewall.RemoveCommand(@"C:\Apps\StarMFD.exe");
+        Assert.Contains("delete rule name=\"StarMFD\"", command);
+        Assert.Contains("delete rule name=all program=\"C:\\Apps\\StarMFD.exe\"", command);
         Assert.DoesNotContain("add rule", command);
-        Assert.StartsWith(command, Firewall.FixCommand(@"C:\Apps\sc-data-tunnel.exe", 29100));
+        Assert.StartsWith(command, Firewall.FixCommand(@"C:\Apps\StarMFD.exe", 29100));
     }
 }

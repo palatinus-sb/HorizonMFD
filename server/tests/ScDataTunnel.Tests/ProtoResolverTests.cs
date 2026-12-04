@@ -11,7 +11,7 @@ public class ProtoResolverTests
     private sealed class Harness
     {
         public readonly FakeLocator Locator = new() { Installs = [FakeLocator.Install("LIVE", "b1")] };
-        public readonly ProtoCache Cache = new(Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N")));
+        public readonly ProtoCache Cache = new(Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N")));
         public readonly ActiveProtoSource Active = new(Frames.Protos);
         public readonly GameMonitor Monitor;
         public readonly TelemetryStore Store = new(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", 100);
@@ -38,7 +38,7 @@ public class ProtoResolverTests
     /// <summary>A stand-in exe last written <paramref name="age"/> ago.</summary>
     private static string TempExe(TimeSpan age)
     {
-        var dir = Path.Combine(Path.GetTempPath(), "sc-data-tunnel-tests", Guid.NewGuid().ToString("N"));
+        var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "StarCitizen.exe");
         File.WriteAllBytes(path, [1, 2, 3]);

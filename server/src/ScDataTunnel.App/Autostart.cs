@@ -29,12 +29,12 @@ public sealed class NoAutostart : IAutostart
 }
 
 /// <summary>
-/// <c>HKCU\Software\Microsoft\Windows\CurrentVersion\Run\sc-data-tunnel</c>, no admin needed.
+/// <c>HKCU\Software\Microsoft\Windows\CurrentVersion\Run\StarMFD</c>, no admin needed.
 /// Task Manager's Startup apps toggle lives in <c>…\Explorer\StartupApproved\Run</c>; the registry
 /// is the source of truth, so a toggle there is respected.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WindowsRunKeyAutostart(string exePath, string valueName = "sc-data-tunnel", string? baseKey = null) : IAutostart
+public sealed class WindowsRunKeyAutostart(string exePath, string valueName = "StarMFD", string? baseKey = null) : IAutostart
 {
     private const string DefaultBase = @"Software\Microsoft\Windows\CurrentVersion";
 

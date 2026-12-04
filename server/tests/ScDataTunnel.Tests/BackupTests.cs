@@ -48,7 +48,7 @@ public sealed class BackupTests : IAsyncLifetime
         var created = await Post("/settings/backups");
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var name = (await Json(created))["backup"]!["name"]!.GetValue<string>();
-        Assert.Matches(@"^sc-data-tunnel-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$", name);
+        Assert.Matches(@"^StarMFD-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$", name);
 
         var list = await Json(await _t.Http.GetAsync("/settings/backups", Ct));
         Assert.Equal(name, list["backups"]![0]!["name"]!.GetValue<string>());
@@ -145,8 +145,16 @@ public sealed class BackupTests : IAsyncLifetime
     [Fact]
     public async Task Unknown_backups_are_not_found()
     {
-        Assert.Equal(HttpStatusCode.NotFound, (await Post("/settings/backups/sc-data-tunnel-backup-2020-01-01_00-00-00.zip/restore")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Post("/settings/backups/StarMFD-backup-2020-01-01_00-00-00.zip/restore")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await Post("/settings/backups/settings.json/restore")).StatusCode);
+    }
+
+    [Fact]
+    public void Backups_from_before_the_rename_still_count()
+    {
+        Assert.True(BackupService.IsValidName("sc-data-tunnel-backup-2020-01-01_00-00-00.zip"));
+        Assert.True(BackupService.IsValidName("StarMFD-backup-2020-01-01_00-00-00-2.zip"));
+        Assert.False(BackupService.IsValidName("other-backup-2020-01-01_00-00-00.zip"));
     }
 
     [Fact]
@@ -162,7 +170,7 @@ public sealed class BackupTests : IAsyncLifetime
     private string WriteZip(params (string Name, string Text)[] entries)
     {
         Directory.CreateDirectory(Backups.Directory);
-        var name = $"sc-data-tunnel-backup-2020-01-01_00-00-{_zips++:00}.zip";
+        var name = $"StarMFD-backup-2020-01-01_00-00-{_zips++:00}.zip";
         using var zip = ZipFile.Open(Path.Combine(Backups.Directory, name), ZipArchiveMode.Create);
         foreach (var (entryName, text) in entries)
         {

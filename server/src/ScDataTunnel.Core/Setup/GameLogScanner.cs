@@ -4,7 +4,7 @@ namespace ScDataTunnel.Core.Setup;
 
 /// <summary>
 /// Watches a channel's <c>Game.log</c> for the line the game writes once its telemetry gRPC service
-/// is up (docs/PLAN.md 2.9, check 6). Reads only what was appended since the last call, since the log
+/// is up. Reads only what was appended since the last call, since the log
 /// grows to many MB over a session.
 /// </summary>
 public sealed class GameLogScanner

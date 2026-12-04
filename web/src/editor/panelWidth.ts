@@ -5,7 +5,7 @@ import { useState } from "react";
 /** px. */
 export const INSPECTOR_WIDTH = { min: 300, max: 560, default: 340 } as const;
 
-const KEY = "sc-data-tunnel.editor.inspectorWidth";
+const KEY = "starmfd.editor.inspectorWidth";
 
 export function clampWidth(width: number): number {
   if (!Number.isFinite(width)) return INSPECTOR_WIDTH.default;

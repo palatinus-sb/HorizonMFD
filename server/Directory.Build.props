@@ -6,6 +6,10 @@
     <LangVersion>latest</LangVersion>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Version>0.1.0</Version>
-    <Product>sc-data-tunnel</Product>
+    <Product>StarMFD</Product>
+    <Company>StarMFD</Company>
+    <Authors>ThePalatinus</Authors>
+    <Copyright>Copyright (C) 2026 ThePalatinus. GPL-3.0-only with additional terms, see NOTICE.</Copyright>
+    <Description>StarMFD: Star Citizen telemetry and cockpit panels on your phone or tablet.</Description>
   </PropertyGroup>
 </Project>

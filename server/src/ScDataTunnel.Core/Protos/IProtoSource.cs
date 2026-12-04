@@ -5,7 +5,7 @@ namespace ScDataTunnel.Core.Protos;
 
 /// <summary>
 /// Where the telemetry message definitions come from, and how frames are decoded with them
-/// (docs/PLAN.md 2.1.1): <see cref="BundledProtoSource"/> (generated at build time) or
+///: <see cref="BundledProtoSource"/> (generated at build time) or
 /// <see cref="DescriptorProtoSource"/> (descriptors from reflection, the cache or the game exe).
 /// </summary>
 public interface IProtoSource

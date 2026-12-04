@@ -64,7 +64,7 @@ public sealed class UninstallCleanup(ISetupEnvironment environment, string appDa
     }
 
     /// <summary>
-    /// Removes the environment variable and the <c>user.cfg</c> lines sc-data-tunnel added: the game
+    /// Removes the environment variable and the <c>user.cfg</c> lines StarMFD added: the game
     /// stops serving telemetry. Shared with <i>Disable telemetry</i> on <c>/setup</c>.
     /// </summary>
     /// <returns>The folders whose <c>user.cfg</c> changed.</returns>

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace ScDataTunnel.Core.Input;
 
 /// <summary>
-/// What pressing a button does (docs/PLAN.md 2.7), as stored in layouts
+/// What pressing a button does, as stored in layouts
 /// (<c>web/src/layout/types.ts</c> → <c>InputAction</c>).
 /// </summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind", UnknownDerivedTypeHandling = JsonUnknownDerivedTypeHandling.FailSerialization)]
@@ -28,7 +28,7 @@ public sealed record SequenceAction(IReadOnlyList<SequenceStep> Steps) : InputAc
 
 public sealed record SequenceStep(KeyCombo Keys, int DelayMs);
 
-/// <summary>A Star Citizen action, resolved from the keybinds when sent (phase 7).</summary>
+/// <summary>A Star Citizen action, resolved from the keybinds when sent (not built yet).</summary>
 public sealed record ScAction(string Action) : InputAction;
 
 public sealed record KeyCombo(IReadOnlyList<string>? Modifiers, string Key);

@@ -139,7 +139,7 @@ function pageIndexFromHash(hash: string, pageIds: string[]): number {
   return Number.isInteger(n) && n >= 1 && n <= pageIds.length ? n - 1 : 0;
 }
 
-/** A layout, full screen and live (docs/PLAN.md 2.6). */
+/** A layout, full screen and live. */
 export function ViewerPage() {
   const { id = "" } = useParams();
   const { layout, warnings, status: layoutStatus, error } = useLayout(id);
@@ -153,7 +153,7 @@ export function ViewerPage() {
   useOrientationLock(layout?.target?.orientation, fullscreen.active);
   const rotated = needsRotation(layout?.target, viewport, touch);
   useScreenReport();
-  useDocumentTitle(layout ? `${layout.name} – SC Data Tunnel` : "SC Data Tunnel – Viewer");
+  useDocumentTitle(layout ? `${layout.name} – StarMFD` : "StarMFD – Viewer");
 
   const location = useLocation();
   const navigate = useNavigate();

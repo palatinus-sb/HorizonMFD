@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace ScDataTunnel.Core.Game;
 
 /// <summary>
-/// Tracks installs, the running game and the active channel (docs/PLAN.md 2.10). Polls the
+/// Tracks installs, the running game and the active channel. Polls the
 /// process list every 2 s and watches the active channel's <c>build_manifest.id</c>.
 /// </summary>
 public sealed class GameMonitor : BackgroundService

@@ -4,7 +4,7 @@ namespace ScDataTunnel.Core.Setup;
 public sealed record LauncherProcess(int Pid, string? ExePath, DateTimeOffset? StartedAt);
 
 /// <summary>
-/// What the setup assistant reads and changes outside the game folder (docs/PLAN.md 2.9): the user
+/// What the setup assistant reads and changes outside the game folder: the user
 /// environment and the RSI Launcher. Platform-specific, like <c>IGameLocator</c>.
 /// </summary>
 public interface ISetupEnvironment

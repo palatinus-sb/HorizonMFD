@@ -2,7 +2,7 @@ name: Release
 
 # Push a version tag (e.g. v0.2.0, or v0.2.0-beta.1 for a pre-release) to build, pack and publish
 # a release with Velopack.
-# Installed copies pick it up through the in-app updater (docs/PLAN.md 2.1.2).
+# Installed copies pick it up through the in-app updater.
 on:
   push:
     tags: ["v*"]
@@ -52,11 +52,11 @@ jobs:
           dotnet tool install -g vpk --version "$VPK_VERSION"
           # The previous release, so vpk can build a delta package. Fails harmlessly on the first release.
           vpk download github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases || true
-          vpk pack --packId sc-data-tunnel --packVersion "$VERSION" --packDir publish \
-            --mainExe sc-data-tunnel.exe --packTitle "sc-data-tunnel" \
-            --icon server/src/ScDataTunnel.App/Assets/tray-green.ico --outputDir releases
+          vpk pack --packId StarMFD --packVersion "$VERSION" --packDir publish \
+            --mainExe StarMFD.exe --packTitle "StarMFD" \
+            --icon server/src/ScDataTunnel.App/Assets/app.ico --outputDir releases
           # A tag with a pre-release suffix (v0.2.0-beta.1) becomes a GitHub pre-release, which
           # only pre-release installs update to (Updater.cs).
           PRE=""; [[ "$VERSION" == *-* ]] && PRE="--pre"
           vpk upload github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases \
-            --publish $PRE --tag "$GITHUB_REF_NAME" --releaseName "sc-data-tunnel $VERSION"
+            --publish $PRE --tag "$GITHUB_REF_NAME" --releaseName "StarMFD $VERSION"

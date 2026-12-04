@@ -3,9 +3,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>ScDataTunnel.App</RootNamespace>
-    <AssemblyName>sc-data-tunnel</AssemblyName>
+    <AssemblyName>StarMFD</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon>Assets\tray-red.ico</ApplicationIcon>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <!-- Required by [LibraryImport] source-generated P/Invoke. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -28,9 +28,14 @@
     <InternalsVisibleTo Include="ScDataTunnel.Tests" />
   </ItemGroup>
 
-  <!-- Tray icons, loaded from disk by Win32Tray (LoadImage). -->
+  <!-- Tray icons, loaded from disk by Win32Tray (LoadImage). All icons come from server/tools/make-icons.ps1. -->
   <ItemGroup>
     <Content Include="Assets\tray-*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The license and its additional terms ship with every copy (NOTICE term 1a). -->
+  <ItemGroup>
+    <Content Include="..\..\..\LICENSE;..\..\..\NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- Ship the built debug page (yarn build → dist/web) next to the exe when it exists. -->
