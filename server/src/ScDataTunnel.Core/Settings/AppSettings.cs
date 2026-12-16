@@ -48,6 +48,13 @@ public sealed record AppSettings
     public int ProtoCacheBuilds { get; init; } = 3;
 
     /// <summary>
+    /// Channel (<c>LIVE</c>, <c>PTU</c>, …) → which protos decode its telemetry: <c>auto</c>,
+    /// <c>reflection</c>, <c>exe</c> or <c>bundled</c> (see <see cref="Protos.ProtoSourceMode"/>).
+    /// Channels not listed use <c>auto</c>.
+    /// </summary>
+    public Protos.ProtoSourceMap ProtoSources { get; init; } = [];
+
+    /// <summary>
     /// Built debug page (output of <c>vite build</c>). Relative paths resolve against the app's
     /// base directory first, then the working directory.
     /// </summary>

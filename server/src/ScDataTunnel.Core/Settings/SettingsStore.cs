@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using ScDataTunnel.Core.Protos;
 
 namespace ScDataTunnel.Core.Settings;
 
@@ -13,10 +14,11 @@ public sealed record SettingsEdit(
     int HttpPort,
     bool BringGameToFront,
     bool CheckForUpdates,
-    bool SendWhenNotFocused = false)
+    bool SendWhenNotFocused = false,
+    IReadOnlyDictionary<string, string>? ProtoSources = null)
 {
     public static SettingsEdit From(AppSettings s) =>
-        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused);
+        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources);
 }
 
 /// <param name="Errors">Setting name → what is wrong; null when saved.</param>
@@ -88,8 +90,11 @@ public sealed partial class SettingsStore
         if (errors.Count > 0) return new SettingsSaveResult(errors, [], []);
         lock (_gate)
         {
-            var file = ReadFileLocked() with
+            var current = ReadFileLocked();
+            var file = current with
             {
+                // Left out (older clients): kept as it is. Automatic is the default, so it isn't written.
+                ProtoSources = edit.ProtoSources is null ? current.ProtoSources : CleanProtoSources(edit.ProtoSources),
                 GrpcAddress = edit.GrpcAddress.Trim(),
                 Channel = edit.Channel.Trim(),
                 GameDir = string.IsNullOrWhiteSpace(edit.GameDir) ? null : edit.GameDir.Trim(),
@@ -197,7 +202,38 @@ public sealed partial class SettingsStore
             errors["httpHost"] = "Use an IP address: 0.0.0.0 for this PC and the LAN, 127.0.0.1 for this PC only";
         }
         if (edit.HttpPort is < 1 or > 65535) errors["httpPort"] = "Use a port from 1 to 65535";
+        foreach (var (key, value) in edit.ProtoSources ?? new Dictionary<string, string>())
+        {
+            if (!ChannelName().IsMatch(key?.Trim() ?? ""))
+            {
+                errors["protoSources"] = $"\"{key}\" isn't a channel folder name such as LIVE or PTU";
+                break;
+            }
+            if (!ProtoSourceModes.TryParse(value, out _))
+            {
+                errors["protoSources"] = $"Use one of {string.Join(", ", ProtoSourceModes.Names)} for {key}";
+                break;
+            }
+        }
         return errors;
+    }
+
+    /// <summary>Trimmed, without <c>auto</c> entries, with the mode names as written in the file.</summary>
+    private static ProtoSourceMap CleanProtoSources(IReadOnlyDictionary<string, string> sources)
+    {
+        var result = new ProtoSourceMap();
+        foreach (var (key, value) in sources)
+        {
+            if (ProtoSourceModes.TryParse(value, out var mode) && mode != ProtoSourceMode.Auto) result[key.Trim()] = mode.Name();
+        }
+        return result;
+    }
+
+    /// <summary>Two <c>protoSources</c> maps naming the same mode for every channel (unset = auto).</summary>
+    internal static bool SameProtoSources(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b)
+    {
+        var channels = (a?.Keys ?? []).Concat(b?.Keys ?? []).Distinct(StringComparer.OrdinalIgnoreCase);
+        return channels.All(c => ProtoSourceModes.For(a, c) == ProtoSourceModes.For(b, c));
     }
 
     private static bool IsHostAndPort(string value)
@@ -231,6 +267,7 @@ public sealed partial class SettingsStore
         Compare("bringGameToFront", a.BringGameToFront, b.BringGameToFront);
         Compare("checkForUpdates", a.CheckForUpdates, b.CheckForUpdates);
         Compare("sendWhenNotFocused", a.SendWhenNotFocused, b.SendWhenNotFocused);
+        if (!SameProtoSources(a.ProtoSources, b.ProtoSources)) changed.Add("protoSources");
         return changed;
     }
 }

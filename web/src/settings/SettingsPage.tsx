@@ -1,12 +1,12 @@
 import styled from "@emotion/styled";
 import { App, Button, Card, Checkbox, Flex, Form, Input, InputNumber, Result, Select, Spin, Typography } from "antd";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { AppShell, Intro } from "../ui/AppShell";
 import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { BackupsPanel } from "./BackupsPanel";
 import { ProtosPanel } from "./ProtosPanel";
-import { addressAfterRestart, useSettings, waitForApp, type SettingName, type SettingsValues } from "./useSettings";
+import { addressAfterRestart, useSettings, waitForApp, type ProtoSourceMode, type SettingName, type SettingsValues } from "./useSettings";
 
 const Actions = styled.div`
   position: sticky;
@@ -24,6 +24,14 @@ const Fields = styled(Form)`
   max-width: 560px;
 `;
 
+/** One row per channel: its name, then its source. */
+const SourceGrid = styled.div`
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  align-items: center;
+  gap: 8px 12px;
+`;
+
 const LABELS: Record<SettingName, string> = {
   grpcAddress: "Game telemetry address",
   channel: "Channel",
@@ -33,9 +41,29 @@ const LABELS: Record<SettingName, string> = {
   bringGameToFront: "Bring the game to the front",
   checkForUpdates: "Check for updates",
   sendWhenNotFocused: "Send key presses when the game isn't the active window",
+  protoSources: "Telemetry source",
 };
 
 const KNOWN_CHANNELS = ["auto", "LIVE", "PTU", "EPTU", "TECH-PREVIEW"];
+
+const PROTO_SOURCES: { value: ProtoSourceMode; label: string }[] = [
+  { value: "auto", label: "Automatic (running game, else game exe, else bundled)" },
+  { value: "reflection", label: "Running game only" },
+  { value: "exe", label: "Game exe only" },
+  { value: "bundled", label: "Bundled with StarMFD (may be older than the game)" },
+];
+
+/** Sets one channel's source; automatic is the default, so it is left out. Keys stay sorted, so equal maps compare equal. */
+function withProtoSource(sources: Record<string, ProtoSourceMode>, channel: string, mode: ProtoSourceMode): Record<string, ProtoSourceMode> {
+  // The server compares channel names case-insensitively.
+  const others = Object.entries(sources).filter(([c]) => c.toLowerCase() !== channel.toLowerCase());
+  const next = mode === "auto" ? others : [...others, [channel, mode] as const];
+  return Object.fromEntries(next.sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function protoSourceOf(sources: Record<string, ProtoSourceMode>, channel: string): ProtoSourceMode {
+  return Object.entries(sources).find(([c]) => c.toLowerCase() === channel.toLowerCase())?.[1] ?? "auto";
+}
 
 const GRPC_MODES = [
   { value: "auto", label: "Automatic (from the channel's user.cfg)" },
@@ -123,6 +151,12 @@ export function SettingsPage() {
 
   const channelList = draft && !KNOWN_CHANNELS.includes(draft.channel) ? [...KNOWN_CHANNELS, draft.channel] : KNOWN_CHANNELS;
   const channels = channelList.map((c) => ({ value: c, label: c === "auto" ? "Automatic (the running game's, else LIVE)" : c }));
+  // The known channels, and any other the file names.
+  const knownSourceChannels = KNOWN_CHANNELS.filter((c) => c !== "auto");
+  const sourceChannels = [
+    ...knownSourceChannels,
+    ...Object.keys(draft?.protoSources ?? {}).filter((c) => !knownSourceChannels.some((k) => k.toLowerCase() === c.toLowerCase())),
+  ];
 
   const { notification } = App.useApp();
   const pending = info?.restartPending ?? [];
@@ -239,6 +273,30 @@ export function SettingsPage() {
                     />
                   )}
                 </Flex>
+              </Form.Item>
+            </Card>
+
+            <Card title={LABELS.protoSources}>
+              <Form.Item
+                style={{ marginBottom: 0 }}
+                {...item(
+                  "protoSources",
+                  "Which protos decode each game environment's telemetry. Automatic picks the best one available; the others use only that source, with the bundled protos as the fallback. Applies after a restart.",
+                )}
+              >
+                <SourceGrid>
+                  {sourceChannels.map((channel) => (
+                    <Fragment key={channel}>
+                      <Typography.Text id={`proto-source-${channel}`}>{channel}</Typography.Text>
+                      <Select
+                        aria-labelledby={`proto-source-${channel}`}
+                        value={protoSourceOf(draft.protoSources, channel)}
+                        options={PROTO_SOURCES}
+                        onChange={(v: ProtoSourceMode) => set("protoSources", withProtoSource(draft.protoSources, channel, v))}
+                      />
+                    </Fragment>
+                  ))}
+                </SourceGrid>
               </Form.Item>
             </Card>
 

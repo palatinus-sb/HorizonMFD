@@ -22,7 +22,8 @@ public class ProtoResolverTests
         public readonly ProtoResolver Resolver;
 
         /// <param name="exePath">A real file to use as the exe (the default path doesn't exist, so no exe checks apply).</param>
-        public Harness(string? exePath = null, TimeSpan? settleTime = null)
+        /// <param name="mode">Settings → Telemetry source for every channel.</param>
+        public Harness(string? exePath = null, TimeSpan? settleTime = null, ProtoSourceMode mode = ProtoSourceMode.Auto)
         {
             if (exePath is not null) Locator.Installs = [FakeLocator.Install("LIVE", "b1", exePath: exePath)];
             Monitor = new GameMonitor(Locator, "auto");
@@ -31,7 +32,8 @@ public class ProtoResolverTests
             Resolver = new ProtoResolver(Active, Frames.Protos, Cache, Monitor, Store, new TelemetryTarget("auto", Monitor),
                 extract: (_, _) => { Extractions++; return Extract(); },
                 reflect: (_, _) => { ReflectionCalls++; return Task.FromResult(Reflect()); },
-                settleTime: settleTime);
+                settleTime: settleTime,
+                modeFor: _ => mode);
         }
     }
 
@@ -282,6 +284,71 @@ public class ProtoResolverTests
         Assert.Equal("reflection", meta!.Origin);
 
         await h.Resolver.ResolveAsync(ct); // same build: reflection is kept
+        Assert.Equal("reflection", h.Active.Current.Name);
+        Assert.Equal(0, h.Extractions);
+    }
+
+    [Fact]
+    public async Task Bundled_mode_never_reflects_or_extracts()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness(mode: ProtoSourceMode.Bundled) { Reflect = BundledProtoSource.DescriptorSet };
+        await h.Resolver.ResolveAsync(ct);
+        await h.Resolver.TryReflectionAsync(ct);
+
+        Assert.Equal("bundled", h.Active.Current.Name);
+        Assert.Equal(0, h.Extractions);
+        Assert.Equal(0, h.ReflectionCalls);
+        Assert.False(h.Resolver.ReflectionAttempted); // still available for a channel that allows it
+
+        await h.Resolver.ReextractAsync(ct);
+        Assert.Equal(0, h.Extractions);
+        Assert.Contains("bundled protos", h.Resolver.Status.LastError);
+    }
+
+    [Fact]
+    public async Task Exe_mode_ignores_reflection()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness(mode: ProtoSourceMode.Exe) { Reflect = BundledProtoSource.DescriptorSet };
+        await h.Resolver.TryReflectionAsync(ct);
+        Assert.Equal(0, h.ReflectionCalls);
+
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal("extracted", h.Active.Current.Name);
+        Assert.Equal(1, h.Extractions);
+    }
+
+    [Fact]
+    public async Task Reflection_mode_does_not_extract_and_stays_bundled_without_reflection()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness(mode: ProtoSourceMode.Reflection);
+        h.Cache.Save(BundledProtoSource.DescriptorSet(), new ProtoCacheMeta { Channel = "LIVE", BuildKey = "b1", Origin = "extracted", SavedAt = DateTimeOffset.UtcNow });
+
+        await h.Resolver.ResolveAsync(ct);
+        await h.Resolver.TryReflectionAsync(ct); // fails
+        Assert.Equal("bundled", h.Active.Current.Name);
+        Assert.Equal(0, h.Extractions);
+        Assert.Equal(1, h.ReflectionCalls);
+
+        await h.Resolver.ReextractAsync(ct);
+        Assert.Equal(0, h.Extractions);
+        Assert.Contains("running game", h.Resolver.Status.LastError);
+    }
+
+    [Fact]
+    public async Task Reflection_mode_uses_the_running_game_when_it_answers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness(mode: ProtoSourceMode.Reflection) { Reflect = BundledProtoSource.DescriptorSet };
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Equal("bundled", h.Active.Current.Name);
+
+        await h.Resolver.TryReflectionAsync(ct);
+        Assert.Equal("reflection", h.Active.Current.Name);
+
+        await h.Resolver.ResolveAsync(ct);
         Assert.Equal("reflection", h.Active.Current.Name);
         Assert.Equal(0, h.Extractions);
     }

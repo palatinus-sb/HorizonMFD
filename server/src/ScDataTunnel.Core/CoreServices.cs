@@ -123,7 +123,9 @@ public static class CoreServices
             sp.GetRequiredService<GameMonitor>(),
             sp.GetRequiredService<TelemetryStore>(),
             sp.GetRequiredService<TelemetryTarget>(),
-            sp.GetService<ILogger<ProtoResolver>>()));
+            sp.GetService<ILogger<ProtoResolver>>(),
+            // The startup settings: a change applies after a restart.
+            modeFor: channel => ProtoSourceModes.For(settings.ProtoSources, channel)));
 
         services.AddSingleton(sp => new TelemetryClient(
             sp.GetRequiredService<TelemetryTarget>(),

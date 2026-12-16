@@ -7,7 +7,7 @@ public class BundledProtoSourceTests
     [Fact]
     public void Section_names_follow_the_response_message()
     {
-        Assert.Equal(["vehicle", "weapons", "events", "actor", "force_feedback", "turret"], Frames.Protos.SectionNames);
+        Assert.Equal(["header", "vehicle", "weapons", "events", "actor", "force_feedback", "turret", "game"], Frames.Protos.SectionNames);
         Assert.Equal("bundled", Frames.Protos.Name);
     }
 

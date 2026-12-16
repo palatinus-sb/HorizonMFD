@@ -2,6 +2,7 @@ import { App, Button, Card, Flex, Spin, Table, Typography, type TableColumnsType
 import { useEffect, useState } from "react";
 import { GUARD_HEADER, settle } from "../api";
 import { useNotice } from "../ui/notices";
+import type { ProtoSourceMode } from "./useSettings";
 
 // GET /settings/protos, POST /settings/protos/reextract, GET /settings/protos/export
 // (server/src/ScDataTunnel.Core/Http/ProtoSettingsEndpoints.cs).
@@ -21,6 +22,8 @@ interface CachedBuild extends ProtoBuild {
 
 interface ProtosInfo {
   source: string;
+  /** The active channel's Settings → Telemetry source, as running. */
+  mode: ProtoSourceMode;
   build: ProtoBuild | null;
   extracting: boolean;
   lastError: string | null;
@@ -35,6 +38,13 @@ const SOURCES: Record<string, string> = {
   cache: "Taken from the game's exe earlier (cached)",
   extracted: "Taken from the game's exe",
   bundled: "Bundled with StarMFD (may be older than the game)",
+};
+
+const MODES: Record<ProtoSourceMode, string> = {
+  auto: "automatic",
+  reflection: "the running game only",
+  exe: "the game exe only",
+  bundled: "the bundled protos only",
 };
 
 const ORIGINS: Record<string, string> = {
@@ -138,14 +148,21 @@ export function ProtosPanel() {
               {info.build && <> for {buildName(info.build)}</>}.
             </Typography.Text>
             {info.install ? (
-              <Typography.Text type="secondary">
-                Game: <Typography.Text code>{info.install.exePath}</Typography.Text>
-              </Typography.Text>
+              <>
+                <Typography.Text type="secondary">
+                  Game: <Typography.Text code>{info.install.exePath}</Typography.Text>
+                </Typography.Text>
+                {info.mode !== "auto" && (
+                  <Typography.Text type="secondary">
+                    {info.install.channel} is set to use {MODES[info.mode]} (Telemetry source above).
+                  </Typography.Text>
+                )}
+              </>
             ) : (
               <Typography.Text type="secondary">No Star Citizen install found, so the bundled protos are used.</Typography.Text>
             )}
             <Flex wrap gap={8}>
-              <Button onClick={reextract} loading={info.extracting} disabled={!info.install}>
+              <Button onClick={reextract} loading={info.extracting} disabled={!info.install || info.mode === "reflection" || info.mode === "bundled"}>
                 {info.extracting ? "Extracting…" : "Re-extract now"}
               </Button>
               <Button href="/settings/protos/export" download>

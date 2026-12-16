@@ -15,7 +15,9 @@ public sealed record ProtoExtractionStatus(bool Extracting, string? LastError, D
 /// <summary>
 /// Picks the proto source: reflection (tried once per app run, on the first
 /// connection), then the cache for the active build, then extraction from the exe (in the
-/// background, writing the cache), then the bundled protos.
+/// background, writing the cache), then the bundled protos. A channel's
+/// <see cref="ProtoSourceMode"/> (Settings → Telemetry source) can limit it to one of them, with
+/// the bundled protos as the fallback.
 /// </summary>
 /// <remarks>
 /// Results are tied to the exe's size and write time as well as the build key: the launcher
@@ -65,6 +67,7 @@ public sealed class ProtoResolver : BackgroundService
     private readonly ILogger<ProtoResolver>? _logger;
     private readonly TimeProvider _time;
     private readonly TimeSpan _settleTime;
+    private readonly Func<string, ProtoSourceMode> _modeFor;
     private readonly Channel<Trigger> _triggers = Channel.CreateUnbounded<Trigger>(new UnboundedChannelOptions { SingleReader = true });
 
     private int _reflectionAttempted;
@@ -92,8 +95,10 @@ public sealed class ProtoResolver : BackgroundService
         Extractor? extract = null,
         ReflectionFetcher? reflect = null,
         TimeProvider? time = null,
-        TimeSpan? settleTime = null)
+        TimeSpan? settleTime = null,
+        Func<string, ProtoSourceMode>? modeFor = null)
     {
+        _modeFor = modeFor ?? (_ => ProtoSourceMode.Auto);
         _active = active;
         _bundled = bundled;
         _cache = cache;
@@ -106,6 +111,12 @@ public sealed class ProtoResolver : BackgroundService
         _time = time ?? TimeProvider.System;
         _settleTime = settleTime ?? SettleTime;
     }
+
+    /// <summary>The source setting of the active install's channel; Auto when there is none.</summary>
+    public ProtoSourceMode ActiveMode => _game.Current.Active is { } install ? _modeFor(install.Channel) : ProtoSourceMode.Auto;
+
+    /// <summary>False when the active channel is set to use only the exe or the bundled protos.</summary>
+    private bool AllowsReflection => ActiveMode is ProtoSourceMode.Auto or ProtoSourceMode.Reflection;
 
     /// <summary>True once the one reflection attempt of this run has been made.</summary>
     public bool ReflectionAttempted => Volatile.Read(ref _reflectionAttempted) == 1;
@@ -126,10 +137,15 @@ public sealed class ProtoResolver : BackgroundService
     public override Task StartAsync(CancellationToken cancellationToken)
     {
         _active.Changed += OnActiveChanged;
-        _game.Changed += _ => _triggers.Writer.TryWrite(Trigger.Resolve);
+        _game.Changed += _ =>
+        {
+            _triggers.Writer.TryWrite(Trigger.Resolve);
+            // Connected while a channel that skips reflection was active: try once one that allows it is.
+            if (_store.Status.Connected && !ReflectionAttempted && AllowsReflection) _triggers.Writer.TryWrite(Trigger.Reflect);
+        };
         _store.ConnectionChanged += status =>
         {
-            if (status.Connected && !ReflectionAttempted) _triggers.Writer.TryWrite(Trigger.Reflect);
+            if (status.Connected && !ReflectionAttempted && AllowsReflection) _triggers.Writer.TryWrite(Trigger.Reflect);
         };
         _triggers.Writer.TryWrite(Trigger.Resolve);
         return base.StartAsync(cancellationToken);
@@ -174,15 +190,33 @@ public sealed class ProtoResolver : BackgroundService
             return;
         }
 
-        if (TryResolvePatchedSession(install)) return;
+        var mode = _modeFor(install.Channel);
+        if (mode == ProtoSourceMode.Bundled)
+        {
+            if (_active.Current.Name != "bundled") _active.Set(_bundled, null);
+            _resolvedFor = null;
+            return;
+        }
+
+        if (mode != ProtoSourceMode.Reflection && TryResolvePatchedSession(install, mode)) return;
 
         var exe = ExeStamp.Of(install.ExePath);
         var key = new BuildRef(install.Channel, install.BuildKey(), exe);
         if (_resolvedFor == key || _failedFor == key) return;
         var build = new ProtoBuild(install.Channel, key.BuildKey, install.Manifest?.Branch, install.Manifest?.Changelist);
 
+        if (mode == ProtoSourceMode.Reflection)
+        {
+            // Bundled until the running game answers (TryReflectionAsync). Its descriptors describe
+            // the session, so they stay for this channel even when the files are patched under it.
+            var keep = _active.Current.Name == "reflection" && string.Equals(_active.Build?.Channel, install.Channel, StringComparison.OrdinalIgnoreCase);
+            if (!keep && _active.Current.Name != "bundled") _active.Set(_bundled, null);
+            _resolvedFor = key;
+            return;
+        }
+
         // Reflection descriptors describe the running game; keep them while that build is active.
-        if (_active.Current.Name == "reflection" && _active.Build == build)
+        if (mode == ProtoSourceMode.Auto && _active.Current.Name == "reflection" && _active.Build == build)
         {
             _resolvedFor = key;
             return;
@@ -239,6 +273,11 @@ public sealed class ProtoResolver : BackgroundService
         else if (_game.Current.PatchedSinceLaunch)
         {
             error = "The game was patched while running, so the exe on disk isn't the one running. Restart the game first.";
+        }
+        else if (_modeFor(install.Channel) is ProtoSourceMode.Reflection or ProtoSourceMode.Bundled)
+        {
+            var what = _modeFor(install.Channel) == ProtoSourceMode.Reflection ? "the running game's protos" : "the bundled protos";
+            error = $"{install.Channel} is set to use {what} (Settings → Telemetry source), so the exe isn't scanned.";
         }
         else if (!File.Exists(install.ExePath))
         {
@@ -299,14 +338,14 @@ public sealed class ProtoResolver : BackgroundService
     /// descriptors (they come from the session), else use a cached build with the session's
     /// changelist. Returns false to fall back to the normal chain for the installed build.
     /// </summary>
-    private bool TryResolvePatchedSession(GameInstall install)
+    private bool TryResolvePatchedSession(GameInstall install, ProtoSourceMode mode)
     {
         var state = _game.Current;
         if (!state.PatchedSinceLaunch || state.Session?.Changelist is not { } changelist) return false;
         var key = SessionKey(install.Channel, changelist);
         if (_resolvedFor == key) return true;
 
-        if (_active.Current.Name == "reflection")
+        if (mode == ProtoSourceMode.Auto && _active.Current.Name == "reflection")
         {
             _resolvedFor = key;
             return true;
@@ -358,7 +397,8 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>The single reflection attempt of this app run. Public so tests can drive it.</summary>
     public async Task TryReflectionAsync(CancellationToken ct)
     {
-        if (Interlocked.Exchange(ref _reflectionAttempted, 1) == 1) return;
+        // Not used up while the active channel is set not to use it.
+        if (!AllowsReflection || Interlocked.Exchange(ref _reflectionAttempted, 1) == 1) return;
         var address = _target.Address;
         FileDescriptorSet set;
         try
@@ -367,13 +407,16 @@ public sealed class ProtoResolver : BackgroundService
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            _logger?.LogInformation("[proto] reflection not available at {Address} ({Reason}); not retrying until restart", address, Reason(ex));
+            _logger?.LogInformation("[proto] reflection not available at {Address} ({Reason}); not retrying until restart{Fallback}", address, Reason(ex),
+                ActiveMode == ProtoSourceMode.Reflection ? " (the channel is set to the running game only, so the bundled protos stay in use)" : "");
             return;
         }
 
         if (!Create("reflection", set, out var source)) return;
         var state = _game.Current;
         var install = state.Active;
+        // The channel changed while asking to one that doesn't use reflection.
+        if (!AllowsReflection) return;
         ProtoBuild? build = null;
         if (install is not null && state.PatchedSinceLaunch && state.Session?.Changelist is { } changelist)
         {

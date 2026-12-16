@@ -132,6 +132,47 @@ public sealed class SettingsStoreTests
         Assert.Equal(5000, store.ReadFile().HttpPort);
         Assert.Equal(4000, store.Current.HttpPort);
     }
+
+    [Fact]
+    public void Saves_the_telemetry_source_per_channel_for_after_a_restart()
+    {
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        var result = store.Save(Edit() with { ProtoSources = new Dictionary<string, string> { ["LIVE"] = "Bundled", [" PTU "] = "exe", ["EPTU"] = "auto" } });
+
+        Assert.Null(result.Errors);
+        Assert.Equal(["protoSources"], result.RestartRequired);
+        var saved = store.ReadFile().ProtoSources;
+        Assert.Equal(2, saved.Count); // auto isn't written
+        Assert.Equal(ProtoSourceMode.Bundled, ProtoSourceModes.For(saved, "live"));
+        Assert.Equal(ProtoSourceMode.Exe, ProtoSourceModes.For(saved, "PTU"));
+        Assert.Equal(ProtoSourceMode.Auto, ProtoSourceModes.For(saved, "EPTU"));
+
+        // Left out (an older page): kept. Back to automatic: nothing waits for a restart.
+        store.Save(Edit() with { ProtoSources = null });
+        Assert.Equal(2, store.ReadFile().ProtoSources.Count);
+        Assert.Empty(store.Save(Edit() with { ProtoSources = new Dictionary<string, string> { ["LIVE"] = "auto" } }).RestartRequired);
+        Assert.Empty(store.ReadFile().ProtoSources);
+    }
+
+    [Theory]
+    [InlineData("LIVE", "file")]
+    [InlineData("LIVE/..", "exe")]
+    public void Rejects_a_bad_telemetry_source(string channel, string mode)
+    {
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        var result = store.Save(Edit() with { ProtoSources = new Dictionary<string, string> { [channel] = mode } });
+        Assert.True(result.Errors!.ContainsKey("protoSources"));
+        Assert.False(File.Exists(store.FilePath));
+    }
+
+    [Fact]
+    public void A_hand_written_bad_telemetry_source_is_reported()
+    {
+        var dir = TempDir.Create();
+        File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), """{ "settingsVersion": 3, "protoSources": { "LIVE": "nonsense" } }""");
+        var ex = Assert.Throws<InvalidOperationException>(() => new SettingsStore(dir, new AppSettings(), getEnv: _ => null).ReadFile());
+        Assert.Contains("protoSources.LIVE", ex.Message);
+    }
 }
 
 public sealed class SettingsEndpointTests : IAsyncLifetime

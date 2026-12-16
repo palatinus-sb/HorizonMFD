@@ -14,7 +14,11 @@ export interface SettingsValues {
   checkForUpdates: boolean;
   /** Skip the focus check: presses go to whichever window is in front. */
   sendWhenNotFocused: boolean;
+  /** Channel → which protos decode its telemetry (ProtoSourceMode.cs). Channels left out are automatic. */
+  protoSources: Record<string, ProtoSourceMode>;
 }
+
+export type ProtoSourceMode = "auto" | "reflection" | "exe" | "bundled";
 
 export type SettingName = keyof SettingsValues;
 

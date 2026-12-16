@@ -105,7 +105,7 @@ public sealed class EndpointTests : IAsyncLifetime
         var (status, body, _) = await GetJson("/telemetry/nope");
         Assert.Equal(HttpStatusCode.NotFound, status);
         Assert.Equal("Unknown section \"nope\"", body.GetProperty("error").GetString());
-        Assert.Equal(6, body.GetProperty("sections").GetArrayLength());
+        Assert.Equal(8, body.GetProperty("sections").GetArrayLength());
     }
 
     [Fact]
@@ -266,7 +266,7 @@ public sealed class EndpointTests : IAsyncLifetime
     {
         var (_, body, _) = await GetJson("/telemetry");
         Assert.True(body.TryGetProperty("status", out _));
-        Assert.Equal(6, body.GetProperty("sections").EnumerateObject().Count());
+        Assert.Equal(8, body.GetProperty("sections").EnumerateObject().Count());
     }
 
     [Fact]

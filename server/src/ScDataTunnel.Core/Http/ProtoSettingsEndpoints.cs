@@ -39,6 +39,8 @@ internal static partial class ProtoSettingsEndpoints
             return Json.Write(ctx, 200, new
             {
                 source = active.Current.Name,
+                // The active channel's Settings → Telemetry source, as running.
+                mode = resolver.ActiveMode.Name(),
                 build = active.Build,
                 extracting = status.Extracting,
                 lastError = status.LastError,
