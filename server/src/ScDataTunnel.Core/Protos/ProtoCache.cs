@@ -23,9 +23,9 @@ public sealed record ProtoCacheMeta
 
 /// <summary>
 /// Descriptor sets per game build: <c>&lt;root&gt;/&lt;channel&gt;/&lt;buildKey&gt;/descriptors.binpb</c>
-/// plus <c>meta.json</c>. Keeps the newest few builds per channel.
+/// plus <c>meta.json</c>. Only installed builds are kept (<see cref="Retain"/>).
 /// </summary>
-public sealed class ProtoCache(string root, int keepBuilds = 3)
+public sealed class ProtoCache(string root)
 {
     public const string DescriptorsFile = "descriptors.binpb";
     public const string MetaFile = "meta.json";
@@ -118,29 +118,62 @@ public sealed class ProtoCache(string root, int keepBuilds = 3)
         File.WriteAllBytes(temp, bytes);
         File.Move(temp, file, overwrite: true);
         AtomicFile.WriteAllText(Path.Combine(dir, MetaFile), JsonSerializer.Serialize(meta, JsonOptions));
-
-        Prune(meta.Channel, keep: meta.BuildKey);
         return replaced;
     }
 
     /// <summary>
-    /// Deletes all but the newest <c>keepBuilds</c> builds of a channel (by save time).
-    /// <paramref name="keep"/> (the build just saved) always survives.
+    /// Deletes every cached build except the installed ones (<paramref name="installed"/>: channel →
+    /// build key) and, for a channel patched while running, the builds recorded with the running
+    /// session's changelist (<see cref="FindByChangelist"/> still needs them until the game restarts).
+    /// Channels with no install go entirely. Returns the removed <c>channel/build</c> folders.
     /// </summary>
-    public void Prune(string channel, string? keep = null)
+    public IReadOnlyList<string> Retain(IReadOnlyDictionary<string, string> installed, (string Channel, string Changelist)? session)
     {
-        var channelDir = Path.Combine(Root, Safe(channel));
-        if (!Directory.Exists(channelDir)) return;
-        var keepDir = keep is null ? null : Safe(keep);
-        var builds = new DirectoryInfo(channelDir).GetDirectories()
-            .OrderByDescending(d => d.Name == keepDir)
-            .ThenByDescending(d => File.Exists(Path.Combine(d.FullName, MetaFile))
-                ? File.GetLastWriteTimeUtc(Path.Combine(d.FullName, MetaFile))
-                : d.LastWriteTimeUtc)
-            .Skip(Math.Max(1, keepBuilds));
-        foreach (var dir in builds)
+        var removed = new List<string>();
+        if (!Directory.Exists(Root)) return removed;
+        var keep = installed.ToDictionary(p => Safe(p.Key), p => Safe(p.Value), StringComparer.OrdinalIgnoreCase);
+        var sessionDir = session is { } s ? Safe(s.Channel) : null;
+        foreach (var channelDir in new DirectoryInfo(Root).GetDirectories())
         {
-            try { dir.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (!keep.TryGetValue(channelDir.Name, out var buildDir))
+            {
+                if (Delete(channelDir)) removed.Add(channelDir.Name);
+                continue;
+            }
+            foreach (var build in channelDir.GetDirectories())
+            {
+                if (string.Equals(build.Name, buildDir, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(channelDir.Name, sessionDir, StringComparison.OrdinalIgnoreCase)
+                    && ReadMeta(build.FullName)?.Changelist == session!.Value.Changelist) continue;
+                if (Delete(build)) removed.Add($"{channelDir.Name}/{build.Name}");
+            }
+        }
+        return removed;
+    }
+
+    private static ProtoCacheMeta? ReadMeta(string dir)
+    {
+        try
+        {
+            var path = Path.Combine(dir, MetaFile);
+            return File.Exists(path) ? JsonSerializer.Deserialize<ProtoCacheMeta>(File.ReadAllText(path), JsonOptions) : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static bool Delete(DirectoryInfo dir)
+    {
+        try
+        {
+            dir.Delete(recursive: true);
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 

@@ -200,6 +200,31 @@ public class ProtoResolverTests
         await h.Resolver.ResolveAsync(ct);
         Assert.Equal(2, h.Extractions);
         Assert.Equal("b2", h.Active.Build?.BuildKey);
+        Assert.Null(h.Cache.TryLoad("LIVE", "b1", out _)); // the build it was updated from is dropped
+        Assert.NotNull(h.Cache.TryLoad("LIVE", "b2", out _));
+    }
+
+    [Fact]
+    public async Task A_removed_channel_is_dropped_from_the_cache()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness();
+        h.Cache.Save(BundledProtoSource.DescriptorSet(), new ProtoCacheMeta { Channel = "PTU", BuildKey = "p1", Origin = "extracted", SavedAt = DateTimeOffset.UtcNow });
+        await h.Resolver.ResolveAsync(ct);
+        Assert.Null(h.Cache.TryLoad("PTU", "p1", out _));
+        Assert.NotNull(h.Cache.TryLoad("LIVE", "b1", out _));
+    }
+
+    [Fact]
+    public async Task The_cache_is_kept_when_no_install_is_found()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var h = new Harness();
+        h.Cache.Save(BundledProtoSource.DescriptorSet(), new ProtoCacheMeta { Channel = "LIVE", BuildKey = "b1", Origin = "extracted", SavedAt = DateTimeOffset.UtcNow });
+        h.Locator.Installs = [];
+        h.Monitor.Refresh(rescanInstalls: true);
+        await h.Resolver.ResolveAsync(ct);
+        Assert.NotNull(h.Cache.TryLoad("LIVE", "b1", out _));
     }
 
     [Fact]
@@ -222,13 +247,15 @@ public class ProtoResolverTests
         Assert.Equal(1, h.Extractions);
         Assert.Equal("cache", h.Active.Current.Name);
         Assert.Equal(new ProtoBuild("LIVE", "b1", "sc-alpha-4.10.0", "13220821"), h.Active.Build);
+        Assert.NotNull(h.Cache.TryLoad("LIVE", "b1", out _));
 
-        // Once the game exits, the installed build is used.
+        // Once the game exits, the installed build is used and the session's is dropped.
         h.Locator.Running = [];
         h.Monitor.Refresh(rescanInstalls: false);
         await h.Resolver.ResolveAsync(ct);
         Assert.Equal(2, h.Extractions);
         Assert.Equal("b2", h.Active.Build?.BuildKey);
+        Assert.Null(h.Cache.TryLoad("LIVE", "b1", out _));
     }
 
     [Fact]

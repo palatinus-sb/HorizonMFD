@@ -134,6 +134,48 @@ public class GamePathsTests
     public void Reads_the_port_from_user_cfg(string text, int? expected) =>
         Assert.Equal(expected, GamePaths.ParseUserCfgPort(text));
 
+    [Theory]
+    [InlineData("server.game.telemetry.passphrase = alpha-bravo-charlie\n", "alpha-bravo-charlie")]
+    [InlineData("SERVER.GAME.TELEMETRY.PASSPHRASE two words  \r\n", "two words")]
+    [InlineData("server.game.telemetry.passphrase=a--b;c -- note", "a--b;c")]
+    [InlineData("server.game.telemetry.passphrase = one\nserver.game.telemetry.passphrase = two", "two")]
+    [InlineData("-- server.game.telemetry.passphrase = commented", null)]
+    [InlineData("server.game.telemetry.passphrase =", null)]
+    [InlineData("server.game.telemetry.enabled = 1", null)]
+    public void Reads_the_passphrase_from_user_cfg(string text, string? expected) =>
+        Assert.Equal(expected, GamePaths.ParseUserCfgPassphrase(text));
+
+    [Theory]
+    [InlineData("""<Attributes Version="35"><Attr name="A" value="1"/><Attr name="GameTelemetryPassphrase" value="alpha-bravo-charlie"/></Attributes>""", "alpha-bravo-charlie")]
+    [InlineData("""<Attributes Version="35"><Attr name="GameTelemetryPassphrase" value=""/></Attributes>""", null)]
+    [InlineData("""<Attributes Version="35"><Attr name="A" value="1"/></Attributes>""", null)]
+    [InlineData("not xml", null)]
+    public void Reads_the_passphrase_from_the_profile(string xml, string? expected) =>
+        Assert.Equal(expected, GamePaths.ParseProfilePassphrase(xml));
+
+    [Fact]
+    public void User_cfg_passphrase_wins_over_the_profile()
+    {
+        var dir = Directory.CreateTempSubdirectory("scdt-pass-").FullName;
+        try
+        {
+            Assert.Null(GamePaths.ReadTelemetryPassphrase(dir));
+
+            var attributes = Path.Combine(dir, GamePaths.ProfileAttributesPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(attributes)!);
+            File.WriteAllText(attributes, """<Attributes Version="35"><Attr name="GameTelemetryPassphrase" value="from-profile"/></Attributes>""");
+            File.WriteAllText(Path.Combine(dir, "USER.cfg"), "grpc.client.server.port = 2942\n");
+            Assert.Equal("from-profile", GamePaths.ReadTelemetryPassphrase(dir));
+
+            File.WriteAllText(Path.Combine(dir, "USER.cfg"), "server.game.telemetry.passphrase = from-cfg\n");
+            Assert.Equal("from-cfg", GamePaths.ReadTelemetryPassphrase(dir));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
     [Fact]
     public void Finds_install_roots_in_the_launcher_log()
     {

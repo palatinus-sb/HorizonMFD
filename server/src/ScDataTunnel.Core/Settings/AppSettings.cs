@@ -44,9 +44,6 @@ public sealed record AppSettings
     /// <summary>Number of recent events kept in memory.</summary>
     public int EventsBuffer { get; init; } = 100;
 
-    /// <summary>Game builds per channel kept in the proto cache.</summary>
-    public int ProtoCacheBuilds { get; init; } = 3;
-
     /// <summary>
     /// Channel (<c>LIVE</c>, <c>PTU</c>, …) → which protos decode its telemetry: <c>auto</c>,
     /// <c>reflection</c>, <c>exe</c> or <c>bundled</c> (see <see cref="Protos.ProtoSourceMode"/>).

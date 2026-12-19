@@ -107,7 +107,7 @@ public sealed class ProtoResolver : BackgroundService
         _target = target;
         _logger = logger;
         _extract = extract ?? ((path, ct) => ExeDescriptorExtractor.Extract(path, ct: ct));
-        _reflect = reflect ?? FetchByReflection;
+        _reflect = reflect ?? ((address, ct) => FetchByReflection(address, target.AuthHeaders(), ct));
         _time = time ?? TimeProvider.System;
         _settleTime = settleTime ?? SettleTime;
     }
@@ -182,6 +182,7 @@ public sealed class ProtoResolver : BackgroundService
     /// <summary>Runs the chain for the active install. Public so tests can drive it.</summary>
     public async Task ResolveAsync(CancellationToken ct)
     {
+        PruneCache();
         var install = _game.Current.Active;
         if (install is null)
         {
@@ -369,6 +370,31 @@ public sealed class ProtoResolver : BackgroundService
         return false;
     }
 
+    /// <summary>
+    /// Drops cached builds that are no longer installed: removed channels, and builds a channel was
+    /// updated from (except the running session's while it was patched under it). Skipped when no
+    /// install is found, so a game folder that can't be reached doesn't wipe the cache.
+    /// </summary>
+    private void PruneCache()
+    {
+        var state = _game.Current;
+        if (state.Installs.Count == 0) return;
+        var installed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var i in state.Installs) installed.TryAdd(i.Channel, i.BuildKey());
+        (string, string)? session = state.PatchedSinceLaunch && state.Active is { } active && state.Session?.Changelist is { } changelist
+            ? (active.Channel, changelist)
+            : null;
+        try
+        {
+            var removed = _cache.Retain(installed, session);
+            if (removed.Count > 0) _logger?.LogInformation("[proto] removed cached protos no longer installed: {Builds}", string.Join(", ", removed));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger?.LogWarning(ex, "[proto] could not clean up the cache");
+        }
+    }
+
     private static BuildRef SessionKey(string channel, string changelist) => new(channel, $"session-{changelist}", null);
 
     /// <summary>False after a patch while running: the exe on disk is no longer the one the game runs.</summary>
@@ -471,10 +497,10 @@ public sealed class ProtoResolver : BackgroundService
         }
     }
 
-    private static async Task<FileDescriptorSet> FetchByReflection(string address, CancellationToken ct)
+    private static async Task<FileDescriptorSet> FetchByReflection(string address, global::Grpc.Core.Metadata? headers, CancellationToken ct)
     {
         using var channel = GrpcChannel.ForAddress(TelemetryClient.ToUri(address));
-        return await ReflectionDescriptorFetcher.FetchAsync(channel, ct: ct);
+        return await ReflectionDescriptorFetcher.FetchAsync(channel, ct: ct, headers: headers);
     }
 
     private static string Reason(Exception ex) => ex switch

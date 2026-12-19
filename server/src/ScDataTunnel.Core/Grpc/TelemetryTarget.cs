@@ -7,19 +7,37 @@ namespace ScDataTunnel.Core.Grpc;
 /// The gRPC address to connect to. Fixed when configured; with <c>auto</c> it follows the active
 /// channel: 127.0.0.1 and the port from its <c>user.cfg</c>, else the channel's default port.
 /// </summary>
+/// <remarks>
+/// Recent game builds also want a passphrase from telemetry clients, sent as
+/// <c>authorization: Bearer &lt;passphrase&gt;</c>; see <see cref="Passphrase"/>.
+/// </remarks>
 public sealed class TelemetryTarget
 {
     private readonly string? _fixed;
+    private readonly Func<string?> _passphrase;
     private string _address;
 
-    public TelemetryTarget(string configured, GameMonitor? monitor = null)
+    /// <param name="passphrase">Replaces reading the passphrase from the active install (tests).</param>
+    public TelemetryTarget(string configured, GameMonitor? monitor = null, Func<string?>? passphrase = null)
     {
         _fixed = string.Equals(configured, AppSettings.Auto, StringComparison.OrdinalIgnoreCase) ? null : configured;
         _address = _fixed ?? AddressFor(monitor?.Current.Active);
+        _passphrase = passphrase ?? (() => GamePaths.ReadTelemetryPassphrase(monitor?.Current.Active?.Dir));
         if (_fixed is null && monitor is not null) monitor.Changed += state => Set(AddressFor(state.Active));
     }
 
     public string Address => Volatile.Read(ref _address);
+
+    /// <summary>
+    /// The passphrase the active install's game expects, read afresh on each call (the game can
+    /// regenerate it): <c>server.game.telemetry.passphrase</c> in <c>user.cfg</c>, else the one it
+    /// saved in the profile. Null when there is none; the call is then sent without one.
+    /// </summary>
+    public string? Passphrase => _passphrase();
+
+    /// <summary>The headers for a call to the game: the passphrase, when there is one.</summary>
+    public global::Grpc.Core.Metadata? AuthHeaders() =>
+        Passphrase is { } passphrase ? new global::Grpc.Core.Metadata { { "authorization", $"Bearer {passphrase}" } } : null;
 
     public bool IsAuto => _fixed is null;
 

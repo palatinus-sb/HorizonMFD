@@ -94,7 +94,6 @@ public static class SettingsLoader
         }
         Check(settings.HttpPort is >= 1 and <= 65535, "httpPort", settings.HttpPort, "1-65535");
         Check(settings.EventsBuffer >= 0, "eventsBuffer", settings.EventsBuffer, "0 or more");
-        Check(settings.ProtoCacheBuilds >= 1, "protoCacheBuilds", settings.ProtoCacheBuilds, "1 or more");
         foreach (var (channel, mode) in settings.ProtoSources)
         {
             Check(Protos.ProtoSourceModes.TryParse(mode, out _), $"protoSources.{channel}", mode ?? "null", string.Join(", ", Protos.ProtoSourceModes.Names));

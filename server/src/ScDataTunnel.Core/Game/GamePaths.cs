@@ -73,6 +73,73 @@ public static partial class GamePaths
         }
     }
 
+    /// <summary>The <c>user.cfg</c> cvar that sets the passphrase telemetry clients must send.</summary>
+    public const string PassphraseCvar = "server.game.telemetry.passphrase";
+
+    /// <summary>The profile attribute where the game saves the passphrase it generated.</summary>
+    public const string PassphraseAttribute = "GameTelemetryPassphrase";
+
+    /// <summary>The profile file holding <see cref="PassphraseAttribute"/>, relative to a channel folder.</summary>
+    public static readonly string ProfileAttributesPath = Path.Combine("user", "client", "0", "Profiles", "default", "attributes.xml");
+
+    /// <summary>
+    /// Reads <see cref="PassphraseCvar"/> from a <c>user.cfg</c> text (<c>key = value</c> or
+    /// <c>key value</c>, last occurrence wins); null when it is missing or empty. A trailing
+    /// <c>--</c> or <c>;</c> comment counts only after whitespace, since a passphrase may contain them.
+    /// </summary>
+    public static string? ParseUserCfgPassphrase(string text)
+    {
+        string? passphrase = null;
+        foreach (var raw in text.Split('\n'))
+        {
+            var match = UserCfgPassphraseRegex().Match(raw);
+            if (match.Success) passphrase = NullIfEmpty(match.Groups[1].Value.Trim());
+        }
+        return passphrase;
+    }
+
+    /// <summary>Reads <see cref="PassphraseAttribute"/> from an <c>attributes.xml</c> text; null when missing or empty.</summary>
+    public static string? ParseProfilePassphrase(string xml)
+    {
+        try
+        {
+            var doc = System.Xml.Linq.XDocument.Parse(xml);
+            var value = doc.Root?.Elements("Attr")
+                .LastOrDefault(e => (string?)e.Attribute("name") == PassphraseAttribute)
+                ?.Attribute("value")?.Value;
+            return NullIfEmpty(value?.Trim());
+        }
+        catch (System.Xml.XmlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The passphrase the game in <paramref name="channelDir"/> expects from telemetry clients: the
+    /// <c>user.cfg</c> cvar when set, else the one the game generated and saved in the profile.
+    /// Null when neither is there (telemetry off, or the game hasn't made one yet).
+    /// </summary>
+    public static string? ReadTelemetryPassphrase(string? channelDir)
+    {
+        if (string.IsNullOrEmpty(channelDir)) return null;
+        try
+        {
+            if (!Directory.Exists(channelDir)) return null;
+            var cfg = Directory.EnumerateFiles(channelDir, "*.cfg")
+                .FirstOrDefault(f => string.Equals(Path.GetFileName(f), "user.cfg", StringComparison.OrdinalIgnoreCase));
+            if (cfg is not null && ParseUserCfgPassphrase(BuildManifest.ReadShared(cfg)) is { } fromCfg) return fromCfg;
+            var attributes = Path.Combine(channelDir, ProfileAttributesPath);
+            return File.Exists(attributes) ? ParseProfilePassphrase(BuildManifest.ReadShared(attributes)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;
+
     /// <summary>
     /// Extracts <c>StarCitizen</c> root folders mentioned in the RSI Launcher log, newest last, e.g.
     /// <c>Installing Star Citizen LIVE … at D:\\Games\\Star Citizen\\StarCitizen</c>.
@@ -95,6 +162,9 @@ public static partial class GamePaths
 
     [GeneratedRegex(@"^\s*grpc\.client\.server\.port\s*=?\s*(\d+)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UserCfgPortRegex();
+
+    [GeneratedRegex(@"^\s*server\.game\.telemetry\.passphrase(?:\s*=\s*|\s+)(.*?)(?:\s+(?:--|;).*)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex UserCfgPassphraseRegex();
 
     /// <summary>Drive paths ending in a <c>StarCitizen</c> folder, optionally followed by a channel.</summary>
     [GeneratedRegex(@"[A-Za-z]:(?:\\\\|\\)(?:[^""\\,:*?<>|\r\n]+(?:\\\\|\\))*?StarCitizen(?:(?:\\\\|\\)[A-Za-z-]+)?(?=[""\\,\s]|$)", RegexOptions.CultureInvariant)]

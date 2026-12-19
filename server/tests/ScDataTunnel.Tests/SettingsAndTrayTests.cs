@@ -145,14 +145,12 @@ public class SettingsTests
     [InlineData("httpPort", 0)]
     [InlineData("httpPort", 70000)]
     [InlineData("eventsBuffer", -1)]
-    [InlineData("protoCacheBuilds", 0)]
     public void Out_of_range_numbers_in_the_file_are_rejected(string name, int value)
     {
         var settings = name switch
         {
             "httpPort" => new AppSettings { HttpPort = value },
-            "eventsBuffer" => new AppSettings { EventsBuffer = value },
-            _ => new AppSettings { ProtoCacheBuilds = value },
+            _ => new AppSettings { EventsBuffer = value },
         };
         var ex = Assert.Throws<InvalidOperationException>(() => SettingsLoader.Validate(settings, "settings.json"));
         Assert.Contains(name, ex.Message);

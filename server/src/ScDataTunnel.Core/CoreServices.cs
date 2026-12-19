@@ -33,7 +33,7 @@ public static class CoreServices
         services.AddSingleton<BundledProtoSource>();
         services.AddSingleton(sp => new ActiveProtoSource(sp.GetRequiredService<BundledProtoSource>()));
         services.AddSingleton(new WebRoot(AppPaths.ResolveDir(settings.WebDir)));
-        services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos"), settings.ProtoCacheBuilds));
+        services.AddSingleton(new ProtoCache(Path.Combine(AppPaths.AppDataDir, "protos")));
         services.AddSingleton<IGameLocator>(sp => new WindowsGameLocator(settings.GameDir, sp.GetService<ILogger<WindowsGameLocator>>()));
         services.AddSingleton(sp => new GameMonitor(sp.GetRequiredService<IGameLocator>(), settings.Channel, sp.GetService<ILogger<GameMonitor>>()));
         // Key presses from the viewer hub.

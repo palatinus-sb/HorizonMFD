@@ -79,10 +79,13 @@ public class ProtoCacheTests
 {
     private static string TempDir() => Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));
 
-    private static ProtoCacheMeta Meta(string build) => new()
+    private static ProtoCacheMeta Meta(string build, string channel = "LIVE", string? changelist = null) => new()
     {
-        Channel = "LIVE", BuildKey = build, Branch = "sc-alpha-4.10.0", Origin = "extracted", SavedAt = DateTimeOffset.UtcNow,
+        Channel = channel, BuildKey = build, Branch = "sc-alpha-4.10.0", Changelist = changelist, Origin = "extracted", SavedAt = DateTimeOffset.UtcNow,
     };
+
+    private static string[] Cached(string root) =>
+        Directory.GetDirectories(root).SelectMany(c => Directory.GetDirectories(c).Select(b => $"{Path.GetFileName(c)}/{Path.GetFileName(b)}")).Order().ToArray();
 
     [Fact]
     public void Round_trips_and_detects_replacement()
@@ -103,17 +106,32 @@ public class ProtoCacheTests
     }
 
     [Fact]
-    public void Keeps_only_the_newest_builds()
+    public void Retain_keeps_only_installed_builds()
     {
         var root = TempDir();
-        var cache = new ProtoCache(root, keepBuilds: 2);
-        foreach (var build in new[] { "b1", "b2", "b3" })
-        {
-            cache.Save(BundledProtoSource.DescriptorSet(), Meta(build));
-            File.SetLastWriteTimeUtc(Path.Combine(cache.DirFor("LIVE", build), ProtoCache.MetaFile), DateTime.UtcNow.AddMinutes(build[1] - '0'));
-        }
-        cache.Prune("LIVE");
-        Assert.Equal(["b2", "b3"], Directory.GetDirectories(Path.Combine(root, "LIVE")).Select(Path.GetFileName).Order());
+        var cache = new ProtoCache(root);
+        foreach (var build in new[] { "b1", "b2", "b3" }) cache.Save(BundledProtoSource.DescriptorSet(), Meta(build));
+        cache.Save(BundledProtoSource.DescriptorSet(), Meta("p1", "PTU"));
+
+        var removed = cache.Retain(new Dictionary<string, string> { ["LIVE"] = "b3" }, null);
+
+        Assert.Equal(["LIVE/b3"], Cached(root));
+        Assert.Equal(["LIVE/b1", "LIVE/b2", "PTU"], removed.Order());
+    }
+
+    [Fact]
+    public void Retain_keeps_the_running_session_build_of_its_channel()
+    {
+        var root = TempDir();
+        var cache = new ProtoCache(root);
+        cache.Save(BundledProtoSource.DescriptorSet(), Meta("b1", changelist: "100"));
+        cache.Save(BundledProtoSource.DescriptorSet(), Meta("b2", changelist: "200"));
+        cache.Save(BundledProtoSource.DescriptorSet(), Meta("p1", "PTU", changelist: "100"));
+        cache.Save(BundledProtoSource.DescriptorSet(), Meta("p2", "PTU", changelist: "300"));
+
+        cache.Retain(new Dictionary<string, string> { ["LIVE"] = "b2", ["PTU"] = "p2" }, ("LIVE", "100"));
+
+        Assert.Equal(["LIVE/b1", "LIVE/b2", "PTU/p2"], Cached(root));
     }
 
     [Fact]

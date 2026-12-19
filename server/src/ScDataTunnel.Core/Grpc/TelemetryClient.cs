@@ -110,7 +110,7 @@ public sealed class TelemetryClient : BackgroundService
                 try
                 {
                     using var call = channel!.CreateCallInvoker().AsyncServerStreamingCall(
-                        TelemetryStreamMethod, null, new CallOptions(cancellationToken: attempt.Token), []);
+                        TelemetryStreamMethod, null, new CallOptions(_target.AuthHeaders(), cancellationToken: attempt.Token), []);
                     await foreach (var frame in call.ResponseStream.ReadAllAsync(attempt.Token))
                     {
                         if (!receivedAny)
@@ -137,6 +137,10 @@ public sealed class TelemetryClient : BackgroundService
                 catch (RpcException ex)
                 {
                     reason = $"{ex.StatusCode}: {ex.Status.Detail}";
+                    if (ex.StatusCode == StatusCode.Unauthenticated && _target.Passphrase is null)
+                    {
+                        reason += " No passphrase found in user.cfg or the game profile yet; it appears once the game has made one.";
+                    }
                     // e.g. "Error connecting to subchannel." hides the useful part (connection refused).
                     if (ex.Status.DebugException is { } inner) reason += $" ({inner.GetBaseException().Message})";
                 }

@@ -21,6 +21,10 @@ internal sealed class FakeGameServer : IAsyncDisposable
         public override async Task TelemetryStream(
             TelemetryStreamRequest request, IServerStreamWriter<TelemetryStreamResponse> responseStream, ServerCallContext context)
         {
+            if (owner.Passphrase is { } passphrase && context.RequestHeaders.GetValue("authorization") != $"Bearer {passphrase}")
+            {
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "Missing or wrong telemetry passphrase."));
+            }
             var call = Interlocked.Increment(ref owner.Calls);
             await responseStream.WriteAsync(Frames.Actor(seat: $"{owner.Name} call {call}"));
             await responseStream.WriteAsync(Frames.Turret(true));
@@ -38,11 +42,13 @@ internal sealed class FakeGameServer : IAsyncDisposable
     public required string Name { get; init; }
     public bool Hold { get; init; }
     public bool Reflection { get; init; }
+    /// <summary>When set, calls must send it as <c>authorization: Bearer …</c>, as the game does.</summary>
+    public string? Passphrase { get; init; }
     public string Address { get; private set; } = "";
 
-    public static async Task<FakeGameServer> StartAsync(string name = "fake", bool hold = false, bool reflection = false)
+    public static async Task<FakeGameServer> StartAsync(string name = "fake", bool hold = false, bool reflection = false, string? passphrase = null)
     {
-        var server = new FakeGameServer { Name = name, Hold = hold, Reflection = reflection };
+        var server = new FakeGameServer { Name = name, Hold = hold, Reflection = reflection, Passphrase = passphrase };
         var builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0, l => l.Protocols = HttpProtocols.Http2));
         builder.Services.AddGrpc();
@@ -138,6 +144,29 @@ public sealed class TelemetryClientTests
         await client.StopAsync(ct);
 
         Assert.StartsWith("Unavailable", error);
+    }
+
+    [Fact]
+    public async Task Sends_the_passphrase_and_picks_up_a_new_one()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await FakeGameServer.StartAsync(passphrase: "alpha-bravo-charlie");
+
+        var store = new TelemetryStore(Frames.Protos.SectionNames, server.Address, "bundled", 100);
+        var errors = new List<string?>();
+        store.ConnectionChanged += s => { if (!s.Connected) lock (errors) errors.Add(s.LastError); };
+
+        string? passphrase = null;
+        using var client = NewClient(new TelemetryTarget(server.Address, passphrase: () => Volatile.Read(ref passphrase)), store);
+        await client.StartAsync(ct);
+        await WaitUntil(() => { lock (errors) return errors.Count > 0; }, ct);
+        lock (errors) Assert.StartsWith("Unauthenticated", errors[0]);
+        Assert.Equal(0, server.Calls);
+
+        // The game made its passphrase: the next attempt reads it and gets in.
+        Volatile.Write(ref passphrase, "alpha-bravo-charlie");
+        await WaitUntil(() => store.Status.FramesReceived > 0, ct);
+        await client.StopAsync(ct);
     }
 
     [Fact]

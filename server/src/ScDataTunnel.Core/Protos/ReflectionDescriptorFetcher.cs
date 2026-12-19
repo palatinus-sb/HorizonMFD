@@ -17,14 +17,14 @@ public static class ReflectionDescriptorFetcher
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>Returns the complete set for the telemetry service, or throws with the reason it's unavailable.</summary>
-    public static async Task<FileDescriptorSet> FetchAsync(GrpcChannel channel, TimeSpan? timeout = null, CancellationToken ct = default)
+    public static async Task<FileDescriptorSet> FetchAsync(GrpcChannel channel, TimeSpan? timeout = null, CancellationToken ct = default, Metadata? headers = null)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout ?? DefaultTimeout);
         try
         {
             return await Fetch(
-                new V1.ServerReflection.ServerReflectionClient(channel).ServerReflectionInfo(cancellationToken: cts.Token),
+                new V1.ServerReflection.ServerReflectionClient(channel).ServerReflectionInfo(headers, cancellationToken: cts.Token),
                 s => new V1.ServerReflectionRequest { FileContainingSymbol = s },
                 f => new V1.ServerReflectionRequest { FileByFilename = f },
                 r => (r.FileDescriptorResponse?.FileDescriptorProto, r.ErrorResponse is { } e ? $"{e.ErrorCode}: {e.ErrorMessage}" : null),
@@ -33,7 +33,7 @@ public static class ReflectionDescriptorFetcher
         catch (RpcException ex) when (ex.StatusCode == StatusCode.Unimplemented)
         {
             return await Fetch(
-                new V1Alpha.ServerReflection.ServerReflectionClient(channel).ServerReflectionInfo(cancellationToken: cts.Token),
+                new V1Alpha.ServerReflection.ServerReflectionClient(channel).ServerReflectionInfo(headers, cancellationToken: cts.Token),
                 s => new V1Alpha.ServerReflectionRequest { FileContainingSymbol = s },
                 f => new V1Alpha.ServerReflectionRequest { FileByFilename = f },
                 r => (r.FileDescriptorResponse?.FileDescriptorProto, r.ErrorResponse is { } e ? $"{e.ErrorCode}: {e.ErrorMessage}" : null),

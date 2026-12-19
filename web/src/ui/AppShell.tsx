@@ -124,7 +124,11 @@ export function AppShell({ title, extra, wide = false, subheader, children }: Pr
           {(title || extra) && (
             <Flex align="center" justify="space-between" gap={12} wrap style={{ marginBottom: 16 }}>
               {title && <Title level={3}>{title}</Title>}
-              {extra && <Flex gap={8} wrap>{extra}</Flex>}
+              {extra && (
+                <Flex gap={8} wrap align="center">
+                  {extra}
+                </Flex>
+              )}
             </Flex>
           )}
           {children}
