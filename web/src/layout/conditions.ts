@@ -1,4 +1,4 @@
-import type { CompareOp, Condition } from "./types";
+import type { ColorRule, CompareOp, Condition } from "./types";
 import { readValue, toNumber, type ValueContext } from "./values";
 
 /** What `truthy` conditions and an indicator's lamp count as on. */
@@ -49,4 +49,9 @@ export function evaluate(condition: Condition, ctx: ValueContext): boolean {
   if (condition.op === "falsy") return !truthy(read.value);
   if (!("value" in condition)) return false;
   return compare(read.value, condition.op, condition.value);
+}
+
+/** The color of the first rule whose condition matches (rules without one never do), else undefined. */
+export function ruleColor(rules: readonly ColorRule[] | undefined, ctx: ValueContext): string | undefined {
+  return rules?.find((rule) => rule.when !== undefined && evaluate(rule.when, ctx))?.color;
 }

@@ -46,7 +46,9 @@ internal static class Program
 #endif
 
         var headless = args.Contains("--headless");
-        var webArgs = args.Where(a => a != "--headless").ToArray();
+        // Started from the Run key (Start with Windows): no "StarMFD is running" notification.
+        var startedWithWindows = args.Contains(IAutostart.StartedWithWindowsFlag);
+        var webArgs = args.Where(a => a != "--headless" && a != IAutostart.StartedWithWindowsFlag).ToArray();
         if (headless) NativeMethods.AttachParentConsole();
 #if DEBUG
         // Dev runs (dotnet run) of the tray app: without a console, Ctrl+C in the terminal never
@@ -117,13 +119,14 @@ internal static class Program
             LogAddresses(web, settings);
 
             string? restartExe = null;
-            using (var tray = new TrayApp(web, settings))
+            using (var tray = new TrayApp(web, settings, startedWithWindows))
             {
                 QuitOnCtrlC();
                 tray.Run();
                 if (tray.RestartRequested) restartExe = tray.RestartExe;
             }
-            if (restartExe is not null) Restart(restartExe, args, mutex);
+            // A restart is asked for by the user: it says so when it's back, wherever this copy came from.
+            if (restartExe is not null) Restart(restartExe, args.Where(a => a != IAutostart.StartedWithWindowsFlag).ToArray(), mutex);
             return 0;
         }
         catch (Exception ex)

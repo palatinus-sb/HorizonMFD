@@ -322,6 +322,18 @@ describe("gauges", () => {
     expect(resolve({ ...fuel, color: "#abc" }, vehicle({ fuel: 10 })).color).toBe("red");
   });
 
+  it("color the body by the first matching rule, over the zones and the body color", () => {
+    const ruled: Gauge = {
+      ...fuel,
+      color: "#abc",
+      colorWhen: [{ when: is("mode", "SCM"), color: "orange" }, { when: { ref: ref("boost"), op: "truthy" }, color: "blue" }, { color: "never" }],
+    };
+    expect(resolve(ruled, vehicle({ fuel: 10, mode: "SCM", boost: true })).color).toBe("orange");
+    expect(resolve(ruled, vehicle({ fuel: 10, mode: "NAV", boost: true })).color).toBe("blue");
+    expect(resolve(ruled, vehicle({ fuel: 10, mode: "NAV" })).color).toBe("red");
+    expect(resolve(ruled, vehicle({ fuel: 50, mode: "NAV" })).color).toBe("#abc");
+  });
+
   it("paint the caps at the ends of the track", () => {
     expect(trackGradient("to right", { color: "green", percent: 10 }, { color: "red", percent: 15 })).toBe("linear-gradient(to right, green 0 10%, var(--widget-color) 10% 85%, red 85% 100%)");
     expect(trackGradient("to top", undefined, undefined)).toBe("linear-gradient(to top, var(--widget-color) 0% 100%)");
@@ -412,5 +424,17 @@ describe("rocker switches", () => {
     const upgraded = upgradeWidget({ ...rocker, steadyProcessing: true }) as Rocker;
     expect(upgraded).not.toHaveProperty("steadyProcessing");
     expect(upgraded.switches.map((s) => s.steadyProcessing)).toEqual([true, true]);
+  });
+});
+
+describe("named values", () => {
+  const qt = { name: "qt", section: "vehicle", path: "qt", format: { scale: 100, decimals: 0, unit: "%" } };
+
+  it("reach every kind's texts: the widget's own over the layout's", () => {
+    const lamp: EdgeLamp = { id: "l", kind: "edge-lamp", position, label: "QT {qt}" };
+    const ctx = { ...vehicle({ qt: 0.42 }), values: [qt] };
+    expect(resolve(lamp, ctx).label).toBe("QT 42%");
+    expect(resolve({ ...lamp, namedValues: [{ ...qt, format: { decimals: 2 } }] }, ctx).label).toBe("QT 0.42");
+    expect(resolve({ ...lamp, namedValues: [qt] }, vehicle({ qt: 0.5 })).label).toBe("QT 50%");
   });
 });

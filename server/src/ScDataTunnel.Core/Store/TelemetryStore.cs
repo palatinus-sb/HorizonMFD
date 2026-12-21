@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 
 namespace ScDataTunnel.Core.Store;
@@ -27,9 +28,11 @@ public sealed class TelemetryStore
         string protoSource,
         int eventsBufferSize,
         TimeProvider? time = null,
-        ILogger<TelemetryStore>? logger = null)
+        ILogger<TelemetryStore>? logger = null,
+        IReadOnlyList<string[]>? revisionedFields = null)
     {
         _sectionNames = sectionNames.ToArray();
+        _revisioned = revisionedFields?.ToArray() ?? [];
         _eventsBufferSize = Math.Max(0, eventsBufferSize);
         _time = time ?? TimeProvider.System;
         _logger = logger;
@@ -38,6 +41,9 @@ public sealed class TelemetryStore
     }
 
     private string[] _sectionNames;
+
+    /// <summary>Paths of the active source's revisioned fields (section name first); replaced by <see cref="ResetSections"/>. Guarded by the lock.</summary>
+    private string[][] _revisioned;
 
     /// <summary>Section names of the active proto source; replaced by <see cref="ResetSections"/>.</summary>
     public IReadOnlyList<string> SectionNames => Volatile.Read(ref _sectionNames);
@@ -82,7 +88,7 @@ public sealed class TelemetryStore
                 // Only sections of the active source: a frame decoded by the previous source right
                 // after ResetSections would otherwise bring back a section that no longer exists.
                 if (!_sections.ContainsKey(name)) continue;
-                _sections[name] = new SectionState(value, now);
+                _sections[name] = new SectionState(CarryRevisioned(name, value), now);
                 sections.Add(name);
             }
             change = new StoreChange(sections, events);
@@ -91,6 +97,52 @@ public sealed class TelemetryStore
         if (connectionChanged is not null) Raise(ConnectionChanged, connectionChanged);
         Raise(Changed, change);
     }
+
+    /// <summary>
+    /// Revisioned fields (<see cref="Protos.RevisionedFields"/>) arrive in full only when their
+    /// revision changes; later frames carry just the revision. When the new value has the stored
+    /// one's revision but lacks fields the stored one has, the stored value is kept. A frame without
+    /// the field at all means it is gone (e.g. no contract tracked) and is taken as is.
+    /// </summary>
+    private JsonElement CarryRevisioned(string section, JsonElement value)
+    {
+        if (_revisioned.Length == 0) return value;
+        if (_sections.GetValueOrDefault(section)?.Data is not { } previous) return value;
+
+        JsonObject? root = null;
+        foreach (var path in _revisioned)
+        {
+            if (path[0] != section) continue;
+            if (!TryGetPath(value, path, out var next) || !TryGetPath(previous, path, out var old)) continue;
+            if (!SameRevision(next, old) || !LacksFieldsOf(next, old)) continue;
+
+            // Only built when something is carried; the common frame stays as decoded.
+            root ??= JsonNode.Parse(value.GetRawText())!.AsObject();
+            var parent = root;
+            for (var i = 1; i < path.Length - 1; i++) parent = parent[path[i]]!.AsObject();
+            parent[path[^1]] = JsonNode.Parse(old.GetRawText());
+        }
+        return root is null ? value : JsonSerializer.SerializeToElement(root);
+    }
+
+    /// <summary>Follows <paramref name="path"/> (after its section name) to an object.</summary>
+    private static bool TryGetPath(JsonElement element, string[] path, out JsonElement result)
+    {
+        result = element;
+        for (var i = 1; i < path.Length; i++)
+        {
+            if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty(path[i], out result)) return false;
+        }
+        return result.ValueKind == JsonValueKind.Object;
+    }
+
+    private static bool SameRevision(JsonElement next, JsonElement old) =>
+        next.TryGetProperty(Protos.RevisionedFields.RevisionField, out var a)
+        && old.TryGetProperty(Protos.RevisionedFields.RevisionField, out var b)
+        && a.GetRawText() == b.GetRawText();
+
+    private static bool LacksFieldsOf(JsonElement next, JsonElement old) =>
+        old.EnumerateObject().Any(p => !next.TryGetProperty(p.Name, out _));
 
     private List<BufferedEvent> PushEvents(JsonElement value, DateTimeOffset receivedAt)
     {
@@ -139,14 +191,15 @@ public sealed class TelemetryStore
 
     /// <summary>
     /// Switches to another proto source's sections: data of sections that still exist is kept,
-    /// new ones start empty and removed ones are dropped.
+    /// new ones start empty and removed ones are dropped. The revisioned fields are replaced too.
     /// </summary>
-    public void ResetSections(IReadOnlyList<string> sectionNames, string protoSource, Protos.ProtoBuild? build)
+    public void ResetSections(IReadOnlyList<string> sectionNames, string protoSource, Protos.ProtoBuild? build, IReadOnlyList<string[]>? revisionedFields = null)
     {
         string[] changed;
         lock (_lock)
         {
             var names = sectionNames.ToArray();
+            _revisioned = revisionedFields?.ToArray() ?? [];
             foreach (var removed in _sections.Keys.Except(names).ToArray()) _sections.Remove(removed);
             foreach (var name in names) _sections.TryAdd(name, SectionState.Empty);
             Volatile.Write(ref _sectionNames, names);

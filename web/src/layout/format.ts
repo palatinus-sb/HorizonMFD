@@ -15,10 +15,11 @@ export function withUnit(text: string, unit: string | undefined): string {
 /**
  * Formats a telemetry value for display: enum labels, then scale, decimals and unit for numbers.
  * Numbers outside `showMin`–`showMax` (by size with `showAbsolute`) show as missing. `decimals` overrides the format's own
- * (template placeholders such as `{value:0}`).
+ * (template placeholders such as `{value:0}`). Missing values show as `missingText`, else —.
  */
 export function formatValue(value: unknown, format: ValueFormat = {}, decimals?: number): string {
-  if (value === undefined || value === null) return NO_VALUE;
+  const missing = format.missingText ?? NO_VALUE;
+  if (value === undefined || value === null) return missing;
   if (typeof value === "string" && format.enumLabels && value in format.enumLabels) {
     return format.enumLabels[value];
   }
@@ -26,12 +27,12 @@ export function formatValue(value: unknown, format: ValueFormat = {}, decimals?:
   const n = typeof value === "number" || (typeof value === "string" && /^-?\d+(\.\d+)?$/.test(value)) ? toNumber(value) : undefined;
   if (n !== undefined) {
     const limited = format.showAbsolute ? Math.abs(n) : n;
-    if ((format.showMin !== undefined && limited < format.showMin) || (format.showMax !== undefined && limited > format.showMax)) return NO_VALUE;
+    if ((format.showMin !== undefined && limited < format.showMin) || (format.showMax !== undefined && limited > format.showMax)) return missing;
     const scaled = n * (format.scale ?? 1);
     const places = decimals ?? format.decimals;
     const text = places === undefined ? String(Number(scaled.toPrecision(12))) : scaled.toFixed(places);
     return withUnit(text, format.unit);
   }
-  if (typeof value === "object") return NO_VALUE;
+  if (typeof value === "object") return missing;
   return String(value);
 }

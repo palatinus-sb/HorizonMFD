@@ -60,6 +60,15 @@ describe("formatValue", () => {
     expect(formatValue({ a: 1 })).toBe(NO_VALUE);
     expect(formatValue(true)).toBe("Yes");
   });
+
+  it("shows missingText instead of the dash, also outside the limits", () => {
+    const format = { missingText: "OFF", showMin: 1 };
+    expect(formatValue(undefined, format)).toBe("OFF");
+    expect(formatValue({ a: 1 }, format)).toBe("OFF");
+    expect(formatValue(0.5, format)).toBe("OFF");
+    expect(formatValue(2, format)).toBe("2");
+    expect(formatValue(undefined, { missingText: " " })).toBe(" ");
+  });
 });
 
 describe("renderTemplate", () => {

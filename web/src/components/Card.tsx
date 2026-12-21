@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { CaretDownOutlined, CaretRightOutlined, CloseOutlined, FullscreenOutlined } from "@ant-design/icons";
+import { CaretDownOutlined, CaretRightOutlined, CloseOutlined, EyeInvisibleOutlined, FullscreenOutlined } from "@ant-design/icons";
 import { Button, Card as AntCard, Tooltip, Typography } from "antd";
 import { useState, type ReactNode } from "react";
 
@@ -39,11 +39,13 @@ interface Props {
   metaWarn?: boolean;
   fullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  /** Shows a hide button (not while fullscreen). */
+  onHide?: () => void;
   children: ReactNode;
 }
 
-/** Panel used for each telemetry section: collapsible, optionally fullscreen. */
-export function Card({ title, meta, metaWarn, fullscreen = false, onToggleFullscreen, children }: Props) {
+/** Panel used for each telemetry section: collapsible, optionally fullscreen or hidden. */
+export function Card({ title, meta, metaWarn, fullscreen = false, onToggleFullscreen, onHide, children }: Props) {
   const [collapsed, setCollapsed] = useState(false);
   const toggle = () => setCollapsed((c) => !c);
   const open = fullscreen || !collapsed;
@@ -69,6 +71,11 @@ export function Card({ title, meta, metaWarn, fullscreen = false, onToggleFullsc
             <Typography.Text type={metaWarn ? "warning" : "secondary"} style={{ fontSize: 12, marginRight: 4 }}>
               {meta}
             </Typography.Text>
+          )}
+          {onHide && !fullscreen && (
+            <Tooltip title="Hide section">
+              <Button type="text" onClick={onHide} aria-label={`Hide ${title}`} icon={<EyeInvisibleOutlined />} />
+            </Tooltip>
           )}
           {onToggleFullscreen && (
             <Tooltip title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}>

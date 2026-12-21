@@ -1,4 +1,5 @@
 import type { InputAction, Layout, Widget, WidgetKind } from "../layout/types";
+import { mergeValues } from "../layout/template";
 import type { ValueContext } from "../layout/values";
 import { annunciatorKind } from "./annunciator";
 import { gaugeKind } from "./gauge";
@@ -51,13 +52,30 @@ export function kindOf(widget: Pick<Widget, "kind">): AnyKind {
   return KINDS[widget.kind] as AnyKind;
 }
 
+/** The context a widget's texts render in: its own named values over the layout's (ctx.values). */
+export function withWidgetValues(ctx: ValueContext, widget: Widget): ValueContext {
+  const own = "namedValues" in widget ? widget.namedValues : undefined;
+  if (!own?.length) return ctx;
+  return { ...ctx, values: mergeValues(ctx.values, own) };
+}
+
 export function resolveWidget(widget: Widget, ctx: ValueContext, options: ResolveOptions = {}): Resolved {
-  return kindOf(widget).resolve(widget, ctx, options);
+  return kindOf(widget).resolve(widget, withWidgetValues(ctx, widget), options);
 }
 
 /** Whether it takes presses and sends its action. */
 export function isControl(widget: Widget): boolean {
   return kindOf(widget).control === true;
+}
+
+/** Its kind's default for square cells (KindDef.square). */
+export function kindKeepsSquare(widget: Pick<Widget, "kind">): boolean {
+  return kindOf(widget).square ?? true;
+}
+
+/** Whether it keeps square cells while the layout asks for them: its own choice, else its kind's. */
+export function keepsSquare(widget: Widget): boolean {
+  return widget.square ?? kindKeepsSquare(widget);
 }
 
 /** A name for the widget in the editor: its label, else its id. */

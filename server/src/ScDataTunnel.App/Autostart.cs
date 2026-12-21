@@ -10,12 +10,15 @@ public interface IAutostart
 
     bool IsEnabled { get; }
 
+    /// <summary>The flag the OS starts the app with, so it knows it started with the OS (no "started" notification).</summary>
+    const string StartedWithWindowsFlag = "--autostart";
+
     void SetEnabled(bool enabled);
 
     /// <summary>
     /// When enabled but pointing at an exe that no longer exists (the app was moved), point it at
-    /// this one. A different exe that still exists (e.g. an installed copy while a dev build runs)
-    /// is left alone.
+    /// this one; when pointing at this one, bring its command up to date (the autostart flag). A
+    /// different exe that still exists (e.g. an installed copy while a dev build runs) is left alone.
     /// </summary>
     void Refresh();
 }
@@ -43,7 +46,7 @@ public sealed class WindowsRunKeyAutostart(string exePath, string valueName = "S
 
     public bool IsSupported => true;
 
-    public string Command => $"\"{exePath}\"";
+    public string Command => $"\"{exePath}\" {IAutostart.StartedWithWindowsFlag}";
 
     public bool IsEnabled
     {
@@ -74,12 +77,16 @@ public sealed class WindowsRunKeyAutostart(string exePath, string valueName = "S
         approved?.DeleteValue(valueName, throwOnMissingValue: false);
     }
 
+    /// <summary>
+    /// An enabled entry is pointed at this exe when its own is gone (moved or reinstalled), and gets
+    /// this exe's current command when it is this exe (e.g. from before the autostart flag).
+    /// </summary>
     public void Refresh()
     {
         using var run = Registry.CurrentUser.OpenSubKey(_runKey, writable: true);
         if (run?.GetValue(valueName) is string current
             && !string.Equals(current, Command, StringComparison.OrdinalIgnoreCase)
-            && !File.Exists(ExeOf(current)))
+            && (!File.Exists(ExeOf(current)) || string.Equals(ExeOf(current), exePath, StringComparison.OrdinalIgnoreCase)))
         {
             run.SetValue(valueName, Command, RegistryValueKind.String);
         }

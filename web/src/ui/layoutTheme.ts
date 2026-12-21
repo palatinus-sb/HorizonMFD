@@ -16,7 +16,11 @@ export function antThemeFor(layoutTheme: Record<string, string> | undefined): Th
   // The viewer's highlight is the active color; surfaces are derived from the background by the dark algorithm.
   const active = role(layoutTheme, "active");
   const frame = role(layoutTheme, "frame");
+  const background = role(layoutTheme, "background");
   return {
+    // Not on top of the app theme: its explicit surfaces (colorBgLayout, colorBgElevated…) would win over the ones
+    // derived from the layout's background, and the page selector, tooltips and notices would stay app-navy.
+    inherit: false,
     algorithm: theme.darkAlgorithm,
     token: {
       colorPrimary: active,
@@ -25,7 +29,7 @@ export function antThemeFor(layoutTheme: Record<string, string> | undefined): Th
       colorSuccess: role(layoutTheme, "success"),
       colorWarning: role(layoutTheme, "processing"),
       colorError: role(layoutTheme, "rejected"),
-      colorBgBase: role(layoutTheme, "background"),
+      colorBgBase: background,
       colorBorder: frame,
       colorBorderSecondary: frame,
       colorTextBase: role(layoutTheme, "text"),
@@ -37,6 +41,16 @@ export function antThemeFor(layoutTheme: Record<string, string> | undefined): Th
       borderRadiusSM: RADIUS,
     },
     // The same shapes as the app (filled active color with the background as its text), in the layout's colors.
-    components: { ...CONTROL_TOKENS, Button: buttonTokens(active, role(layoutTheme, "background"), frame) },
+    components: {
+      ...CONTROL_TOKENS,
+      Button: buttonTokens(active, background, frame),
+      // The current page in the standby color (the layout's buttons' resting color), not the highlight.
+      Segmented: { itemSelectedBg: role(layoutTheme, "standby"), itemSelectedColor: background },
+    },
   };
+}
+
+/** On top of antThemeFor, for the viewer's page selector: its arrow buttons highlight in the standby color too. */
+export function pageNavTheme(layoutTheme: Record<string, string> | undefined): ThemeConfig {
+  return { components: { Button: buttonTokens(role(layoutTheme, "standby"), role(layoutTheme, "background"), role(layoutTheme, "frame")) } };
 }

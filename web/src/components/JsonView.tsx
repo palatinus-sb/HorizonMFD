@@ -1,6 +1,6 @@
 import { css, keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
-import { createContext, Fragment, use, useEffect, useState } from "react";
+import { createContext, Fragment, use, useEffect, useState, type MouseEvent } from "react";
 
 const INDENT = "  ";
 
@@ -84,59 +84,181 @@ function JsonLeaf({ value, text }: LeafProps) {
   );
 }
 
+const Note = styled.span`
+  color: #6e7681;
+  font-style: italic;
+`;
+
+// One character wide, so "▾ " takes the place of the indent's last two spaces and the columns line up.
+// Its click target reaches past it (::before): over the space after it and a bit of the indent.
+const Caret = styled.button`
+  position: relative;
+  display: inline-block;
+  width: 1ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  color: #6e7681;
+  cursor: pointer;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -2px -1ch -2px -1.5ch;
+  }
+  &:hover {
+    color: var(--ant-color-text);
+  }
+  &:focus-visible {
+    outline: 1px solid var(--ant-color-primary);
+    outline-offset: 1px;
+  }
+`;
+
+const ToggleKey = styled(Key)`
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+`;
+
+/** A node's id in the collapsed set: its key path. */
+const pathId = (path: readonly string[]) => JSON.stringify(path);
+
+function entriesOf(value: object): Array<[string, unknown]> {
+  return Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value);
+}
+
+/** A non-empty object or array: the only nodes that can collapse. */
+function isContainer(value: unknown): value is object {
+  return value !== null && typeof value === "object" && entriesOf(value).length > 0;
+}
+
+/** The ids of `value` (at `path`) and every container below it. */
+function containerIds(value: unknown, path: string[], out: string[] = []): string[] {
+  if (!isContainer(value)) return out;
+  out.push(pathId(path));
+  for (const [key, child] of entriesOf(value)) containerIds(child, [...path, key], out);
+  return out;
+}
+
+export interface CollapseState {
+  /** Ids of the collapsed nodes. */
+  collapsed: ReadonlySet<string>;
+  /** Collapses (or expands) the nodes with these ids. */
+  setCollapsed: (ids: string[], collapse: boolean) => void;
+}
+
+const CollapseContext = createContext<CollapseState | null>(null);
+
 interface NodeProps {
   value: unknown;
   depth: number;
+  path: string[];
 }
 
-function JsonNode({ value, depth }: NodeProps) {
+function JsonNode({ value, depth, path }: NodeProps) {
+  const collapse = use(CollapseContext);
+
   if (value === null || typeof value !== "object") {
     return <JsonLeaf value={value} />;
   }
 
   const isArray = Array.isArray(value);
-  const entries: Array<[string, unknown]> = isArray
-    ? (value as unknown[]).map((v, i) => [String(i), v])
-    : Object.entries(value as Record<string, unknown>);
+  const entries = entriesOf(value);
   const [open, close] = isArray ? ["[", "]"] : ["{", "}"];
 
   if (entries.length === 0) {
     return <JsonLeaf value={null} text={open + close} />;
   }
 
-  const pad = INDENT.repeat(depth + 1);
+  if (collapse?.collapsed.has(pathId(path))) {
+    const count = isArray
+      ? `${entries.length} ${entries.length === 1 ? "item" : "items"}`
+      : `${entries.length} ${entries.length === 1 ? "key" : "keys"}`;
+    return (
+      <>
+        <Punct>
+          {open}…{close}
+        </Punct>
+        <Note> {count}</Note>
+      </>
+    );
+  }
+
   return (
     <>
       <Punct>{open}</Punct>
       {"\n"}
-      {entries.map(([key, child], i) => (
-        <Fragment key={key}>
-          {pad}
-          {!isArray && (
-            <>
-              <Key>{JSON.stringify(key)}</Key>
-              <Punct>: </Punct>
-            </>
-          )}
-          <JsonNode value={child} depth={depth + 1} />
-          {i < entries.length - 1 && <Punct>,</Punct>}
-          {"\n"}
-        </Fragment>
-      ))}
+      {entries.map(([key, child], i) => {
+        const childPath = [...path, key];
+        const toggleable = collapse !== null && isContainer(child);
+        const isCollapsed = toggleable && collapse.collapsed.has(pathId(childPath));
+        // Alt+click applies to the whole subtree.
+        const toggle = (e: MouseEvent) => {
+          if (!collapse) return;
+          const ids = e.altKey ? containerIds(child, childPath) : [pathId(childPath)];
+          collapse.setCollapsed(ids, !isCollapsed);
+        };
+        return (
+          <Fragment key={key}>
+            {toggleable ? (
+              <>
+                {INDENT.repeat(depth)}
+                <Caret
+                  type="button"
+                  onClick={toggle}
+                  aria-expanded={!isCollapsed}
+                  aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${key}`}
+                  title="Alt+click: the whole subtree"
+                >
+                  {isCollapsed ? "▸" : "▾"}
+                </Caret>{" "}
+              </>
+            ) : (
+              INDENT.repeat(depth + 1)
+            )}
+            {!isArray && (
+              <>
+                {toggleable ? (
+                  <ToggleKey onClick={toggle}>{JSON.stringify(key)}</ToggleKey>
+                ) : (
+                  <Key>{JSON.stringify(key)}</Key>
+                )}
+                <Punct>: </Punct>
+              </>
+            )}
+            <JsonNode value={child} depth={depth + 1} path={childPath} />
+            {i < entries.length - 1 && <Punct>,</Punct>}
+            {"\n"}
+          </Fragment>
+        );
+      })}
       {INDENT.repeat(depth)}
       <Punct>{close}</Punct>
     </>
   );
 }
 
+interface ViewProps {
+  value: Json | unknown;
+  /** Makes objects and arrays below the root collapsible; the state is kept by the caller. */
+  collapse?: CollapseState;
+}
+
 /** JSON pretty-printer (same layout as JSON.stringify(v, null, 2)) with per-value change highlighting. */
-export function JsonView({ value }: { value: Json | unknown }) {
+export function JsonView({ value, collapse }: ViewProps) {
   // Flip to "live" after the first commit so the initial render does not flash everything.
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
   return (
     <LiveContext value={live}>
-      <JsonNode value={value} depth={0} />
+      <CollapseContext value={collapse ?? null}>
+        <JsonNode value={value} depth={0} path={[]} />
+      </CollapseContext>
     </LiveContext>
   );
 }

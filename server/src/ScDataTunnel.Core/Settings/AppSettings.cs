@@ -73,4 +73,10 @@ public sealed record AppSettings
 
     /// <summary>Check GitHub Releases for updates (installed copies only; dev builds never update).</summary>
     public bool CheckForUpdates { get; init; } = true;
+
+    /// <summary>
+    /// A Windows notification when the tray app starts, so a launch shows it worked (never when it
+    /// starts with Windows). Only read at launch.
+    /// </summary>
+    public bool NotifyOnStart { get; init; } = true;
 }

@@ -21,6 +21,14 @@ describe("squareCells", () => {
     expect(cellStyle(widget(1, 0, 2, 2), resolved, square)).toMatchObject({ width: 128, height: 128, justifySelf: "center", alignSelf: "center" });
     expect(cellStyle(widget(0, 0, 1, 1), resolved, null)).not.toHaveProperty("width");
   });
+
+  it("lets screens and texts fill their area, and each widget override its kind", () => {
+    const square = squareCells({ width: 444, height: 148 }, gutters, true);
+    const memo = { ...widget(1, 0, 2, 2), kind: "memo" } as Widget;
+    expect(cellStyle(memo, resolved, square)).not.toHaveProperty("width");
+    expect(cellStyle({ ...memo, square: true }, resolved, square)).toMatchObject({ width: 128, height: 128 });
+    expect(cellStyle({ ...widget(1, 0, 2, 2), square: false }, resolved, square)).not.toHaveProperty("width");
+  });
 });
 
 describe("cellStyle fonts", () => {

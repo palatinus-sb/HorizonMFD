@@ -25,6 +25,8 @@ export interface Layout {
   squareCells?: boolean;
   /** The text widgets draw with; each text widget can override it (Texted). See fonts.ts. */
   font?: TextFont;
+  /** Named values every widget's texts can show as `{name}`; a widget's own value of the same name wins. */
+  namedValues?: NamedValue[];
 }
 
 /** A font for widget text: a CSS font-family and a size relative to each widget's own sizes. */
@@ -59,6 +61,11 @@ export interface Page {
   /** Visual frames behind widgets. */
   groups: Group[];
   widgets: Widget[];
+  /**
+   * The viewer switches to this page when this turns true: once per change, so it can still be left by
+   * hand while it stays true. When several pages' conditions turn true together, the first page wins.
+   */
+  showWhen?: Condition;
 }
 
 export interface Cell {
@@ -77,10 +84,20 @@ export interface Cell {
 interface WidgetBase {
   id: string;
   position: Cell;
+  /**
+   * While the layout keeps square cells (Layout.squareCells): true keeps this widget square, false
+   * lets it fill its area. Default: its kind's (widgets/kind.ts, KindDef.square).
+   */
+  square?: boolean;
+}
+
+/** Widgets with template text: named values their texts can show as `{name}` (over the layout's). */
+interface Templated {
+  namedValues?: NamedValue[];
 }
 
 /** Widgets that draw text: their own font over the layout's. */
-interface Texted {
+interface Texted extends Templated {
   font?: TextFont;
 }
 
@@ -283,7 +300,7 @@ export interface Memo extends WidgetBase, Texted {
 }
 
 /** A 2-line character LCD. */
-export interface Lcd extends WidgetBase {
+export interface Lcd extends WidgetBase, Templated {
   kind: "lcd";
   lines: [string, string];
   /**
@@ -325,14 +342,23 @@ export interface Gauge extends WidgetBase, Texted {
   endCap?: GaugeCap;
   /** A line across the track at the value. */
   marker?: boolean;
-  showValue?: "none" | "inside" | "end";
+  /** `label`: on the label's line, above the track (horizontal only; vertical shows it at the end). */
+  showValue?: "none" | "inside" | "end" | "label";
   /** Animate the fill between values and calm the number. Default on; stored only as `false`. */
   smooth?: boolean;
-  /** The body, when no zone applies. Default: the theme's active color. */
+  /** The body, when no rule or zone applies. Default: the theme's active color. */
   color?: string;
+  /** Body colors by condition, checked in order; the first that matches wins over zones and `color`. */
+  colorWhen?: ColorRule[];
 }
 
-/** One line of text: fixed (with placeholders) or, with `source`, a value from telemetry. */
+/** A color used while its condition matches; never without one. */
+export interface ColorRule {
+  when?: Condition;
+  color: string;
+}
+
+/** A text: fixed (with placeholders) or, with `source`, a value from telemetry; one line unless it wraps. */
 export interface Label extends WidgetBase, Texted {
   kind: "label";
   text: string;
@@ -342,6 +368,10 @@ export interface Label extends WidgetBase, Texted {
   valign?: VerticalAlign;
   size?: "s" | "m" | "l" | "xl";
   color?: string;
+  /** Breaks the text onto more lines (and at line breaks) instead of cutting it short. */
+  wrap?: boolean;
+  /** Shrinks the text (down to 30 %) until it fits its cell. */
+  fit?: boolean;
 }
 
 export type Widget = TouchButton | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label;
@@ -394,6 +424,8 @@ export interface ValueFormat {
    * like vertical speed, `showMin: 1` hides −1…1 and `showMax: 1000` hides beyond ±1000.
    */
   showAbsolute?: boolean;
+  /** Shown instead of — when the value is missing or outside `showMin`/`showMax` (a space shows nothing). */
+  missingText?: string;
 }
 
 export interface Zone {
@@ -408,6 +440,14 @@ export interface DataBinding extends ValueRef {
   range?: { min: number; max: number | ValueRef };
   /** In raw (unscaled) units, like `range`. */
   zones?: Zone[];
+}
+
+/**
+ * A value with a name, for templates: `{name}` (or `{name:N}` for N decimals) shows it with its format.
+ * Names start with a letter and have letters, digits and _ (NAMED_VALUE_NAME); `value` is the widget's own binding.
+ */
+export interface NamedValue extends DataBinding {
+  name: string;
 }
 
 /**

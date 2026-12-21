@@ -1,8 +1,9 @@
 import styled from "@emotion/styled";
-import { DeleteOutlined, EditOutlined, LeftOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, LeftOutlined, PlusOutlined, RightOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { App, Button, Input, Tooltip, type InputRef } from "antd";
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from "react";
 import type { Layout } from "../layout/types";
+import { describeCondition } from "./conditions";
 import { addPage, deletePage, movePage, renamePage } from "./ops";
 import { useEditor } from "./store";
 
@@ -103,7 +104,8 @@ export function PageTabs({ layout, pageId }: Props) {
             aria-current={p.id === pageId ? "page" : undefined}
             onClick={pick}
             onDoubleClick={startRename}
-            title="Double-click to rename"
+            icon={p.showWhen ? <ThunderboltOutlined aria-label="Switches here by itself" /> : undefined}
+            title={p.showWhen ? `The viewer switches here when ${describeCondition(p.showWhen)}. Double-click to rename` : "Double-click to rename"}
           >
             {p.name}
           </Button>

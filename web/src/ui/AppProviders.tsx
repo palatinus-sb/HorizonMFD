@@ -6,7 +6,7 @@ import { appTheme } from "./theme";
 
 /**
  * The app's antd theme, plus antd's App, which gives `App.useApp()` (modal.confirm, message) a themed context.
- * Wraps every page; the viewer and editor nest their own ConfigProvider for the layout-themed toolbars.
+ * Wraps every page; the viewer nests its own ConfigProvider (not on top of this one) for its layout-themed toolbar.
  */
 export function AppProviders({ children }: { children: ReactNode }) {
   return (

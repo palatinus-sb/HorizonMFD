@@ -1,5 +1,6 @@
 import styled from "@emotion/styled";
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type PointerEvent } from "react";
+import { Dropdown } from "antd";
+import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
 import { fitBox } from "../layout/fit";
 import { contains, groupOf, isGroupDisabled, widgetsInGroup } from "../layout/groups";
 import type { Resolved } from "../widgets/kind";
@@ -11,6 +12,7 @@ import type { Cell, Group, Layout, Page, Widget, WidgetKind } from "../layout/ty
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
 import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
+import { useCanvasMenu, type MenuTarget } from "./CanvasMenu";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
 import { MODE_COLORS, panelMode } from "./modes";
 import { groupFits, isFree, moveSelection, NEW_GROUP_SIZE, placeGroup, selectionBox } from "./ops";
@@ -334,6 +336,31 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   };
   const cancel = () => setDrag(null);
 
+  // Right-click: the menu for what is under the pointer, selected first (as a click would) unless
+  // it's already part of the selection.
+  const [menuTarget, setMenuTarget] = useState<MenuTarget | null>(null);
+  const onContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    const point = pointCell(e.clientX, e.clientY);
+    const cell = { x: point.col, y: point.row, w: 1, h: 1 };
+    const id = target.closest<HTMLElement>("[data-widget-id]")?.dataset.widgetId;
+    const widget = id ? page.widgets.find((w) => w.id === id) : undefined;
+    if (widget) {
+      if (!selectedWidgets.includes(widget.id)) onSelect(widget.id);
+      setMenuTarget({ kind: "widget", cell });
+      return;
+    }
+    const group = page.groups.find((g) => contains(g.position, cell));
+    if (group) {
+      if (selectedGroupId !== group.id && !multiGroups.includes(group.id)) onSelectGroup(group.id);
+      setMenuTarget({ kind: "group", cell });
+      return;
+    }
+    onSelect(null);
+    setMenuTarget({ kind: "cell", cell });
+  };
+  const menu = useCanvasMenu({ layout, page, selection, target: menuTarget, onAddGroup });
+
   // Escape drops a drag in progress.
   useEffect(() => {
     if (!drag) return;
@@ -423,68 +450,71 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
       style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font), "--mode-color": MODE_COLORS[mode] } as CSSProperties}
       onDragOver={onDragOver} onDragLeave={onDragLeave} onDrop={onDrop}>
       {size.width > 0 && (
-        <Box
-          ref={boxRef}
-          style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
-          data-page-id={page.id}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={cancel}
-          onLostPointerCapture={cancel}
-        >
-          <Layer style={gridStyle} aria-hidden>
-            {Array.from({ length: columns * rows }, (_, i) => (
-              <CellOutline key={i} style={area(cellAtIndex(i, columns))} />
-            ))}
-          </Layer>
-          <Layer style={gridStyle} aria-hidden>
-            {page.groups.map((g) => (
-              <EditGroup
-                key={g.id}
-                {...groupFrameProps(g)}
-                data-disabled={groupStates.get(g.id) ?? false}
-                data-selected={g.id === selectedGroupId || multiGroups.includes(g.id)}
-                data-dragging={moving.has(g.id) || undefined}
-              >
-                {g.title && <span>{g.title}</span>}
-              </EditGroup>
-            ))}
-          </Layer>
-          <Layer style={gridStyle} role="listbox" aria-label={`Widgets on ${page.name}`} aria-multiselectable>
-            {resolved.map(({ widget, resolved: r }) => {
-              const selected = selectedWidgets.includes(widget.id);
-              return (
-                <EditorWidget
-                  key={widget.id}
-                  widget={widget}
-                  resolved={r}
-                  selected={selected}
-                  dim={dimmed(widget.id)}
-                  handles={selected && selectedWidgets.length === 1}
-                  dragging={moving.has(widget.id)}
-                  square={square}
-                />
-              );
-            })}
-          </Layer>
-          {selectedGroup && (
-            <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
-              <GroupOutline style={frameStyle(selectedGroup)}>
-                {HANDLES.map((h) => (
-                  <HandleDot key={h.key} data-group-handle={h.key} style={{ left: `${h.left}%`, top: `${h.top}%`, cursor: h.cursor }} />
-                ))}
-              </GroupOutline>
-            </Layer>
-          )}
-          {ghosts.length > 0 && (
-            <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
-              {ghosts.map((g) => (
-                <Ghost key={g.key} data-ok={ghostOk} data-kind={g.kind} style={ghostStyle(g)} />
+        <Dropdown menu={menu} trigger={["contextMenu"]}>
+          <Box
+            ref={boxRef}
+            style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+            data-page-id={page.id}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={cancel}
+            onLostPointerCapture={cancel}
+            onContextMenuCapture={onContextMenu}
+          >
+            <Layer style={gridStyle} aria-hidden>
+              {Array.from({ length: columns * rows }, (_, i) => (
+                <CellOutline key={i} style={area(cellAtIndex(i, columns))} />
               ))}
             </Layer>
-          )}
-        </Box>
+            <Layer style={gridStyle} aria-hidden>
+              {page.groups.map((g) => (
+                <EditGroup
+                  key={g.id}
+                  {...groupFrameProps(g)}
+                  data-disabled={groupStates.get(g.id) ?? false}
+                  data-selected={g.id === selectedGroupId || multiGroups.includes(g.id)}
+                  data-dragging={moving.has(g.id) || undefined}
+                >
+                  {g.title && <span>{g.title}</span>}
+                </EditGroup>
+              ))}
+            </Layer>
+            <Layer style={gridStyle} role="listbox" aria-label={`Widgets on ${page.name}`} aria-multiselectable>
+              {resolved.map(({ widget, resolved: r }) => {
+                const selected = selectedWidgets.includes(widget.id);
+                return (
+                  <EditorWidget
+                    key={widget.id}
+                    widget={widget}
+                    resolved={r}
+                    selected={selected}
+                    dim={dimmed(widget.id)}
+                    handles={selected && selectedWidgets.length === 1}
+                    dragging={moving.has(widget.id)}
+                    square={square}
+                  />
+                );
+              })}
+            </Layer>
+            {selectedGroup && (
+              <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
+                <GroupOutline style={frameStyle(selectedGroup)}>
+                  {HANDLES.map((h) => (
+                    <HandleDot key={h.key} data-group-handle={h.key} style={{ left: `${h.left}%`, top: `${h.top}%`, cursor: h.cursor }} />
+                  ))}
+                </GroupOutline>
+              </Layer>
+            )}
+            {ghosts.length > 0 && (
+              <Layer style={{ ...gridStyle, pointerEvents: "none" }} aria-hidden>
+                {ghosts.map((g) => (
+                  <Ghost key={g.key} data-ok={ghostOk} data-kind={g.kind} style={ghostStyle(g)} />
+                ))}
+              </Layer>
+            )}
+          </Box>
+        </Dropdown>
       )}
     </Stage>
   );

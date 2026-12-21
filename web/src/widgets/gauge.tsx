@@ -1,10 +1,12 @@
 import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
 import { MONO_FAMILY } from "../layout/fonts";
+import { ruleColor } from "../layout/conditions";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { Gauge, GaugeCap } from "../layout/types";
 import { CheckField, Hint, NumberField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
+import { ColorRulesFields } from "../editor/ColorRulesFields";
 import { ColorRow, SmoothField, TemplateRow, ValueSection } from "../editor/fields";
 import { fitPx, fitText, Sub } from "./parts";
 import { useThrottled } from "./useThrottled";
@@ -51,6 +53,27 @@ const Line = styled.div<{ vertical: boolean }>`
   ${(p) => (p.vertical ? "flex: 1; min-height: 0;" : "")}
 `;
 
+/** The label and the number on one line above the track: apart, or the number centered without a label. */
+const Header = styled.div`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: ${fitPx(8)};
+  min-width: 0;
+  &[data-centered="true"] {
+    justify-content: center;
+  }
+  & > :first-of-type:not(:last-child) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & > :last-child {
+    flex: none;
+  }
+`;
+
 const Track = styled.div<{ vertical: boolean }>`
   position: relative;
   flex: 1;
@@ -74,6 +97,12 @@ const Value = styled.span`
   font-variant-numeric: tabular-nums;
   /* Monospace numbers, unless the widget has a font of its own. */
   font-family: var(--widget-font, ${MONO_FAMILY});
+  white-space: nowrap;
+`;
+
+/** The number on the label's line: in the label's size, color and font, with even-width digits. */
+const HeaderValue = styled(Sub)`
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 `;
 
@@ -118,10 +147,20 @@ function GaugeView({ widget, resolved }: RendererProps<Gauge, GaugeResolved>) {
   const paint: CSSProperties = { background: trackGradient(direction, widget.startCap, widget.endCap), mask, WebkitMask: mask };
   const glide = smooth ? `${GLIDE_MS}ms linear` : "0s";
   const side = vertical ? (reverse ? "top" : "bottom") : reverse ? "right" : "left";
-  const showValue = widget.showValue ?? "none";
+  const chosen = widget.showValue ?? "none";
+  // On the label's line only across; a vertical gauge shows it at the end instead.
+  const showValue = chosen === "label" && vertical ? "end" : chosen;
+  const header = showValue === "label" && value !== undefined;
   return (
     <Box vertical={vertical}>
-      {resolved.label && <Sub>{resolved.label}</Sub>}
+      {header ? (
+        <Header data-centered={!resolved.label || undefined}>
+          {resolved.label && <Sub>{resolved.label}</Sub>}
+          <HeaderValue>{value}</HeaderValue>
+        </Header>
+      ) : (
+        resolved.label && <Sub>{resolved.label}</Sub>
+      )}
       <Line vertical={vertical}>
         <Track vertical={vertical} aria-hidden>
           <Layer style={{ ...paint, opacity: 0.22 }} />
@@ -148,6 +187,7 @@ const SHOW_VALUE: Option<NonNullable<Gauge["showValue"]>>[] = [
   { value: "none", label: "No number" },
   { value: "inside", label: "On the track" },
   { value: "end", label: "After the track" },
+  { value: "label", label: "On the label's line" },
 ];
 
 const DEFAULT_CAPS = { startCap: { color: "#3dd68c", percent: 10 }, endCap: { color: "#f85149", percent: 15 } } as const;
@@ -176,7 +216,26 @@ function CapSection({ title, cap, fallback, theme, onChange }: CapProps) {
 }
 
 function GaugeData({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
-  return <ValueSection value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} ranged />;
+  return (
+    <>
+      <ValueSection value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} ranged />
+      <ColorRulesFields
+        title="Body color by condition"
+        hint="Checked in order: the first rule that matches colors the body, before the zones and the Body color (Look tab). The caps and texts keep theirs."
+        rules={widget.colorWhen}
+        newColor={themeRef("rejected")}
+        ctx={ctx}
+        theme={theme}
+        onChange={(colorWhen, field) => onPatch({ colorWhen }, `colorWhen.${field}`)}
+      />
+    </>
+  );
+}
+
+/** The number's place as the editor offers it: a vertical gauge shows "On the label's line" at the end. */
+function showValueChoice(widget: Gauge): NonNullable<Gauge["showValue"]> {
+  const chosen = widget.showValue ?? "none";
+  return chosen === "label" && widget.orientation === "vertical" ? "end" : chosen;
 }
 
 function GaugeLook({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
@@ -188,11 +247,11 @@ function GaugeLook({ widget, ctx, theme, onPatch }: EditorProps<Gauge>) {
         <Row label="Direction">{(id) => <SelectField id={id} value={widget.orientation} options={ORIENTATIONS} onChange={(orientation) => onPatch({ orientation }, "orientation")} />}</Row>
         <Row label="Pattern">{(id) => <SelectField id={id} value={widget.pattern ?? "lines"} options={PATTERNS} onChange={(pattern) => onPatch({ pattern }, "pattern")} />}</Row>
         <CheckField checked={widget.marker ?? false} onChange={(on) => onPatch({ marker: on || undefined }, "marker")} label="Line at the value" />
-        <Row label="Number">{(id) => <SelectField id={id} value={widget.showValue ?? "none"} options={SHOW_VALUE} onChange={(showValue) => onPatch({ showValue: showValue === "none" ? undefined : showValue }, "showValue")} />}</Row>
+        <Row label="Number">{(id) => <SelectField id={id} value={showValueChoice(widget)} options={widget.orientation === "vertical" ? SHOW_VALUE.filter((o) => o.value !== "label") : SHOW_VALUE} onChange={(showValue) => onPatch({ showValue: showValue === "none" ? undefined : showValue }, "showValue")} />}</Row>
         <CheckField checked={widget.reverse ?? false} onChange={(on) => onPatch({ reverse: on || undefined }, "reverse")} label="Fill from the other end" />
         <SmoothField value={widget.smooth} onChange={(smooth) => onPatch({ smooth }, "smooth")} label="Smooth changes (glide between values, calm the number)" />
         <ColorRow label="Body" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={themeRef("active")} />
-        <Hint>Zones (Data tab) color the body while the value is in them.</Hint>
+        <Hint>Color rules and zones (Data tab) color the body while they apply.</Hint>
       </PanelSection>
       <CapSection title="Start cap (where the fill begins)" cap={widget.startCap} fallback={DEFAULT_CAPS.startCap} theme={theme} onChange={(startCap) => onPatch({ startCap }, "startCap")} />
       <CapSection title="End cap" cap={widget.endCap} fallback={DEFAULT_CAPS.endCap} theme={theme} onChange={(endCap) => onPatch({ endCap }, "endCap")} />
@@ -213,6 +272,7 @@ export const gaugeKind = defineKind<Gauge, GaugeResolved>({
   label: "Gauge",
   hint: "A value as a fill along a track",
   group: "readouts",
+  square: false,
   text: "sans",
   size: { w: 3, h: 1 },
   create: () => ({ orientation: "horizontal", pattern: "lines", marker: true }),
@@ -220,7 +280,7 @@ export const gaugeKind = defineKind<Gauge, GaugeResolved>({
   resolve: (w, ctx, o) => {
     const v = boundValue(w.value, ctx);
     return {
-      ...base("idle", o, { color: v?.zoneColor ?? w.color ?? themeRef("active") }),
+      ...base("idle", o, { color: ruleColor(w.colorWhen, ctx) ?? v?.zoneColor ?? w.color ?? themeRef("active") }),
       label: w.label === undefined ? undefined : renderTemplate(w.label, ctx, w.value),
       value: v?.text,
       fraction: v?.fraction,

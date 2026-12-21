@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { childrenOf, fieldAt, searchFields, sectionNodes, type Schema, type SchemaField } from "./schema";
+import { childrenOf, fieldAt, indexesInPath, itemHint, listIndexes, MAX_LIST_ITEMS, searchFields, sectionNodes, type Schema, type SchemaField } from "./schema";
 
 function f(name: string, type: string, extra: Partial<SchemaField> = {}): SchemaField {
   const jsonType: SchemaField["jsonType"] =
@@ -76,5 +76,53 @@ describe("searchFields", () => {
   it("stops at the limits", () => {
     expect(searchFields(schema, "seats", { limit: 1 })).toHaveLength(1);
     expect(searchFields(schema, "seats", { maxNodes: 3 })).toEqual([]);
+  });
+});
+
+describe("list items", () => {
+  it("shows the items asked for, sorted and once each", () => {
+    const vehicle = sectionNodes(schema)[0];
+    const doors = childrenOf(schema, vehicle)[2];
+    expect(childrenOf(schema, doors, [3, 0, 3]).map((n) => [n.label, n.path])).toEqual([
+      ["[0]", "doors.0"],
+      ["[3]", "doors.3"],
+    ]);
+    expect(fieldAt(schema, "vehicle", "doors.3.open")?.kind).toBe("boolean");
+  });
+
+  it("types the items of scalar lists by their proto type (their jsonType is 'array')", () => {
+    const shields: Schema = {
+      ...schema,
+      sections: { s: "t.Shields" },
+      messages: { "t.Shields": { fields: [f("faces", "float", { repeated: true }), f("flags", "bool", { repeated: true }), f("ids", "uint64", { repeated: true })] } },
+    };
+    expect(fieldAt(shields, "s", "faces.0")?.kind).toBe("number");
+    expect(fieldAt(shields, "s", "flags.1")?.kind).toBe("boolean");
+    expect(fieldAt(shields, "s", "ids.0")?.kind).toBe("number");
+    const faces = childrenOf(shields, sectionNodes(shields)[0])[0];
+    expect(childrenOf(shields, faces, [0, 1]).map((n) => n.kind)).toEqual(["number", "number"]);
+  });
+
+  it("lists a live list's items, at least the first, plus the extra ones", () => {
+    expect(listIndexes(undefined)).toEqual([0]);
+    expect(listIndexes([])).toEqual([0]);
+    expect(listIndexes(["a", "b", "c"])).toEqual([0, 1, 2]);
+    expect(listIndexes(["a"], [5, 0, -1, 1.5])).toEqual([0, 5]);
+    expect(listIndexes(new Array(200).fill(0))).toHaveLength(MAX_LIST_ITEMS);
+  });
+
+  it("finds the indexes in a path", () => {
+    expect([...indexesInPath("doors.2.seats.1.open")]).toEqual([
+      ["doors", 2],
+      ["doors.2.seats", 1],
+    ]);
+    expect(indexesInPath("speed").size).toBe(0);
+  });
+
+  it("names an item by its name, label or id", () => {
+    expect(itemHint({ name: "Laser S3", id: 4 })).toBe("Laser S3");
+    expect(itemHint({ id: 4 })).toBe("4");
+    expect(itemHint({ open: true })).toBeUndefined();
+    expect(itemHint(3)).toBeUndefined();
   });
 });

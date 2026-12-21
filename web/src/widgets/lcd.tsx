@@ -235,6 +235,7 @@ export const lcdKind = defineKind<Lcd, LcdResolved>({
   label: "Character LCD",
   hint: "Two lines of dot-matrix text",
   group: "readouts",
+  square: false,
   size: { w: 2, h: 1 },
   create: () => ({ lines: ["LINE 1", "LINE 2"] }),
   name: (w) => w.lines[0],

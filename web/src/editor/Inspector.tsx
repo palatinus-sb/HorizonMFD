@@ -1,18 +1,22 @@
 import styled from "@emotion/styled";
+import { App } from "antd";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { groupOf, isGroupDisabled } from "../layout/groups";
 import { effectiveTheme } from "../layout/presets";
 import type { InputAction, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { isControl, kindOf, widgetName } from "../widgets/registry";
+import { isControl, kindKeepsSquare, kindOf, widgetName, withWidgetValues } from "../widgets/registry";
 import { ActionPanel } from "./ActionPanel";
 import { FONT_SIZE, layoutFamilyName } from "../layout/fonts";
-import { Hint, PanelButton, PanelSection } from "./controls";
+import { Hint, PanelButton, PanelSection, Row, SelectField } from "./controls";
 import { FontFields } from "./FontFields";
 import { GroupPanel, MultiPanel } from "./GroupPanel";
 import { LayoutGeneral, LayoutStyle } from "./LayoutPanel";
 import { MODE_COLORS, type PanelMode } from "./modes";
-import { deleteGroup, deleteWidget, duplicateWidget, updateWidget } from "./ops";
+import { NamedValuesSection, type NamedValuesEdits } from "./NamedValuesSection";
+import { deleteSelection, duplicateSelected } from "./commands";
+import { deleteGroup, renameWidgetValue, updateWidget } from "./ops";
+import { PagePanel } from "./PagePanel";
 import { PanelHeader, PanelTabs } from "./PanelHeader";
 import { StateStrip } from "./StateStrip";
 import { selectedGroup, selectedGroupIds, selectedIds, selectedWidget, useEditor } from "./store";
@@ -44,7 +48,7 @@ function ModeAside({ mode, label, children }: { mode: PanelMode; label: string; 
 }
 
 type Tab = "look" | "data" | "action";
-type LayoutTab = "general" | "style";
+type LayoutTab = "general" | "style" | "page";
 
 interface Props {
   layout: Layout;
@@ -55,7 +59,7 @@ interface Props {
 /**
  * The side panel: the selected widget's settings in tabs (Look: how it's drawn; Data: what it reads
  * from the game and when its states apply; Action: what a control sends), a selected group's, a
- * multi-selection's, or the layout's when nothing is selected (General and Style). Each mode has its
+ * multi-selection's, or the layout's when nothing is selected (General, Style, and Page for the page shown). Each mode has its
  * own header color, so it's clear what a change goes to.
  */
 export function Inspector({ layout, page, ctx }: Props) {
@@ -65,6 +69,7 @@ export function Inspector({ layout, page, ctx }: Props) {
   const groupIds = useEditor(selectedGroupIds);
   const apply = useEditor((s) => s.apply);
   const select = useEditor((s) => s.select);
+  const { message } = App.useApp();
   const [tab, setTab] = useState<Tab>("look");
   const [layoutTab, setLayoutTab] = useState<LayoutTab>("general");
 
@@ -73,18 +78,10 @@ export function Inspector({ layout, page, ctx }: Props) {
   const id = widget?.id;
   const onPatch = (patch: object, field: string) => id && apply((l) => updateWidget(l, id, patch), `${id}:${field}`);
   const duplicate = () => {
-    if (!id) return;
-    const result = duplicateWidget(useEditor.getState().layout!, id);
-    if (result) {
-      apply(() => result.layout);
-      select(result.id);
-    }
+    const problem = duplicateSelected();
+    if (problem) void message.warning(problem);
   };
-  const remove = () => {
-    if (!id) return;
-    apply((l) => deleteWidget(l, id));
-    select(null);
-  };
+  const remove = deleteSelection;
   const deselect = () => select(null);
   const owner = widget ? groupOf(widget, page.groups) : undefined;
   const groupDisabled = owner ? isGroupDisabled(owner, ctx) : false;
@@ -140,11 +137,13 @@ export function Inspector({ layout, page, ctx }: Props) {
           items={[
             { key: "general", label: "General" },
             { key: "style", label: "Style" },
+            { key: "page", label: "Page" },
           ]}
         />
         <Scroll>
-          {layoutTab === "general" && <LayoutGeneral layout={layout} apply={apply} />}
+          {layoutTab === "general" && <LayoutGeneral layout={layout} ctx={ctx} apply={apply} />}
           {layoutTab === "style" && <LayoutStyle layout={layout} ctx={ctx} apply={apply} />}
+          {layoutTab === "page" && <PagePanel layout={layout} page={page} ctx={ctx} apply={apply} />}
         </Scroll>
       </ModeAside>
     );
@@ -153,10 +152,24 @@ export function Inspector({ layout, page, ctx }: Props) {
   const kind = kindOf(widget);
   const control = isControl(widget);
   const DataEditor = kind.DataEditor;
+  // Widgets with texts have named values for them (Data tab), even those with nothing else to read.
+  const templated = kind.text !== undefined || widget.kind === "lcd";
+  const hasData = DataEditor !== undefined || templated;
   // The tab stays as chosen from widget to widget, unless this one doesn't have it.
-  const shown: Tab = (tab === "action" && !control) || (tab === "data" && !DataEditor) ? "look" : tab;
+  const shown: Tab = (tab === "action" && !control) || (tab === "data" && !hasData) ? "look" : tab;
   const LookEditor = kind.LookEditor;
   const theme = effectiveTheme(layout, ctx);
+  // Its texts' previews show its own values over the layout's.
+  const wctx = withWidgetValues(ctx, widget);
+  const widgetId = widget.id;
+  const valueEdits: NamedValuesEdits = {
+    onChange: (namedValues, field) => onPatch({ namedValues }, field),
+    onRename: (from, to, values) =>
+      apply((l) => {
+        const renamed = renameWidgetValue(l, widgetId, from, to);
+        return values ? updateWidget(renamed, widgetId, { namedValues: values }) : renamed;
+      }),
+  };
 
   return (
     <ModeAside mode="widget" label="Widget settings">
@@ -175,13 +188,13 @@ export function Inspector({ layout, page, ctx }: Props) {
         onChange={onTab}
         items={[
           { key: "look", label: "Look" },
-          ...(DataEditor ? [{ key: "data", label: "Data" }] : []),
+          ...(hasData ? [{ key: "data", label: "Data" }] : []),
           ...(control ? [{ key: "action", label: "Action" }] : []),
         ]}
       />
       {kind.states && <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />}
       <Scroll>
-        {shown === "look" && <LookEditor key={widget.id} widget={widget} ctx={ctx} theme={theme} onPatch={onPatch} />}
+        {shown === "look" && <LookEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {shown === "look" && kind.text && (
           <PanelSection>
             <h3>Text</h3>
@@ -195,8 +208,42 @@ export function Inspector({ layout, page, ctx }: Props) {
             <Hint>Leave empty to use the layout's text settings{kind.text === "mono" ? " (its size; this widget keeps a monospace font)" : ""}.</Hint>
           </PanelSection>
         )}
-        {shown === "data" && DataEditor && <DataEditor key={widget.id} widget={widget} ctx={ctx} theme={theme} onPatch={onPatch} />}
-        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={ctx} theme={theme} onPatch={onPatch} />}
+        {shown === "look" && layout.squareCells && (
+          <PanelSection>
+            <h3>Cell</h3>
+            <Row label="Shape">
+              {(rowId) => (
+                <SelectField
+                  id={rowId}
+                  value={widget.square === undefined ? "default" : widget.square ? "square" : "fill"}
+                  options={[
+                    { value: "default", label: `Default (${kindKeepsSquare(widget) ? "square" : "fill"})` },
+                    { value: "square", label: "Square" },
+                    { value: "fill", label: "Fill its area" },
+                  ]}
+                  onChange={(shape) => onPatch({ square: shape === "default" ? undefined : shape === "square" }, "square")}
+                />
+              )}
+            </Row>
+            <Hint>The layout keeps square cells (General: Square buttons). Square keeps this widget square and centered; fill stretches it over its whole area.</Hint>
+          </PanelSection>
+        )}
+        {shown === "data" && DataEditor && <DataEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
+        {shown === "data" && templated && (
+          <NamedValuesSection
+            key={`values:${widget.id}`}
+            values={"namedValues" in widget ? widget.namedValues : undefined}
+            ctx={wctx}
+            hint={
+              <>
+                Show one in this widget's texts as <code>{"{name}"}</code> (<code>{"{name:1}"}</code> for 1 decimal), written as set here. The layout's values (layout settings, General) work too;
+                one here with the same name wins.
+              </>
+            }
+            {...valueEdits}
+          />
+        )}
+        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {/* New controls have no `action` key yet: the panel is where they get one. */}
         {shown === "action" && !kind.ActionEditor && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
       </Scroll>

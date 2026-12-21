@@ -3,7 +3,8 @@ import { contains, widgetsInGroup } from "../layout/groups";
 import type { ThemePreset } from "../layout/presets";
 import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef } from "../layout/theme";
 import { cleanFont } from "../layout/fonts";
-import type { Cell, GridSize, Group, Layout, Page, TextFont, ToggleState, Widget, WidgetKind } from "../layout/types";
+import { renamePlaceholders } from "../layout/template";
+import type { Cell, Condition, GridSize, Group, Layout, NamedValue, Page, TextFont, ToggleState, Widget, WidgetKind } from "../layout/types";
 import { KINDS, widgetName } from "../widgets/registry";
 
 // Edits to a layout, as pure functions: each returns a new layout and never changes its input. An
@@ -151,6 +152,11 @@ export function renamePage(layout: Layout, pageId: string, name: string): Layout
   const trimmed = name.trim();
   if (!trimmed) return layout;
   return mapPage(layout, pageId, (p) => (p.name === trimmed ? p : { ...p, name: trimmed }));
+}
+
+/** Sets (or, with undefined, removes) the condition that switches the viewer to a page. */
+export function setPageShowWhen(layout: Layout, pageId: string, showWhen: Condition | undefined): Layout {
+  return mapPage(layout, pageId, (p) => (p.showWhen === showWhen ? p : withPatch(p, { showWhen })));
 }
 
 /** Moves a page one place left (-1) or right (1). */
@@ -457,4 +463,159 @@ export function themeColorUses(layout: Layout, key: string): number {
     return s;
   });
   return uses;
+}
+
+// Named values (template.ts): `{name}` in a widget's texts. A layout's are shared by every widget; a
+// widget's own value of the same name wins.
+
+/** Every string inside `value`, mapped; the same object when none changed. */
+function mapStrings<T>(value: T, map: (s: string) => string): T {
+  let changed = false;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") {
+      const next = map(v);
+      if (next !== v) changed = true;
+      return next;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
+  };
+  const next = walk(value) as T;
+  return changed ? next : value;
+}
+
+const ownValues = (widget: Widget): NamedValue[] | undefined => ("namedValues" in widget ? widget.namedValues : undefined);
+
+/** The values with the one called `from` renamed to `to`. */
+function withRenamedValue(values: NamedValue[] | undefined, from: string, to: string): NamedValue[] | undefined {
+  return values?.map((v) => (v.name === from ? { ...v, name: to } : v));
+}
+
+/** The layout's named values (none: removed). */
+export function setLayoutValues(layout: Layout, values: NamedValue[] | undefined): Layout {
+  if (JSON.stringify(values ?? []) === JSON.stringify(layout.namedValues ?? [])) return layout;
+  const { namedValues: _, ...rest } = layout;
+  return values && values.length > 0 ? { ...rest, namedValues: values } : rest;
+}
+
+/** Renames a widget's own value, and its `{from}` placeholders in that widget's texts. */
+export function renameWidgetValue(layout: Layout, widgetId: string, from: string, to: string): Layout {
+  const page = pageOf(layout, widgetId);
+  if (!page || from === to) return layout;
+  return mapPage(layout, page.id, (pg) => ({
+    ...pg,
+    widgets: pg.widgets.map((w) => {
+      if (w.id !== widgetId || !ownValues(w)?.some((v) => v.name === from)) return w;
+      const { namedValues, ...rest } = w as Widget & { namedValues?: NamedValue[] };
+      return { ...mapStrings(rest, (s) => renamePlaceholders(s, from, to)), namedValues: withRenamedValue(namedValues, from, to) } as Widget;
+    }),
+  }));
+}
+
+/**
+ * Renames a layout value, and its `{from}` placeholders in every widget that uses it (not those with
+ * a value of their own by that name, which shows theirs).
+ */
+export function renameLayoutValue(layout: Layout, from: string, to: string): Layout {
+  if (from === to || !layout.namedValues?.some((v) => v.name === from)) return layout;
+  const pages = layout.pages.map((p) => {
+    const widgets = p.widgets.map((w) => {
+      if (ownValues(w)?.some((v) => v.name === from)) return w;
+      const { namedValues, ...rest } = w as Widget & { namedValues?: NamedValue[] };
+      const renamed = mapStrings(rest, (s) => renamePlaceholders(s, from, to));
+      return renamed === rest ? w : ({ ...renamed, ...(namedValues ? { namedValues } : {}) } as Widget);
+    });
+    return widgets.every((w, i) => w === p.widgets[i]) ? p : { ...p, widgets };
+  });
+  return { ...layout, pages, namedValues: withRenamedValue(layout.namedValues, from, to) };
+}
+
+// Copy, paste and moving to another page: a block of widgets and groups that keeps its arrangement.
+
+/** Widgets and groups taken from a page, as copied (positions as they were). */
+export interface Clip {
+  widgets: Widget[];
+  groups: Group[];
+}
+
+/** The chosen widgets, and the chosen groups with their widgets, as a copy. */
+export function clipOf(page: Page, widgetIds: readonly string[], groupIds: readonly string[]): Clip {
+  const groups = page.groups.filter((g) => groupIds.includes(g.id));
+  const ids = new Set(widgetIds);
+  for (const g of groups) for (const w of widgetsInGroup(g, page.widgets)) ids.add(w.id);
+  return { widgets: structuredClone(page.widgets.filter((w) => ids.has(w.id))), groups: structuredClone(groups) };
+}
+
+export interface Pasted {
+  layout: Layout;
+  widgetIds: string[];
+  groupIds: string[];
+}
+
+/**
+ * Puts a clip on a page, its widgets and groups where they were relative to each other: with its
+ * top-left at `at`, else where it was, else at the nearest spot where it fits (widgets on free cells,
+ * groups on no other group and over no widget of the page). New ids unless `keepIds` (moving).
+ * Null when it fits nowhere.
+ */
+export function pasteClip(layout: Layout, pageId: string, clip: Clip, at?: { x: number; y: number }, keepIds = false): Pasted | null {
+  const page = layout.pages.find((p) => p.id === pageId);
+  if (!page || (clip.widgets.length === 0 && clip.groups.length === 0)) return null;
+  const box = boundingBox([...clip.widgets, ...clip.groups].map((item) => item.position));
+  const fits = (x: number, y: number) => {
+    const dx = x - box.x;
+    const dy = y - box.y;
+    return (
+      clip.widgets.every((w) => isFree(page, layout.grid, shifted(w.position, dx, dy))) &&
+      clip.groups.every((g) => {
+        const cell = shifted(g.position, dx, dy);
+        return groupFits(page, layout.grid, cell) && page.widgets.every((w) => !overlaps(w.position, cell));
+      })
+    );
+  };
+  const origin = at ?? { x: box.x, y: box.y };
+  const spots: { x: number; y: number }[] = [];
+  if (at) spots.push(at);
+  spots.push({ x: box.x, y: box.y });
+  const near: { x: number; y: number }[] = [];
+  for (let y = 0; y + box.h <= layout.grid.rows; y++) for (let x = 0; x + box.w <= layout.grid.columns; x++) near.push({ x, y });
+  near.sort((a, b) => Math.abs(a.x - origin.x) + Math.abs(a.y - origin.y) - (Math.abs(b.x - origin.x) + Math.abs(b.y - origin.y)));
+  const spot = [...spots, ...near].find((s) => fits(s.x, s.y));
+  if (!spot) return null;
+
+  const dx = spot.x - box.x;
+  const dy = spot.y - box.y;
+  const takenWidgets = allWidgetIds(layout);
+  const takenGroups = allGroupIds(layout);
+  const widgets = clip.widgets.map((w) => {
+    const id = keepIds && !takenWidgets.includes(w.id) ? w.id : uniqueId(w.kind, takenWidgets);
+    takenWidgets.push(id);
+    return { ...structuredClone(w), id, position: shifted(w.position, dx, dy) } as Widget;
+  });
+  const groups = clip.groups.map((g) => {
+    const id = keepIds && !takenGroups.includes(g.id) ? g.id : uniqueId("group", takenGroups);
+    takenGroups.push(id);
+    return { ...structuredClone(g), id, position: shifted(g.position, dx, dy) };
+  });
+  return {
+    layout: mapPage(layout, pageId, (p) => ({ ...p, widgets: [...p.widgets, ...widgets], groups: [...p.groups, ...groups] })),
+    widgetIds: widgets.map((w) => w.id),
+    groupIds: groups.map((g) => g.id),
+  };
+}
+
+/**
+ * Moves widgets and groups (with their widgets) to another page, keeping their ids and, where they
+ * fit, their cells. One edit. Null when they don't fit on that page.
+ */
+export function moveToPage(layout: Layout, fromPageId: string, widgetIds: readonly string[], groupIds: readonly string[], toPageId: string): Pasted | null {
+  const from = layout.pages.find((p) => p.id === fromPageId);
+  if (!from || fromPageId === toPageId || !layout.pages.some((p) => p.id === toPageId)) return null;
+  const clip = clipOf(from, widgetIds, groupIds);
+  if (clip.widgets.length === 0 && clip.groups.length === 0) return null;
+  const moving = new Set(clip.widgets.map((w) => w.id));
+  const movingGroups = new Set(clip.groups.map((g) => g.id));
+  const without = mapPage(layout, fromPageId, (p) => ({ ...p, widgets: p.widgets.filter((w) => !moving.has(w.id)), groups: p.groups.filter((g) => !movingGroups.has(g.id)) }));
+  return pasteClip(without, toPageId, clip, undefined, true);
 }

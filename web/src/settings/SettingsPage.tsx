@@ -40,6 +40,7 @@ const LABELS: Record<SettingName, string> = {
   httpPort: "Port",
   bringGameToFront: "Bring the game to the front",
   checkForUpdates: "Check for updates",
+  notifyOnStart: "Notification on start",
   sendWhenNotFocused: "Send key presses when the game isn't the active window",
   protoSources: "Telemetry source",
 };
@@ -342,6 +343,14 @@ export function SettingsPage() {
               >
                 <Checkbox checked={draft.sendWhenNotFocused} onChange={(e) => set("sendWhenNotFocused", e.target.checked)}>
                   Send key presses even when Star Citizen isn't the active window
+                </Checkbox>
+              </Form.Item>
+            </Card>
+
+            <Card title="Startup">
+              <Form.Item style={{ marginBottom: 0 }} {...item("notifyOnStart")}>
+                <Checkbox checked={draft.notifyOnStart} onChange={(e) => set("notifyOnStart", e.target.checked)}>
+                  Show a notification when StarMFD starts (not when it starts with Windows)
                 </Checkbox>
               </Form.Item>
             </Card>

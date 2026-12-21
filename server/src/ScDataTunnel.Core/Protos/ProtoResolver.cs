@@ -153,7 +153,7 @@ public sealed class ProtoResolver : BackgroundService
 
     private void OnActiveChanged(IProtoSource source, ProtoBuild? build)
     {
-        _store.ResetSections(source.SectionNames, source.Name, build);
+        _store.ResetSections(source.SectionNames, source.Name, build, RevisionedFields.Find(source.Response));
         _logger?.LogInformation("[proto] using {Source} protos{Build}; sections: {Sections}",
             source.Name, build is null ? "" : $" for {build.Channel} {build.Branch ?? build.BuildKey}", string.Join(", ", source.SectionNames));
     }

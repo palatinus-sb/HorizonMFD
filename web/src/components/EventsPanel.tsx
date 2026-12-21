@@ -37,9 +37,10 @@ interface Props {
   events: BufferedEvent[];
   fullscreen: boolean;
   onToggleFullscreen: (name: string) => void;
+  onHide: (name: string) => void;
 }
 
-export function EventsPanel({ name, events, fullscreen, onToggleFullscreen }: Props) {
+export function EventsPanel({ name, events, fullscreen, onToggleFullscreen, onHide }: Props) {
   const newestFirst = [...events].reverse();
   const toggleFullscreen = () => onToggleFullscreen(name);
 
@@ -49,6 +50,7 @@ export function EventsPanel({ name, events, fullscreen, onToggleFullscreen }: Pr
       meta={`${events.length} buffered`}
       fullscreen={fullscreen}
       onToggleFullscreen={toggleFullscreen}
+      onHide={() => onHide(name)}
     >
       {newestFirst.length === 0 ? (
         <Muted>No events yet.</Muted>

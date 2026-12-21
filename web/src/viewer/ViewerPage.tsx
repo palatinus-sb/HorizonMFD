@@ -11,12 +11,13 @@ import { screenSize, useScreenReport } from "../hub/useScreenReport";
 import { madeForAnother, needsRotation, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
 import type { PendingPress } from "../widgets/kind";
 import { isPendingOver, startPending } from "../widgets/registry";
+import { matchingPages, pageToSwitchTo } from "../layout/pageSwitch";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
 import type { Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { antThemeFor } from "../ui/layoutTheme";
+import { antThemeFor, pageNavTheme } from "../ui/layoutTheme";
 import { LinkButton } from "../ui/LinkButton";
 import { problemNotice, useNotice, useNotices } from "../ui/notices";
 import { NoticeIndicator } from "../ui/NoticeIndicator";
@@ -169,7 +170,7 @@ export function ViewerPage() {
   const prev = () => step(-1);
   const next = () => step(1);
 
-  const ctx: ValueContext = { sections: telemetry.sections, now };
+  const ctx: ValueContext = { sections: telemetry.sections, now, values: layout?.namedValues };
   const theme = effectiveTheme(layout, ctx);
 
   const [pending, setPending] = useState<Record<string, PendingPress>>({});
@@ -222,6 +223,21 @@ export function ViewerPage() {
       });
     }
   }, [ctx, layout, pending]);
+
+  // Pages with a `showWhen` come up when it turns true: only then, so they can still be left by hand.
+  // The pages that matched last time, for the layout they belong to.
+  const matched = useRef<{ layoutId: string; pages: Set<string> } | null>(null);
+  useEffect(() => {
+    // Until telemetry comes nothing matches: the first look is at real data, so a reload keeps its page.
+    if (!layout || layoutStatus !== "ready" || Object.keys(ctx.sections).length === 0) return;
+    const now = matchingPages(layout.pages, ctx);
+    const known = matched.current?.layoutId === layout.id ? matched.current.pages : null;
+    matched.current = { layoutId: layout.id, pages: now };
+    // A page named in the URL (a reload, a link) stays: what already matches isn't new.
+    const before = known ?? (location.hash.length > 1 ? now : null);
+    const target = pageToSwitchTo(layout.pages, before, now);
+    if (target !== undefined && target !== page?.id) void navigate({ hash: target }, { replace: true });
+  }, [ctx, layout, layoutStatus, location.hash, page?.id, navigate]);
 
   // "No data" is only information: whether presses can reach the game still matters.
   const keysProblem = connected ? inputProblem(telemetry.status, layoutHasActions) : null;
@@ -302,15 +318,17 @@ export function ViewerPage() {
             </LinkButton>
           )}
           {layout && multiPage && (
-            <nav aria-label="Pages">
-              <Button icon={<LeftOutlined />} onClick={prev} disabled={pageIndex === 0} aria-label="Previous page" />
-              <Segmented
-                value={pageIndex}
-                onChange={goTo}
-                options={layout.pages.map((p, i) => ({ value: i, label: p.name }))}
-              />
-              <Button icon={<RightOutlined />} onClick={next} disabled={pageIndex === layout.pages.length - 1} aria-label="Next page" />
-            </nav>
+            <ConfigProvider theme={pageNavTheme(theme)}>
+              <nav aria-label="Pages">
+                <Button icon={<LeftOutlined />} onClick={prev} disabled={pageIndex === 0} aria-label="Previous page" />
+                <Segmented
+                  value={pageIndex}
+                  onChange={goTo}
+                  options={layout.pages.map((p, i) => ({ value: i, label: p.name }))}
+                />
+                <Button icon={<RightOutlined />} onClick={next} disabled={pageIndex === layout.pages.length - 1} aria-label="Next page" />
+              </nav>
+            </ConfigProvider>
           )}
           {fullscreen.supported && (
             <Tooltip title={fullscreen.active ? "Exit full screen" : "Full screen"}>

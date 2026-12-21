@@ -95,6 +95,7 @@ export const memoKind = defineKind<Memo, MemoResolved>({
   label: "Memo",
   hint: "Lines shown by condition",
   group: "readouts",
+  square: false,
   text: "mono",
   size: { w: 2, h: 2 },
   create: () => ({ lines: [{ text: "MEMO" }] }),

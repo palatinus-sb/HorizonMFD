@@ -1,10 +1,42 @@
+import styled from "@emotion/styled";
+import { Slider } from "antd";
 import { useState } from "react";
 import { cleanFont, FONT_PRESETS, FONT_SIZE, isFamily, presetOf } from "../layout/fonts";
 import type { TextFont } from "../layout/types";
-import { Hint, Input, NumberField, Row, SelectField, type Option } from "./controls";
+import { Hint, Input, PanelButton, Row, SelectField, type Option } from "./controls";
 
 const INHERIT = "inherit";
 const CUSTOM = "custom";
+
+const SIZE_MARKS = { 50: "50", 100: "100", 150: "150", 200: "200" };
+
+/** The size slider, its value and a reset; dimmed while the size is inherited (unset). */
+const SizeLine = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+
+  & > .ant-slider {
+    flex: 1;
+    min-width: 0;
+    margin-block: 6px 18px;
+  }
+  & > output {
+    flex: none;
+    min-width: 4ch;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  &[data-inherited="true"] > .ant-slider,
+  &[data-inherited="true"] > output {
+    opacity: 0.55;
+  }
+  &[data-inherited="true"] > output::after {
+    content: " (inherited)";
+    font-size: 12px;
+  }
+`;
 
 interface Props {
   font: TextFont | undefined;
@@ -67,8 +99,27 @@ export function FontFields({ font, onChange, inheritLabel, inheritSize }: Props)
         </Row>
       )}
       {custom && <Hint>A CSS font-family list. The font must be installed on the device that shows the layout; the next one in the list is used otherwise.</Hint>}
-      <Row label="Text size (%)">
-        {(id) => <NumberField id={id} value={font?.size} onChange={(size) => set({ size }, "size")} min={FONT_SIZE.min} max={FONT_SIZE.max} integer placeholder={String(inheritSize)} />}
+      <Row label="Text size">
+        {() => (
+          <SizeLine data-inherited={font?.size === undefined || undefined}>
+            <Slider
+              min={FONT_SIZE.min}
+              max={FONT_SIZE.max}
+              step={5}
+              marks={SIZE_MARKS}
+              value={font?.size ?? inheritSize}
+              onChange={(size) => set({ size }, "size")}
+              tooltip={{ formatter: (size) => `${size}%` }}
+              ariaLabelForHandle="Text size (%)"
+            />
+            <output>{font?.size ?? inheritSize}%</output>
+            {font?.size !== undefined && (
+              <PanelButton type="button" onClick={() => set({ size: undefined }, "size")} title={`Back to ${inheritSize}% (${inheritLabel.toLowerCase()})`}>
+                Reset
+              </PanelButton>
+            )}
+          </SizeLine>
+        )}
       </Row>
     </>
   );

@@ -5,7 +5,8 @@ import type { GridSize, Layout, TextFont } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { CheckField, Hint, Inline, NumberField, PanelSection, Problems, Row, PanelButton, TextField } from "./controls";
 import { FontFields } from "./FontFields";
-import { outsideGrid, setFont, setGrid, setName, setSquareCells } from "./ops";
+import { NamedValuesSection } from "./NamedValuesSection";
+import { outsideGrid, renameLayoutValue, setFont, setGrid, setLayoutValues, setName, setSquareCells } from "./ops";
 import { ThemeSection } from "./ThemeSection";
 
 // The layout's own settings, shown while nothing is selected, in two tabs: General (its name and
@@ -17,8 +18,8 @@ interface Props {
   apply: (edit: (layout: Layout) => Layout, coalesce?: string) => void;
 }
 
-/** The General tab: the layout's name and grid. */
-export function LayoutGeneral({ layout, apply }: Omit<Props, "ctx">) {
+/** The General tab: the layout's name, grid and named values. */
+export function LayoutGeneral({ layout, ctx, apply }: Props) {
   const [blocked, setBlocked] = useState<string[]>([]);
   const onName = (name: string | undefined) => apply((l) => setName(l, name ?? ""), "layout.name");
 
@@ -50,7 +51,10 @@ export function LayoutGeneral({ layout, apply }: Omit<Props, "ctx">) {
         <Row label="Rows">{(id) => <NumberField id={id} value={layout.grid.rows} onChange={onRows} min={1} max={48} integer />}</Row>
         <Row label="Gap (px)">{(id) => <NumberField id={id} value={layout.grid.gap} onChange={onGap} min={0} max={40} integer />}</Row>
         <CheckField checked={layout.squareCells ?? false} onChange={onSquare} label="Square buttons" />
-        <Hint>Widgets keep square cells, centered in their space, instead of stretching to fill the screen.</Hint>
+        <Hint>
+          Buttons and lamps keep square cells, centered in their space, instead of stretching to fill the screen. Screens and texts (memo, LCD, gauge, label) still fill theirs. Each widget can choose for itself
+          (its Look tab).
+        </Hint>
         {blocked.length > 0 && (
           <Problems aria-label="In the way">
             <li>Move or shrink these first, they wouldn't fit:</li>
@@ -73,6 +77,23 @@ export function LayoutGeneral({ layout, apply }: Omit<Props, "ctx">) {
           </>
         )}
       </PanelSection>
+      <NamedValuesSection
+        values={layout.namedValues}
+        ctx={ctx}
+        hint={
+          <>
+            For every widget's texts: <code>{"{name}"}</code> (<code>{"{name:1}"}</code> for 1 decimal) shows the value written as set here. A widget's own value (its Data tab) with the same name
+            wins there.
+          </>
+        }
+        onChange={(values, field) => apply((l) => setLayoutValues(l, values), `layout.${field}`)}
+        onRename={(from, to, values) =>
+          apply((l) => {
+            const renamed = renameLayoutValue(l, from, to);
+            return values ? setLayoutValues(renamed, values) : renamed;
+          })
+        }
+      />
       <PanelSection>
         <Hint>Click a widget to edit it, or add one from the left. Drag widgets to move them, and their edges to resize them.</Hint>
       </PanelSection>

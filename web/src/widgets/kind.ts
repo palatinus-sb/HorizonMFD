@@ -108,6 +108,11 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   stateLabels?: Partial<Record<WidgetState, string>>;
   /** Controls take presses and send their action. */
   control?: boolean;
+  /**
+   * Whether it keeps square cells while the layout asks for them (Layout.squareCells). Default true;
+   * screens and texts (memo, LCD, gauge, label) fill their area. A widget can override it (`square`).
+   */
+  square?: boolean;
   /** Buttons that show the game reacting to a press. */
   pending?: PendingRules<W>;
   /** Uploaded images it shows (icons.ts). */

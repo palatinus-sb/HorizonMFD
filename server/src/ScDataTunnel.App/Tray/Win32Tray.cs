@@ -39,6 +39,9 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     /// <summary>Left click (or Enter / Space on the focused icon).</summary>
     public event Action? Activated;
 
+    /// <summary>A click on a notification shown by <see cref="ShowNotification"/>.</summary>
+    public event Action? NotificationClicked;
+
     /// <summary>Asked for the menu on every right click, so it always reflects the current state.</summary>
     public Func<IReadOnlyList<TrayMenuItem>>? MenuProvider { get; set; }
 
@@ -98,6 +101,22 @@ internal sealed unsafe partial class Win32Tray : IDisposable
         if (text == _tooltip && _iconAdded) return;
         _tooltip = text;
         Update();
+    }
+
+    /// <summary>
+    /// Shows a Windows notification from the icon (a toast on Windows 10 and 11), unless Windows is
+    /// in quiet time (focus assist, a full-screen game). Needs the icon shown. Windows cuts the title
+    /// at 63 characters and the text at 255.
+    /// </summary>
+    /// <returns>Whether Windows took it.</returns>
+    public bool ShowNotification(string title, string text)
+    {
+        if (!_iconAdded) return false;
+        var data = NewData(NifInfo);
+        title.AsSpan(0, Math.Min(title.Length, 63)).CopyTo(new Span<char>(data.szInfoTitle, 63));
+        text.AsSpan(0, Math.Min(text.Length, 255)).CopyTo(new Span<char>(data.szInfo, 255));
+        data.dwInfoFlags = NiifInfo | NiifRespectQuietTime;
+        return Shell_NotifyIconW(NimModify, &data);
     }
 
     /// <summary>Runs <paramref name="tick"/> on the message thread every <paramref name="interval"/>. Returns an id for <see cref="StopTimer"/>.</summary>
@@ -231,6 +250,9 @@ internal sealed unsafe partial class Win32Tray : IDisposable
                 case NinSelect or NinKeySelect:
                     Activated?.Invoke();
                     break;
+                case NinBalloonUserClick:
+                    NotificationClicked?.Invoke();
+                    break;
                 case WmContextMenu:
                     ShowMenu((short)(wParam & 0xFFFF), (short)((wParam >> 16) & 0xFFFF));
                     break;
@@ -295,9 +317,10 @@ internal sealed unsafe partial class Win32Tray : IDisposable
     // ---- Win32 ----
 
     private const uint WmNull = 0x0000, WmTimer = 0x0113, WmContextMenu = 0x007B, WmApp = 0x8000;
-    private const uint NinSelect = 0x0400, NinKeySelect = 0x0401;
+    private const uint NinSelect = 0x0400, NinKeySelect = 0x0401, NinBalloonUserClick = 0x0405;
     private const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4, NotifyIconVersion4 = 4;
-    private const uint NifMessage = 0x01, NifIcon = 0x02, NifTip = 0x04, NifShowTip = 0x80;
+    private const uint NifMessage = 0x01, NifIcon = 0x02, NifTip = 0x04, NifInfo = 0x10, NifShowTip = 0x80;
+    private const uint NiifInfo = 0x01, NiifRespectQuietTime = 0x80;
     private const uint MfString = 0x0000, MfGrayed = 0x0001, MfChecked = 0x0008, MfSeparator = 0x0800;
     private const uint TpmRightButton = 0x0002, TpmReturnCmd = 0x0100;
     private const uint ImageIcon = 1, LrLoadFromFile = 0x0010, WsExToolWindow = 0x00000080;

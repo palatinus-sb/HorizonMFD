@@ -29,15 +29,18 @@ internal sealed class TrayApp : IDisposable
     private readonly IAutostart _autostart;
     private readonly string? _ownExe;
     private readonly Win32Tray _tray;
+    private readonly bool _startedWithWindows;
     private TrayState? _shownState;
     private string? _setupHint;
     private DateTimeOffset _setupHintAt;
     private bool _quitting;
 
-    public TrayApp(WebApplication web, AppSettings settings)
+    /// <param name="startedWithWindows">Started by the Run key: no "StarMFD is running" notification.</param>
+    public TrayApp(WebApplication web, AppSettings settings, bool startedWithWindows = false)
     {
         _web = web;
         _settings = settings;
+        _startedWithWindows = startedWithWindows;
         _store = web.Services.GetRequiredService<TelemetryStore>();
         _setup = web.Services.GetRequiredService<SetupChecker>();
         _updater = new Updater(settings.CheckForUpdates);
@@ -56,6 +59,7 @@ internal sealed class TrayApp : IDisposable
         }
         _tray = new Win32Tray { MenuProvider = BuildMenu };
         _tray.Activated += OpenUi;
+        _tray.NotificationClicked += OpenUi;
     }
 
     /// <summary>Set by "Restart StarMFD": <see cref="Program"/> starts the app again once this one has stopped.</summary>
@@ -75,6 +79,7 @@ internal sealed class TrayApp : IDisposable
     {
         UpdateTray();
         Log.Information("[startup] tray icon shown, {Ms} ms after launch", StartupClock.ElapsedMs);
+        NotifyStarted();
         _tray.StartTimer(TimeSpan.FromSeconds(1), UpdateTray);
         _tray.RunOnce(FirstRunDelay, OfferSetupOnFirstRun);
         s_running = this;
@@ -85,6 +90,19 @@ internal sealed class TrayApp : IDisposable
         finally
         {
             s_running = null;
+        }
+    }
+
+    /// <summary>
+    /// "StarMFD is running": a launch shows it worked, though the app has no window. Not when it
+    /// started with Windows, nor when turned off in the settings (notifyOnStart).
+    /// </summary>
+    private void NotifyStarted()
+    {
+        if (_startedWithWindows || !_settings.NotifyOnStart) return;
+        if (!_tray.ShowNotification("StarMFD is running", "Click the tray icon to open it, or right-click it for more."))
+        {
+            Log.Information("[startup] the started notification wasn't shown (no tray icon yet)");
         }
     }
 

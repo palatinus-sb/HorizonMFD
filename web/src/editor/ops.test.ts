@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { Layout, TouchButton } from "../layout/types";
 import {
   addPage,
+  clipOf,
+  moveToPage,
+  pasteClip,
+  type Clip,
   addWidget,
   deletePage,
   deleteWidget,
@@ -12,8 +16,12 @@ import {
   outsideGrid,
   patchState,
   placeWidget,
+  renameLayoutValue,
   renamePage,
+  renameWidgetValue,
+  setLayoutValues,
   setFont,
+  setPageShowWhen,
   setGrid,
   updateWidget,
   withPatch,
@@ -118,6 +126,15 @@ describe("pages", () => {
     expect(one.pages.map((p) => p.id)).toEqual(["page-2"]);
     expect(deletePage(one, "page-2")).toBe(one);
   });
+
+  it("sets and removes the condition that switches to a page", () => {
+    const when = { ref: { section: "vehicle", path: "gear" }, op: "truthy" as const };
+    const set = setPageShowWhen(layout(), "p1", when);
+    expect(set.pages[0].showWhen).toBe(when);
+    expect(setPageShowWhen(set, "p1", when)).toBe(set);
+    const removed = setPageShowWhen(set, "p1", undefined);
+    expect("showWhen" in removed.pages[0]).toBe(false);
+  });
 });
 
 describe("grid", () => {
@@ -162,5 +179,92 @@ describe("patchState", () => {
   it("is undefined once nothing is left", () => {
     expect(patchState({ when }, { when: undefined })).toBeUndefined();
     expect(patchState(undefined, { label: undefined })).toBeUndefined();
+  });
+});
+
+describe("named values", () => {
+  const qt = { name: "qt", section: "vehicle", path: "qt" };
+  function withValues(): Layout {
+    const l = layout();
+    const widgets = [
+      { ...l.pages[0].widgets[0], label: "QT {qt:1}" },
+      { id: "own", kind: "touch-button", position: { x: 2, y: 0, w: 1, h: 1 }, label: "{qt}", namedValues: [qt] },
+    ] as Layout["pages"][0]["widgets"];
+    return { ...l, namedValues: [qt], pages: [{ ...l.pages[0], widgets }] };
+  }
+
+  it("rename a layout value where it's used, not where a widget has its own", () => {
+    const next = renameLayoutValue(withValues(), "qt", "quantum");
+    expect(next.namedValues).toEqual([{ ...qt, name: "quantum" }]);
+    expect((findWidget(next, "gear") as TouchButton).label).toBe("QT {quantum:1}");
+    expect((findWidget(next, "own") as TouchButton).label).toBe("{qt}");
+    expect(renameLayoutValue(withValues(), "nope", "x")).toEqual(withValues());
+  });
+
+  it("rename a widget's own value in its own texts only", () => {
+    const next = renameWidgetValue(withValues(), "own", "qt", "q");
+    const own = findWidget(next, "own") as TouchButton;
+    expect(own.label).toBe("{q}");
+    expect(own.namedValues).toEqual([{ ...qt, name: "q" }]);
+    expect((findWidget(next, "gear") as TouchButton).label).toBe("QT {qt:1}");
+  });
+
+  it("set and clear the layout's values", () => {
+    const l = layout();
+    expect(setLayoutValues(l, undefined)).toBe(l);
+    expect(setLayoutValues(l, [qt]).namedValues).toEqual([qt]);
+    expect("namedValues" in setLayoutValues(withValues(), [])).toBe(false);
+  });
+});
+
+describe("copy, paste and moving to a page", () => {
+  /** p1: "gear" at 0,0 (2×1), "lamp" at 0,1 inside group "g" (0,1 2×2); p2: empty. */
+  function twoPages(): Layout {
+    const l = layout();
+    const p1 = {
+      ...l.pages[0],
+      widgets: [...l.pages[0].widgets, { id: "lamp", kind: "edge-lamp", position: { x: 0, y: 1, w: 1, h: 1 }, label: "L" }],
+      groups: [{ id: "g", position: { x: 0, y: 1, w: 2, h: 2 }, frame: "line" }],
+    } as Layout["pages"][0];
+    return { ...l, pages: [p1, { id: "p2", name: "Two", groups: [], widgets: [] }] };
+  }
+
+  it("copies groups with their widgets", () => {
+    const clip = clipOf(twoPages().pages[0], [], ["g"]);
+    expect(clip.groups.map((g) => g.id)).toEqual(["g"]);
+    expect(clip.widgets.map((w) => w.id)).toEqual(["lamp"]);
+  });
+
+  it("pastes where it was when free, with new ids, else nearby", () => {
+    const l = twoPages();
+    const onOther = pasteClip(l, "p2", clipOf(l.pages[0], ["gear"], ["g"]))!;
+    expect(onOther.widgetIds).toEqual(["touch-button", "edge-lamp"]);
+    expect(onOther.groupIds).toEqual(["group"]);
+    const p2 = onOther.layout.pages[1];
+    expect(p2.widgets.map((w) => w.position)).toEqual([{ x: 0, y: 0, w: 2, h: 1 }, { x: 0, y: 1, w: 1, h: 1 }]);
+    expect(p2.groups[0].position).toEqual({ x: 0, y: 1, w: 2, h: 2 });
+    // On its own page the spot is taken: the copy goes next to it.
+    const same = pasteClip(l, "p1", clipOf(l.pages[0], ["gear"], []))!;
+    expect(findWidget(same.layout, same.widgetIds[0])!.position).toEqual({ x: 2, y: 0, w: 2, h: 1 });
+    // At a chosen cell.
+    const at = pasteClip(l, "p1", clipOf(l.pages[0], ["gear"], []), { x: 2, y: 2 })!;
+    expect(findWidget(at.layout, at.widgetIds[0])!.position).toEqual({ x: 2, y: 2, w: 2, h: 1 });
+  });
+
+  it("gives up when the block fits nowhere", () => {
+    const l = twoPages();
+    const big = { widgets: [{ id: "x", kind: "label", position: { x: 0, y: 0, w: 4, h: 3 }, text: "" }], groups: [] } as Clip;
+    expect(pasteClip(l, "p1", big)).toBeNull();
+  });
+
+  it("moves to another page keeping ids, in one edit", () => {
+    const l = twoPages();
+    const moved = moveToPage(l, "p1", ["gear"], ["g"], "p2")!;
+    expect(moved.widgetIds.sort()).toEqual(["gear", "lamp"]);
+    expect(moved.groupIds).toEqual(["g"]);
+    expect(moved.layout.pages[0].widgets).toEqual([]);
+    expect(moved.layout.pages[0].groups).toEqual([]);
+    expect(moved.layout.pages[1].widgets.map((w) => w.id).sort()).toEqual(["gear", "lamp"]);
+    expect(moveToPage(l, "p1", ["gear"], [], "p1")).toBeNull();
   });
 });

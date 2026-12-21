@@ -60,6 +60,22 @@ public sealed class SettingsStoreTests
     }
 
     [Fact]
+    public void The_started_notification_is_on_by_default_and_turns_off_without_a_restart()
+    {
+        Assert.True(new AppSettings().NotifyOnStart);
+        // Older settings pages don't send it: it stays on.
+        Assert.True(new SettingsEdit("auto", "auto", null, "0.0.0.0", 29100, false, true).NotifyOnStart);
+
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        var result = store.Save(Edit() with { NotifyOnStart = false });
+
+        Assert.Null(result.Errors);
+        Assert.Empty(result.RestartRequired);
+        Assert.False(store.ReadFile().NotifyOnStart);
+        Assert.False(SettingsEdit.From(store.Current).NotifyOnStart);
+    }
+
+    [Fact]
     public void Sending_when_not_focused_applies_at_once_and_raises_saved()
     {
         var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);

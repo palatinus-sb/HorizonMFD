@@ -110,7 +110,8 @@ public static class CoreServices
                 protos.Name,
                 settings.EventsBuffer,
                 sp.GetService<TimeProvider>(),
-                sp.GetService<ILogger<TelemetryStore>>());
+                sp.GetService<ILogger<TelemetryStore>>(),
+                RevisionedFields.Find(protos.Response));
             store.SetGame(GameStatus.From(game.Current));
             game.Changed += state => store.SetGame(GameStatus.From(state));
             return store;

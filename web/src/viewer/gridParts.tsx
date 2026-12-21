@@ -5,6 +5,7 @@ import type { Size } from "../layout/fit";
 import { groupFontVars, widgetFontVars } from "../layout/fonts";
 import { borderWidth, groupRoom, titleHeight, type Gutters } from "../layout/spacing";
 import type { Resolved } from "../widgets/kind";
+import { keepsSquare } from "../widgets/registry";
 import type { Cell, Group, Widget } from "../layout/types";
 
 // The pieces of a layout grid, shared by the viewer (ViewerGrid) and the editor (EditorCanvas), so a
@@ -301,13 +302,14 @@ function squareStyle(p: Cell, { side, gutters }: SquareCells): CSSProperties {
 }
 
 /**
- * Where the cell goes (on square cells, its square part of it), and the kind's color (a frame, a
- * lamp or a fill) as `--widget-color`.
+ * Where the cell goes (on square cells, its square part of it, unless the widget fills its area:
+ * keepsSquare), and the kind's color (a frame, a lamp or a fill) as `--widget-color`.
  */
 export function cellStyle(widget: Widget, resolved: Resolved, square: SquareCells | null = null): CSSProperties {
   // The cells it spans, so its text can size by one grid cell (widgets/parts.tsx, fitText).
   const span = { "--span-w": widget.position.w, "--span-h": widget.position.h } as CSSProperties;
-  const placed = { ...(square ? { ...area(widget.position), ...squareStyle(widget.position, square) } : area(widget.position)), ...span };
+  const squared = square && keepsSquare(widget) ? square : null;
+  const placed = { ...(squared ? { ...area(widget.position), ...squareStyle(widget.position, squared) } : area(widget.position)), ...span };
   const style = "font" in widget && widget.font ? { ...placed, ...widgetFontVars(widget.font) } : placed;
   return resolved.color === undefined ? style : ({ ...style, "--widget-color": resolved.color } as CSSProperties);
 }

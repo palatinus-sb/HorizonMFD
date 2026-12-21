@@ -1,11 +1,13 @@
 import type { SectionState } from "../types";
-import type { ValueRef } from "./types";
+import type { NamedValue, ValueRef } from "./types";
 
 /** What a widget can read: the latest sections, and this device's time (pending presses). */
 export interface ValueContext {
   sections: Record<string, SectionState | null | undefined>;
   /** Epoch ms, this device's clock. */
   now: number;
+  /** Named values the texts can show as `{name}`: the layout's, with the widget's own over them (withWidgetValues). */
+  values?: readonly NamedValue[];
 }
 
 export interface ReadValue {

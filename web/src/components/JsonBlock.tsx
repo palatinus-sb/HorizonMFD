@@ -7,7 +7,7 @@ export const JsonBlock = styled.div<{ fullscreen?: boolean }>`
   max-height: ${(p) => (p.fullscreen ? "none" : "480px")};
   flex: ${(p) => (p.fullscreen ? "1" : "initial")};
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
-  font-size: ${(p) => (p.fullscreen ? "14px" : "12px")};
+  font-size: 12px;
   line-height: 1.45;
   color: var(--ant-color-text);
   background: var(--ant-color-bg-layout);

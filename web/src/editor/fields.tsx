@@ -10,6 +10,7 @@ import { FieldPicker } from "./FieldPicker";
 import { CheckField, Hint, Inline, Input, NumberField, PanelButton, PanelSection, Row, SectionHead, SelectField, TextField, type Option } from "./controls";
 import { removeAt, replaceAt } from "./listOps";
 import { patchState, withPatch } from "./ops";
+import { useEditor } from "./store";
 import { fieldAt, type FieldNode, type ValueKind } from "./schema";
 import { useSchema } from "./useServerData";
 import { ValueRefField } from "./ValueRefField";
@@ -34,11 +35,16 @@ const ZoneRow = styled.div`
   align-items: start;
 `;
 
+const NamedButtons = styled(Inline)`
+  flex-wrap: wrap;
+`;
+
 /** The hint under a template field. */
 export function TemplateHint({ value }: { value?: boolean }) {
   return (
     <Hint>
-      <code>{"{vehicle.some.field:1}"}</code> shows a field with 1 decimal{value ? <>, <code>{"{value}"}</code> the widget's value</> : null}. Use <code>{"{ }"}</code> next to a field to pick one.
+      <code>{"{vehicle.some.field:1}"}</code> shows a field with 1 decimal{value ? <>, <code>{"{value}"}</code> the widget's value</> : null}, <code>{"{name}"}</code> a named value with
+      its own unit and format (Data tab, or the layout's). Use <code>{"{ }"}</code> next to a field to pick one.
     </Hint>
   );
 }
@@ -107,6 +113,9 @@ export function TemplateRow({ label, value, onChange, placeholder, ctx, binding,
   };
   const pick = (node: FieldNode) => insert(placeholderFor(node));
   const insertValue = () => insert("{value}");
+  // The named values its texts can show: the widget's own and the layout's (marked), as in ctx.
+  const named = ctx.values ?? [];
+  const layoutValues = useEditor((s) => s.layout?.namedValues);
 
   return (
     <>
@@ -130,6 +139,16 @@ export function TemplateRow({ label, value, onChange, placeholder, ctx, binding,
               </PanelButton>
             )}
           </PickerHead>
+          {named.length > 0 && (
+            <NamedButtons aria-label="Named values">
+              {named.map((v) => (
+                <PanelButton key={v.name} type="button" onClick={() => insert(`{${v.name}}`)} title={`Insert {${v.name}}: ${v.path ? `${v.section}.${v.path}` : "no field yet"}`}>
+                  {`{${v.name}}`}
+                  {layoutValues?.includes(v) ? " (layout)" : ""}
+                </PanelButton>
+              ))}
+            </NamedButtons>
+          )}
           {tooLong && <Hint>That would make the text longer than {maxLength} characters.</Hint>}
           {schema ? <FieldPicker schema={schema} sections={ctx.sections} onPick={pick} /> : <Hint>{error ? `Can't load the fields (${error}).` : "Loading the fields…"}</Hint>}
         </>
@@ -247,7 +266,8 @@ interface FormatProps {
   onPatch: (patch: Partial<DataBinding>, field: string) => void;
 }
 
-function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
+/** How a value is written: decimals, unit, scale, show limits and the labels of its choices (the Data tab). */
+export function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
   const format = binding.format ?? {};
   const set = (patch: Partial<ValueFormat>, field: string) => {
     const next = withPatch(format, patch);
@@ -259,6 +279,7 @@ function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
   const onShowMin = (showMin: number | undefined) => set({ showMin }, "showMin");
   const onShowMax = (showMax: number | undefined) => set({ showMax }, "showMax");
   const onShowAbsolute = (on: boolean) => set({ showAbsolute: on || undefined }, "showAbsolute");
+  const onMissingText = (missingText: string | undefined) => set({ missingText }, "missingText");
   const onEnumLabel = (e: ChangeEvent<HTMLInputElement>) => {
     const value = e.currentTarget.dataset.value!;
     const labels = withPatch(format.enumLabels ?? {}, { [value]: e.target.value === "" ? undefined : e.target.value });
@@ -274,9 +295,11 @@ function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
       <Row label="Show up to">{(id) => <NumberField id={id} value={format.showMax} onChange={onShowMax} placeholder="no limit" />}</Row>
       <CheckField checked={format.showAbsolute ?? false} onChange={onShowAbsolute} label="Ignore the sign (compare the size)" />
       <Hint>
-        Numbers outside these limits show as —. In the game's units (before scale), like the range. Ignoring the sign suits values that go both ways: for vertical speed, from 1 hides −1…1 and up to 1000 hides
-        beyond ±1000.
+        Numbers outside these limits show as missing. In the game's units (before scale), like the range. Ignoring the sign suits values that go both ways: for vertical speed, from 1 hides −1…1 and up to 1000
+        hides beyond ±1000.
       </Hint>
+      <Row label="When missing">{(id) => <TextField id={id} value={format.missingText} onChange={onMissingText} placeholder="—" maxLength={12} />}</Row>
+      <Hint>Shown when the value is missing or outside the limits. A single space shows nothing.</Hint>
       {enumValues && enumValues.length > 0 && (
         <>
           <Hint>Labels for the choices (empty: the name as the game sends it).</Hint>

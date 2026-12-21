@@ -1,4 +1,5 @@
 using Sc.Game.Telemetry.V1;
+using ScDataTunnel.Core.Protos;
 using ScDataTunnel.Core.Store;
 using EventType = Sc.Game.Telemetry.V1.GameEvent.Types.GameEventType;
 
@@ -7,7 +8,16 @@ namespace ScDataTunnel.Tests;
 public class TelemetryStoreTests
 {
     private static TelemetryStore NewStore(int eventsBuffer = 100) =>
-        new(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", eventsBuffer);
+        new(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", eventsBuffer,
+            revisionedFields: RevisionedFields.Find(Frames.Protos.Response));
+
+    private static System.Text.Json.JsonElement ActorState(TelemetryStore store) =>
+        store.GetSection("actor")!.Data!.Value.GetProperty("state");
+
+    private static string? ContractTitle(TelemetryStore store) =>
+        ActorState(store).TryGetProperty("tracked_contract", out var c) && c.TryGetProperty("details", out var d)
+            ? d.GetProperty("title").GetString()
+            : null;
 
     [Fact]
     public void Starts_empty_and_disconnected()
@@ -150,6 +160,78 @@ public class TelemetryStoreTests
 
         store.Ingest(Frames.Decode(Frames.Turret(true)));
         Assert.True(called);
+    }
+
+    // ---- Revisioned fields (the game sends tracked_contract details only when the revision changes)
+
+    [Fact]
+    public void Revisioned_fields_are_found_by_shape_in_both_proto_sources()
+    {
+        Assert.True(DescriptorProtoSource.TryCreate("cache", BundledProtoSource.DescriptorSet(), out var source, out var error), error);
+        string[] expected = ["actor", "state", "tracked_contract"];
+        Assert.Equal(expected, Assert.Single(RevisionedFields.Find(Frames.Protos.Response)));
+        Assert.Equal(expected, Assert.Single(RevisionedFields.Find(source!.Response)));
+    }
+
+    [Fact]
+    public void Contract_details_are_kept_while_the_revision_is_unchanged()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(1, "Gauntlet"))));
+        store.Ingest(Frames.Decode(Frames.Actor(seat: "second", contract: Frames.Contract(1))));
+        store.Ingest(Frames.Decode(Frames.Actor(seat: "third", contract: Frames.Contract(1))));
+
+        Assert.Equal("Gauntlet", ContractTitle(store));
+        Assert.Equal("third", ActorState(store).GetProperty("seat_name").GetString()); // the rest still updates
+    }
+
+    [Fact]
+    public void A_new_revision_replaces_the_contract()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(1, "Gauntlet"))));
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(2, "Salvage"))));
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(2))));
+        Assert.Equal("Salvage", ContractTitle(store));
+
+        // A new revision without details (its full frame was missed) is not filled from an older one.
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(3))));
+        Assert.Null(ContractTitle(store));
+        Assert.Equal(3u, ActorState(store).GetProperty("tracked_contract").GetProperty("revision").GetUInt32());
+    }
+
+    [Fact]
+    public void A_frame_without_the_contract_clears_it()
+    {
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(1, "Gauntlet"))));
+        store.Ingest(Frames.Decode(Frames.Actor()));
+        Assert.False(ActorState(store).TryGetProperty("tracked_contract", out _));
+
+        // Tracked again later: the game sends it in full with the next revision.
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(2, "Gauntlet"))));
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(2))));
+        Assert.Equal("Gauntlet", ContractTitle(store));
+    }
+
+    [Fact]
+    public void Other_optional_fields_are_still_replaced_each_frame()
+    {
+        var location = new Sc.Game.Telemetry.V1.ActorLocation { ArmisticeZone = true };
+        var store = NewStore();
+        store.Ingest(Frames.Decode(Frames.Actor(location: location)));
+        store.Ingest(Frames.Decode(Frames.Actor()));
+        Assert.False(ActorState(store).TryGetProperty("location", out _));
+    }
+
+    [Fact]
+    public void Without_revisioned_fields_the_section_is_taken_as_is()
+    {
+        var store = NewStore();
+        store.ResetSections(Frames.Protos.SectionNames, "extracted", null);
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(1, "Gauntlet"))));
+        store.Ingest(Frames.Decode(Frames.Actor(contract: Frames.Contract(1))));
+        Assert.Null(ContractTitle(store));
     }
 
     [Fact]

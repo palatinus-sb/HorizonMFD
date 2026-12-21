@@ -16,7 +16,8 @@ import { EditorCanvas } from "./EditorCanvas";
 import { nudgeCell } from "./geometry";
 import { Inspector } from "./Inspector";
 import { MODE_COLORS, panelMode } from "./modes";
-import { addGroup, addWidget, deleteGroup, deleteWidgets, duplicateWidget, firstGroupSpot, moveSelection, placeGroup, placeWidget } from "./ops";
+import { clipFromText, copySelection, cutSelection, deleteSelection, duplicateSelected, hasSelection, pasteClipHere, serializeClip } from "./commands";
+import { addGroup, addWidget, firstGroupSpot, moveSelection, placeGroup, placeWidget } from "./ops";
 import { PageTabs } from "./PageTabs";
 import { Palette } from "./Palette";
 import { INSPECTOR_WIDTH, usePanelWidth } from "./panelWidth";
@@ -120,7 +121,11 @@ const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRigh
 export function EditorPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { modal, notification } = App.useApp();
+  const { modal, notification, message } = App.useApp();
+  /** Says why a command did nothing (commands.ts returns it). */
+  const warn = (problem: string | null) => {
+    if (problem) void message.warning(problem);
+  };
   const sync = useLayoutSync(id);
   const layout = useEditor((s) => (s.layout?.id === id ? s.layout : null));
   const pageId = useEditor((s) => currentPage(s)?.id ?? "");
@@ -140,7 +145,7 @@ export function EditorPage() {
 
   const telemetry = useHubTelemetry();
   const now = useNow(1000);
-  const ctx: ValueContext = { sections: telemetry.sections, now };
+  const ctx: ValueContext = { sections: telemetry.sections, now, values: layout?.namedValues };
 
   // Live values in the canvas and field picker: say when they aren't coming.
   const liveProblem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
@@ -207,17 +212,11 @@ export function EditorPage() {
         undo();
       } else if (mod && key === "d" && widget) {
         e.preventDefault();
-        const result = duplicateWidget(state.layout!, widget.id);
-        if (result) {
-          state.apply(() => result.layout);
-          state.select(result.id);
-        }
+        warn(duplicateSelected());
       } else if ((e.key === "Delete" || e.key === "Backspace") && (ids.length > 0 || groupIds.length > 0 || group)) {
         // A group's Delete is Ungroup: its widgets stay.
         e.preventDefault();
-        const ungroup = group ? [group.id] : groupIds;
-        state.apply((l) => ungroup.reduce(deleteGroup, deleteWidgets(l, ids)));
-        state.select(null);
+        deleteSelection();
       } else if (e.key === "Escape") {
         state.select(null);
       } else if (e.key in ARROWS && (widget || group || multi) && !mod) {
@@ -239,7 +238,35 @@ export function EditorPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [save]);
+  }, [save, warn]);
+
+  // Ctrl+C, Ctrl+X and Ctrl+V on the canvas: the selection goes to the clipboard as JSON (so another
+  // tab or layout can paste it). Not while a field or some text has the focus or selection.
+  useEffect(() => {
+    const busy = (e: ClipboardEvent) => inField(e.target) || (window.getSelection()?.toString() ?? "") !== "";
+    const onCopy = (e: ClipboardEvent) => {
+      if (busy(e) || !hasSelection()) return;
+      const clip = e.type === "cut" ? cutSelection() : copySelection();
+      if (!clip || !e.clipboardData) return;
+      e.preventDefault();
+      e.clipboardData.setData("text/plain", serializeClip(clip));
+    };
+    const onPaste = (e: ClipboardEvent) => {
+      if (inField(e.target)) return;
+      const clip = clipFromText(e.clipboardData?.getData("text/plain") ?? "");
+      if (!clip) return;
+      e.preventDefault();
+      warn(pasteClipHere(clip));
+    };
+    document.addEventListener("copy", onCopy);
+    document.addEventListener("cut", onCopy);
+    document.addEventListener("paste", onPaste);
+    return () => {
+      document.removeEventListener("copy", onCopy);
+      document.removeEventListener("cut", onCopy);
+      document.removeEventListener("paste", onPaste);
+    };
+  }, [warn]);
 
   // Leaving with unsaved changes: the browser asks (reload, closing the tab, typing another address).
   useEffect(() => {

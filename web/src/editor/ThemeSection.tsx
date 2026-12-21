@@ -28,8 +28,11 @@ const CUSTOM = "custom";
 export function ThemeSection({ layout, apply, ctx }: Props & { ctx: ValueContext }) {
   // The preset the colors are now, if they are one (applying it again changes nothing).
   const current = THEME_PRESETS.find((p) => applyPreset(layout, p) === layout)?.id ?? CUSTOM;
+  // Default first, then the manufacturers by name (THEME_PRESETS keeps its order: it is matched in it).
+  const [first, ...rest] = THEME_PRESETS;
+  const byName = [...rest].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
   const options: Option<string>[] = [
-    ...THEME_PRESETS.map((p) => ({ value: p.id, label: p.name })),
+    ...[first, ...byName].map((p) => ({ value: p.id, label: p.name })),
     ...(current === CUSTOM ? [{ value: CUSTOM, label: "Custom", disabled: true }] : []),
   ];
   const onPreset = (id: string) => {

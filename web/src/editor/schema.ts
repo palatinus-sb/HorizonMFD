@@ -29,7 +29,8 @@ export interface Schema {
 /** What a value is, as far as a binding cares. */
 export type ValueKind = "number" | "boolean" | "enum" | "string" | "message" | "list" | "map";
 
-const INTEGER_64 = new Set(["int64", "uint64", "sint64", "fixed64", "sfixed64"]);
+/** Proto types that are numbers (64-bit ones arrive as strings in the JSON, but compare as numbers). */
+const NUMERIC = new Set(["double", "float", "int32", "int64", "uint32", "uint64", "sint32", "sint64", "fixed32", "fixed64", "sfixed32", "sfixed64"]);
 
 export function kindOf(field: SchemaField): ValueKind {
   if (field.map) return "map";
@@ -37,18 +38,21 @@ export function kindOf(field: SchemaField): ValueKind {
   return elementKind(field);
 }
 
-/** The kind of one value of the field (for a list: one item). */
+/**
+ * The kind of one value of the field (for a list: one item). From the proto type, not `jsonType`:
+ * a repeated field's `jsonType` is "array", which says nothing about its items.
+ */
 function elementKind(field: SchemaField): ValueKind {
   if (field.type === "message" || field.type === "group") return "message";
   if (field.type === "enum") return "enum";
-  if (field.jsonType === "boolean") return "boolean";
-  if (field.jsonType === "number" || INTEGER_64.has(field.type)) return "number";
+  if (field.type === "bool") return "boolean";
+  if (NUMERIC.has(field.type)) return "number";
   return "string";
 }
 
 /** A node of the field tree: a section, a field, or the first item of a list. */
 export interface FieldNode {
-  /** Shown in the tree: the field name, or "[0]" for a list's first item. */
+  /** Shown in the tree: the field name, or "[2]" for a list's item. */
   label: string;
   section: string;
   /** Inside the section; "" for the section itself. */
@@ -89,10 +93,10 @@ function nodeFor(schema: Schema, section: string, path: string, label: string, f
 }
 
 /**
- * The children of a node: a message's fields, or a list's first item. Maps are leaves: their keys
- * aren't known ahead.
+ * The children of a node: a message's fields, or a list's items: `items` (indexes), else just the
+ * first. Maps are leaves: their keys aren't known ahead.
  */
-export function childrenOf(schema: Schema, node: FieldNode): FieldNode[] {
+export function childrenOf(schema: Schema, node: FieldNode, items: readonly number[] = [0]): FieldNode[] {
   if (node.kind === "message" && node.typeName) {
     const message = schema.messages[node.typeName];
     return (message?.fields ?? []).map((f) => nodeFor(schema, node.section, join(node.path, f.name), f.name, f));
@@ -100,9 +104,45 @@ export function childrenOf(schema: Schema, node: FieldNode): FieldNode[] {
   if (node.kind === "list") {
     const field = fieldAt(schema, node.section, node.path)?.field;
     if (!field) return [];
-    return [nodeFor(schema, node.section, join(node.path, "0"), "[0]", field, true)];
+    const indexes = [...new Set(items)].filter((i) => Number.isInteger(i) && i >= 0).sort((a, b) => a - b);
+    return indexes.map((i) => nodeFor(schema, node.section, join(node.path, String(i)), `[${i}]`, field, true));
   }
   return [];
+}
+
+/** At most this many of a live list's items are shown in the tree (more can be added by hand). */
+export const MAX_LIST_ITEMS = 64;
+
+/**
+ * The items a list shows in the field tree: those it has now (the first MAX_LIST_ITEMS), at least
+ * the first, and `extra` (the chosen field's, or added by hand), sorted.
+ */
+export function listIndexes(live: unknown, extra: Iterable<number> = []): number[] {
+  const count = Array.isArray(live) ? Math.min(live.length, MAX_LIST_ITEMS) : 0;
+  const all = new Set<number>(Array.from({ length: Math.max(1, count) }, (_, i) => i));
+  for (const i of extra) if (Number.isInteger(i) && i >= 0) all.add(i);
+  return [...all].sort((a, b) => a - b);
+}
+
+/** The list indexes in a path, by list: `doors.2.seats.1.x` → doors: [2], doors.2.seats: [1]. */
+export function indexesInPath(path: string): Map<string, number> {
+  const found = new Map<string, number>();
+  const segments = path.split(".");
+  for (let i = 1; i < segments.length; i++) {
+    if (/^\d+$/.test(segments[i])) found.set(segments.slice(0, i).join("."), Number(segments[i]));
+  }
+  return found;
+}
+
+/** A short name for a list item that is a message: its `name`, `label` or `id` (live), to tell items apart. */
+export function itemHint(item: unknown): string | undefined {
+  if (!item || typeof item !== "object") return undefined;
+  const record = item as Record<string, unknown>;
+  for (const key of ["name", "label", "displayName", "id"]) {
+    const value = record[key];
+    if ((typeof value === "string" && value.trim()) || typeof value === "number") return String(value).trim();
+  }
+  return undefined;
 }
 
 export interface FieldInfo {

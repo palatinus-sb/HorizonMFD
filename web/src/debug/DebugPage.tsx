@@ -6,6 +6,7 @@ import { StatusBar } from "../components/StatusBar";
 import { AppShell } from "../ui/AppShell";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow, useTelemetry } from "../useTelemetry";
+import { useHiddenSections } from "./hiddenSections";
 
 const EVENTS = "events";
 
@@ -71,20 +72,35 @@ export function DebugPage() {
   const now = useNow(500);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreenSection();
 
+  const { hidden, hide, setHidden, showAll } = useHiddenSections();
+
   const sectionNames = Object.keys(sections);
 
   // Only honour the hash once we know the section exists; otherwise show the normal grid.
+  // A hidden section asked for by the hash is still shown: hiding only applies to the grid.
   const active = fullscreen !== null && (fullscreen === EVENTS || fullscreen in sections) ? fullscreen : null;
-  const visibleSections = active === null ? sectionNames : sectionNames.filter((n) => n === active);
-  const showEvents = status !== null && (active === null || active === EVENTS);
+  const visibleSections =
+    active === null ? sectionNames.filter((n) => !hidden.has(n)) : sectionNames.filter((n) => n === active);
+  const showEvents = status !== null && (active === null ? !hidden.has(EVENTS) : active === EVENTS);
+  const allHidden = status !== null && visibleSections.length === 0 && !showEvents;
 
   return (
     <AppShell
       wide
-      subheader={<StatusBar status={status} streamState={streamState} paused={paused} onTogglePause={togglePause} now={now} />}
+      subheader={
+        <StatusBar
+          status={status}
+          streamState={streamState}
+          paused={paused}
+          onTogglePause={togglePause}
+          now={now}
+          hiding={{ sections: [...sectionNames, EVENTS], hidden, onSetHidden: setHidden, onShowAll: showAll }}
+        />
+      }
     >
       <Main fullscreen={active !== null}>
         {status === null && <Empty>Connecting to the server…</Empty>}
+        {allHidden && <Empty>All sections are hidden — show them again from Hidden in the bar above.</Empty>}
         {visibleSections.map((name) => (
           <SectionCard
             key={name}
@@ -93,6 +109,7 @@ export function DebugPage() {
             now={now}
             fullscreen={active === name}
             onToggleFullscreen={toggleFullscreen}
+            onHide={hide}
           />
         ))}
         {showEvents && (
@@ -101,6 +118,7 @@ export function DebugPage() {
             events={events}
             fullscreen={active === EVENTS}
             onToggleFullscreen={toggleFullscreen}
+            onHide={hide}
           />
         )}
       </Main>

@@ -15,10 +15,11 @@ public sealed record SettingsEdit(
     bool BringGameToFront,
     bool CheckForUpdates,
     bool SendWhenNotFocused = false,
-    IReadOnlyDictionary<string, string>? ProtoSources = null)
+    IReadOnlyDictionary<string, string>? ProtoSources = null,
+    bool NotifyOnStart = true)
 {
     public static SettingsEdit From(AppSettings s) =>
-        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources);
+        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources, s.NotifyOnStart);
 }
 
 /// <param name="Errors">Setting name → what is wrong; null when saved.</param>
@@ -37,8 +38,11 @@ public sealed record SettingsSaveResult(
 /// </summary>
 public sealed partial class SettingsStore
 {
-    /// <summary>Applied as soon as they are saved; everything else waits for a restart.</summary>
-    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront", "sendWhenNotFocused" };
+    /// <summary>
+    /// Applied as soon as they are saved (notifyOnStart: read at each launch, so nothing to restart);
+    /// everything else waits for a restart.
+    /// </summary>
+    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront", "sendWhenNotFocused", "notifyOnStart" };
 
     private readonly Func<string, string?> _getEnv;
     private readonly Lock _gate = new();
@@ -103,6 +107,7 @@ public sealed partial class SettingsStore
                 BringGameToFront = edit.BringGameToFront,
                 CheckForUpdates = edit.CheckForUpdates,
                 SendWhenNotFocused = edit.SendWhenNotFocused,
+                NotifyOnStart = edit.NotifyOnStart,
                 SettingsVersion = AppSettings.CurrentVersion,
             };
             try
@@ -267,6 +272,7 @@ public sealed partial class SettingsStore
         Compare("bringGameToFront", a.BringGameToFront, b.BringGameToFront);
         Compare("checkForUpdates", a.CheckForUpdates, b.CheckForUpdates);
         Compare("sendWhenNotFocused", a.SendWhenNotFocused, b.SendWhenNotFocused);
+        Compare("notifyOnStart", a.NotifyOnStart, b.NotifyOnStart);
         if (!SameProtoSources(a.ProtoSources, b.ProtoSources)) changed.Add("protoSources");
         return changed;
     }
