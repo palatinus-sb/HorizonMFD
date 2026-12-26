@@ -1,5 +1,5 @@
 // The layout model. Layouts are JSON files on the PC
-// (server/src/ScDataTunnel.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
+// (server/src/StarMFD.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
 // Grid positions are 0-based cells.
 
 /** 2: widgets are kinds, each with only its own options (version 1 widgets aren't loaded). */
@@ -567,7 +567,7 @@ export type EdgeSide = "left" | "right" | "top" | "bottom";
 
 /**
  * A widget icon: a built-in glyph (web/src/widgets/glyphs.tsx, drawn in the widget's text color),
- * or an image uploaded to the PC, by name (server/src/ScDataTunnel.Core/Layouts/ImageStore.cs).
+ * or an image uploaded to the PC, by name (server/src/StarMFD.Core/Layouts/ImageStore.cs).
  * Symbols and emoji go in the text. See icons.ts.
  */
 export type IconRef = { image: string } | { glyph: GlyphName };
@@ -672,7 +672,7 @@ export interface Group {
   disabledWhen?: Condition;
 }
 
-// Key simulation: what a control sends (server/src/ScDataTunnel.Core/Input/InputActions.cs).
+// Key simulation: what a control sends (server/src/StarMFD.Core/Input/InputActions.cs).
 export type Modifier = "lctrl" | "rctrl" | "lalt" | "ralt" | "lshift" | "rshift";
 
 export interface KeyCombo {

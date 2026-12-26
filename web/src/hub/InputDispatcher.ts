@@ -21,7 +21,7 @@ export const noInput: InputDispatcher = {
 
 /**
  * Why a press didn't reach the game. The first six come from the server
- * (`server/src/ScDataTunnel.Core/Input/InputService.cs` → `PressRejection`); `disconnected` and
+ * (`server/src/StarMFD.Core/Input/InputService.cs` → `PressRejection`); `disconnected` and
  * `invalid` are decided here.
  */
 export type PressRejection = "unsupported" | "gameNotRunning" | "gameElevated" | "notFocused" | "blockedKey" | "tooMany" | "disconnected" | "invalid";

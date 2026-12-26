@@ -1,4 +1,4 @@
-// Shapes of the pairing API (server/src/ScDataTunnel.Core/Http/PairingEndpoints.cs).
+// Shapes of the pairing API (server/src/StarMFD.Core/Http/PairingEndpoints.cs).
 
 /**
  * A device's physical screen in CSS px, short side first (DeviceStore.cs, DeviceScreen). The same

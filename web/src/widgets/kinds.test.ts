@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeLayout } from "../layout/normalize";
-import sampleText from "../../../server/src/ScDataTunnel.Core/Layouts/Samples/sample-cockpit.json?raw";
+import sampleText from "../../../server/src/StarMFD.Core/Layouts/Samples/sample-cockpit.json?raw";
 import { ctxWith, NOW } from "../layout/testing";
 import { themeRef } from "../layout/theme";
 import type { Annunciator, ApKey, Condition, EdgeLamp, Gauge, Label, LitKey, Lcd, Memo, Rocker, SplitButton, Toggle, TouchButton, Widget } from "../layout/types";

@@ -5,7 +5,7 @@ import { useNotice } from "../ui/notices";
 import type { ProtoSourceMode } from "./useSettings";
 
 // GET /settings/protos, POST /settings/protos/reextract, GET /settings/protos/export
-// (server/src/ScDataTunnel.Core/Http/ProtoSettingsEndpoints.cs).
+// (server/src/StarMFD.Core/Http/ProtoSettingsEndpoints.cs).
 
 interface ProtoBuild {
   channel: string;

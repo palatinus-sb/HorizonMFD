@@ -1,6 +1,6 @@
 // Set-1 scan codes (as Windows reports them) of the physical keys that have no Star Citizen key name
 // in keyCapture.ts. *Record key* stores these as raw keys, `sc_56` or `sc_e05b` for an extended (E0)
-// key, which the PC sends as they are (server/src/ScDataTunnel.Core/Input/KeyNames.cs, TryParseRaw).
+// key, which the PC sends as they are (server/src/StarMFD.Core/Input/KeyNames.cs, TryParseRaw).
 // Codes are `KeyboardEvent.code` values (W3C UI Events KeyboardEvent code values); the scan codes
 // follow Chromium's table for Windows. Extended keys add 0xE000.
 //

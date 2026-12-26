@@ -9,7 +9,7 @@ import {
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { fetchPairStatus, forgetPairStatus } from "../ui/useClientKind";
 
-/** The viewer hub (server/src/ScDataTunnel.Core/Realtime/ViewerHub.cs). */
+/** The viewer hub (server/src/StarMFD.Core/Realtime/ViewerHub.cs). */
 export const HUB_URL = "/hub";
 
 /**

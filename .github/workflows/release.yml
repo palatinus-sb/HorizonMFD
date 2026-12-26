@@ -46,7 +46,7 @@ jobs:
       - run: dotnet test server -c Release
       - name: Publish
         run: >
-          dotnet publish server/src/ScDataTunnel.App -c Release -r win-x64 --self-contained
+          dotnet publish server/src/StarMFD.App -c Release -r win-x64 --self-contained
           -p:Version="$VERSION" -o publish
 
       - name: Pack and upload
@@ -58,7 +58,7 @@ jobs:
           vpk download github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases || true
           vpk pack --packId StarMFD --packVersion "$VERSION" --packDir publish \
             --mainExe StarMFD.exe --packTitle "StarMFD" \
-            --icon server/src/ScDataTunnel.App/Assets/app.ico --outputDir releases
+            --icon server/src/StarMFD.App/Assets/app.ico --outputDir releases
           # A tag with a pre-release suffix (v0.2.0-beta.1) becomes a GitHub pre-release, which
           # only pre-release installs update to (Updater.cs).
           PRE=""; [[ "$VERSION" == *-* ]] && PRE="--pre"

@@ -174,7 +174,7 @@ function normalizeTarget(raw: unknown, warnings: string[]): LayoutTarget | undef
 /**
  * Makes a layout from the server safe to render: hand-written files may leave out arrays or have
  * widgets outside the grid. The server only checks id, name, version and pages
- * (server/src/ScDataTunnel.Core/Layouts/LayoutStore.cs).
+ * (server/src/StarMFD.Core/Layouts/LayoutStore.cs).
  */
 export function normalizeLayout(raw: unknown): NormalizedLayout {
   const warnings: string[] = [];

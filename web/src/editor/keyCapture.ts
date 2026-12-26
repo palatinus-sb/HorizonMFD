@@ -2,7 +2,7 @@ import type { KeyCombo, Modifier } from "../layout/types";
 import { isRawKey, RAW_SCAN_CODES, rawKeyLabel, rawKeyName } from "./scanCodes";
 
 // "Record key": a key pressed on this keyboard to the Star Citizen key names layouts use
-// (server/src/ScDataTunnel.Core/Input/KeyNames.cs). KeyboardEvent.code is the physical key, like a
+// (server/src/StarMFD.Core/Input/KeyNames.cs). KeyboardEvent.code is the physical key, like a
 // scan code, so the keyboard's language doesn't matter. Keys without a Star Citizen name here are
 // recorded by scan code (scanCodes.ts), so any key the keyboard has can still be sent.
 

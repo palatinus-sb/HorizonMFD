@@ -4,7 +4,7 @@ import { requestJson, send, settle } from "../api";
 import { SETTING_LABELS, type SettingName } from "./useSettings";
 
 // GET/POST /settings/backups, POST /settings/backups/open-folder, POST /settings/backups/{name}/restore
-// (server/src/ScDataTunnel.Core/Http/BackupEndpoints.cs, Backup/BackupService.cs).
+// (server/src/StarMFD.Core/Http/BackupEndpoints.cs, Backup/BackupService.cs).
 
 interface Backup {
   name: string;

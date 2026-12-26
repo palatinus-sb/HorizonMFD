@@ -105,7 +105,7 @@ export type PutLayoutResult =
   | { ok: false; conflict: false; status: number; error: string };
 
 /**
- * Saves a layout on the PC (server/src/ScDataTunnel.Core/Http/LayoutEndpoints.cs).
+ * Saves a layout on the PC (server/src/StarMFD.Core/Http/LayoutEndpoints.cs).
  * `base`: the ETag it was loaded with, so a save over someone else's is refused (If-Match);
  * `"new"` for a layout that must not replace one (If-None-Match: *); null to save regardless.
  */
@@ -133,7 +133,7 @@ export function deleteLayout(id: string): Promise<void> {
   return send(`/layouts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-/** An image uploaded to the PC for widget icons (server/src/ScDataTunnel.Core/Http/ImageEndpoints.cs). */
+/** An image uploaded to the PC for widget icons (server/src/StarMFD.Core/Http/ImageEndpoints.cs). */
 export interface ImageInfo {
   name: string;
   url: string;

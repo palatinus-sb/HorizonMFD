@@ -1,6 +1,6 @@
 # Regenerates every StarMFD icon from one drawing: a status-colored key with a pointing hand on it.
-#   server/src/ScDataTunnel.App/Assets/tray-{green,amber,red}.ico  the tray icon per state (transparent)
-#   server/src/ScDataTunnel.App/Assets/app.ico                     the exe, shortcut and installer icon (RSI blue)
+#   server/src/StarMFD.App/Assets/tray-{green,amber,red}.ico  the tray icon per state (transparent)
+#   server/src/StarMFD.App/Assets/app.ico                     the exe, shortcut and installer icon (RSI blue)
 #   web/public/icons/icon.svg                                      the browser tab icon (transparent, edge to edge)
 #   web/public/icons/icon-192.png, icon-512.png                    installed-app icons (transparent, edge to edge)
 # Where nothing crops the icon, the mark fills it; only the maskable and iOS icons, which get cropped, keep a margin.
@@ -10,7 +10,7 @@
 Add-Type -AssemblyName PresentationCore, WindowsBase
 
 $root = Resolve-Path (Join-Path $PSScriptRoot '..\..')
-$assets = Join-Path $root 'server\src\ScDataTunnel.App\Assets'
+$assets = Join-Path $root 'server\src\StarMFD.App\Assets'
 $web = Join-Path $root 'web\public'
 New-Item -ItemType Directory -Force $assets, (Join-Path $web 'icons') | Out-Null
 
