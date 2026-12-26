@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
+import { requestJson } from "../api";
 import type { PairStatus } from "../devices/types";
 
 export type ClientKind = PairStatus["client"];
 
 /** Who this browser is to the server now (GET /pair/status). */
-export async function fetchPairStatus(): Promise<PairStatus> {
-  const res = await fetch("/pair/status", { cache: "no-store" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as PairStatus;
+export function fetchPairStatus(): Promise<PairStatus> {
+  return requestJson<PairStatus>("/pair/status");
 }
 
 /** The answer for this page load; null when it couldn't be asked. */

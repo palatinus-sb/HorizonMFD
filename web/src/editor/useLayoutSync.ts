@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { putLayout, settle } from "../api";
+import { fetchLayout, putLayout, settle, type FetchedLayout } from "../api";
 import { useHub, useHubEvent } from "../hub/HubProvider";
 import { normalizeLayout } from "../layout/normalize";
 import { isDirty, useEditor } from "./store";
@@ -20,17 +20,6 @@ interface LayoutChanged {
   deleted: boolean;
 }
 
-type Fetched = { kind: "same" } | { kind: "missing" } | { kind: "layout"; etag: string | null; raw: unknown };
-
-async function fetchLayout(id: string, ifNoneMatch: string | null): Promise<Fetched> {
-  const headers: HeadersInit = ifNoneMatch ? { "If-None-Match": ifNoneMatch } : {};
-  const res = await fetch(`/layouts/${encodeURIComponent(id)}`, { headers, cache: "no-cache" });
-  if (res.status === 304) return { kind: "same" };
-  if (res.status === 404) return { kind: "missing" };
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return { kind: "layout", etag: res.headers.get("ETag"), raw: await res.json() };
-}
-
 /**
  * Loads a layout into the editor store and keeps it in step with the PC:
  * - a change made elsewhere (hub `layoutChanged`, or missed while disconnected) reloads it when
@@ -48,7 +37,7 @@ export function useLayoutSync(id: string) {
   const savingRef = useRef(false);
   const currentId = useRef(id);
 
-  const apply = (fetched: Extract<Fetched, { kind: "layout" }>) => {
+  const apply = (fetched: Extract<FetchedLayout, { kind: "layout" }>) => {
     const { layout, warnings: found } = normalizeLayout(fetched.raw);
     useEditor.getState().load(layout, fetched.etag);
     setWarnings(found);
@@ -125,7 +114,7 @@ export function useLayoutSync(id: string) {
     } else if (result.conflict) {
       setRemote({ kind: result.etag ? "conflict" : "deleted" });
     } else {
-      setSaveError(result.status === 403 ? "Layouts can only be saved on the PC that runs StarMFD." : `Not saved: ${result.error}`);
+      setSaveError(result.status === 403 ? result.error : `Not saved: ${result.error}`);
     }
     savingRef.current = false;
     setSaving(false);

@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import { Alert, Badge, Card, Col, Row, Typography } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router";
-import { settle } from "../api";
+import { requestJson, settle } from "../api";
 import type { DevicesInfo } from "../devices/types";
 import type { LayoutSummary } from "../layout/types";
 import type { SetupReport } from "../setup/types";
@@ -17,7 +17,7 @@ const Disclaimer = styled(Alert)`
   margin-top: 32px;
 `;
 
-type Tone ="success" | "processing" | "warning" | "error" | "default";
+type Tone = "success" | "processing" | "warning" | "error" | "default";
 
 const DESCRIPTIONS: Record<string, string> = {
   "/view": "Open a layout full screen, to see telemetry and press its buttons.",
@@ -34,11 +34,7 @@ function useJson<T>(url: string | null): T | null {
   useEffect(() => {
     if (url === null) return;
     let cancelled = false;
-    void settle(async () => {
-      const res = await fetch(url, { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as T;
-    }).then((result) => {
+    void settle(() => requestJson<T>(url)).then((result) => {
       if (!cancelled && result.ok) setValue(result.value);
     });
     return () => {

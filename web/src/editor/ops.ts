@@ -1,7 +1,7 @@
 import { uniqueId } from "../layout/fit";
 import { contains, widgetsInGroup } from "../layout/groups";
 import type { ThemePreset } from "../layout/presets";
-import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, themeRef } from "../layout/theme";
+import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole, mapLayoutStrings, mapStrings, themeRef } from "../layout/theme";
 import { cleanFont } from "../layout/fonts";
 import { renamePlaceholders } from "../layout/template";
 import type { Cell, Condition, GridSize, Group, Layout, NamedValue, Page, TextFont, ToggleState, Widget, WidgetKind } from "../layout/types";
@@ -469,23 +469,6 @@ export function themeColorUses(layout: Layout, key: string): number {
 
 // Named values (template.ts): `{name}` in a widget's texts. A layout's are shared by every widget; a
 // widget's own value of the same name wins.
-
-/** Every string inside `value`, mapped; the same object when none changed. */
-function mapStrings<T>(value: T, map: (s: string) => string): T {
-  let changed = false;
-  const walk = (v: unknown): unknown => {
-    if (typeof v === "string") {
-      const next = map(v);
-      if (next !== v) changed = true;
-      return next;
-    }
-    if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
-    return v;
-  };
-  const next = walk(value) as T;
-  return changed ? next : value;
-}
 
 const ownValues = (widget: Widget): NamedValue[] | undefined => ("namedValues" in widget ? widget.namedValues : undefined);
 

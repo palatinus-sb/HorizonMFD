@@ -78,17 +78,7 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
             var name = stem + ".zip";
             for (var n = 2; File.Exists(Path.Combine(backupDir, name)); n++) name = $"{stem}-{n}.zip";
             var path = Path.Combine(backupDir, name);
-            var temp = path + ".tmp";
-            try
-            {
-                Write(temp, time);
-                File.Move(temp, path);
-            }
-            catch
-            {
-                File.Delete(temp);
-                throw;
-            }
+            AtomicFile.Write(path, temp => Write(temp, time), overwrite: false);
             var info = new FileInfo(path);
             return new BackupInfo(name, info.Length, info.LastWriteTimeUtc);
         }

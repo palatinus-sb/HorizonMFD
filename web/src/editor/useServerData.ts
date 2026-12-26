@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { errorMessage } from "../api";
+import { errorMessage, requestJson } from "../api";
 import type { Schema } from "./schema";
 
 // Data the editor reads once per page load: the telemetry schema (for the field picker) and the key
@@ -13,10 +13,7 @@ interface Loaded<T> {
 function cachedFetch<T>(url: string) {
   let promise: Promise<T> | null = null;
   return () => {
-    promise ??= fetch(url, { cache: "no-store" }).then(async (res) => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as T;
-    });
+    promise ??= requestJson<T>(url);
     // A failed load may work on the next try (PC restarting).
     promise.catch(() => {
       promise = null;

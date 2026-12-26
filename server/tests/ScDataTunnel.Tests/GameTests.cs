@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
+using ScDataTunnel.Core.Setup;
 
 namespace ScDataTunnel.Tests;
 
@@ -141,8 +142,14 @@ public class GamePathsTests
     [InlineData("grpc.client.server.port = 1\ngrpc.client.server.port = 2", 2)]
     [InlineData("server.game.telemetry.enabled = 1", null)]
     [InlineData("grpc.client.server.port = 99999", null)]
-    public void Reads_the_port_from_user_cfg(string text, int? expected) =>
+    [InlineData("grpc.client.server.port2942", null)]
+    [InlineData("grpc.client.server.port = 2942 ; note\ngrpc.client.server.port = nope", 2942)]
+    public void Reads_the_port_from_user_cfg(string text, int? expected)
+    {
         Assert.Equal(expected, GamePaths.ParseUserCfgPort(text));
+        // The setup page reads the same file, and must see the same port.
+        Assert.Equal(expected, UserCfgFile.Check(text, null).Port);
+    }
 
     [Theory]
     [InlineData("server.game.telemetry.passphrase = alpha-bravo-charlie\n", "alpha-bravo-charlie")]

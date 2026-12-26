@@ -201,7 +201,6 @@ public sealed partial class LayoutStore : IDisposable
         return true;
     }
 
-    /// <summary>Checks the fields the server relies on. Null when valid, else the error.</summary>
     private static LayoutSummary SummaryOf(string id, JsonNode layout, string path) =>
         new(id, (string)layout["name"]!, layout["pages"]!.AsArray().Count, File.GetLastWriteTimeUtc(path), TargetSizeOf(layout["target"]));
 
@@ -225,6 +224,7 @@ public sealed partial class LayoutStore : IDisposable
         }
     }
 
+    /// <summary>Checks the fields the server relies on. Null when valid, else the error.</summary>
     internal static string? Validate(string id, JsonNode? layout)
     {
         if (layout is not JsonObject obj) return "A layout must be a JSON object";

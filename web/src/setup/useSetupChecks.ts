@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SetupFixResult, SetupReport } from "./types";
-import { GUARD_HEADER, settle } from "../api";
+import { requestJson, settle } from "../api";
 
 /** Polls the setup checks, and applies fixes. */
 export function useSetupChecks(intervalMs = 2000) {
@@ -10,7 +10,7 @@ export function useSetupChecks(intervalMs = 2000) {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      const result = await settle(fetchChecks);
+      const result = await settle(() => requestJson<SetupReport>("/setup/checks"));
       if (cancelled) return;
       if (result.ok) {
         setReport(result.value);
@@ -28,23 +28,18 @@ export function useSetupChecks(intervalMs = 2000) {
   }, [intervalMs]);
 
   const applyFix = async (id: string): Promise<SetupFixResult> => {
-    const result = await settle(() => postFix(id));
-    if (!result.ok) return { ok: false, message: result.error };
-    if (result.value.report) setReport(result.value.report);
-    return result.value;
+    const result = await postFix(id);
+    if (result.report) setReport(result.report);
+    return result;
   };
 
   return { report, error, applyFix };
 }
 
-async function fetchChecks(): Promise<SetupReport> {
-  const res = await fetch("/setup/checks", { cache: "no-store" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as SetupReport;
-}
-
 async function postFix(id: string): Promise<SetupFixResult> {
-  const res = await fetch(`/setup/fixes/${encodeURIComponent(id)}`, { method: "POST", headers: GUARD_HEADER });
-  const body = (await res.json()) as Partial<SetupFixResult> & { error?: string };
-  return { ok: res.ok && !!body.ok, message: body.message ?? body.error ?? `HTTP ${res.status}`, report: body.report };
+  const sent = await settle(() => requestJson<SetupFixResult>(`/setup/fixes/${encodeURIComponent(id)}`, { method: "POST" }));
+  if (sent.ok) return sent.value;
+  // A fix that didn't work answers with its result too.
+  const { message, report } = sent.body as Partial<SetupFixResult>;
+  return { ok: false, message: message ?? sent.error, report };
 }

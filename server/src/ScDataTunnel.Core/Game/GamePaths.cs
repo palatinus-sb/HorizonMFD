@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace ScDataTunnel.Core.Game;
@@ -40,32 +39,19 @@ public static partial class GamePaths
     public static int? ParseUserCfgPort(string text)
     {
         int? port = null;
-        foreach (var raw in text.Split('\n'))
+        foreach (var line in text.Split('\n'))
         {
-            var line = raw;
-            foreach (var marker in new[] { "--", ";" })
-            {
-                var i = line.IndexOf(marker, StringComparison.Ordinal);
-                if (i >= 0) line = line[..i];
-            }
-            var match = UserCfgPortRegex().Match(line);
-            if (match.Success && int.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p is > 0 and < 65536)
-            {
-                port = p;
-            }
+            if (UserCfg.ParseLine(line) is { } entry && UserCfg.PortOf(entry) is { } p) port = p;
         }
         return port;
     }
 
-    /// <summary>Finds <c>user.cfg</c> in a channel folder regardless of case (the launcher writes <c>USER.cfg</c>).</summary>
+    /// <summary>The port the channel's <c>user.cfg</c> sets; null when it sets none, or can't be read.</summary>
     public static int? ReadUserCfgPort(string channelDir)
     {
         try
         {
-            if (!Directory.Exists(channelDir)) return null;
-            var file = Directory.EnumerateFiles(channelDir, "*.cfg")
-                .FirstOrDefault(f => string.Equals(Path.GetFileName(f), "user.cfg", StringComparison.OrdinalIgnoreCase));
-            return file is null ? null : ParseUserCfgPort(BuildManifest.ReadShared(file));
+            return UserCfg.Find(channelDir) is { } file ? ParseUserCfgPort(BuildManifest.ReadShared(file)) : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -125,10 +111,7 @@ public static partial class GamePaths
         if (string.IsNullOrEmpty(channelDir)) return null;
         try
         {
-            if (!Directory.Exists(channelDir)) return null;
-            var cfg = Directory.EnumerateFiles(channelDir, "*.cfg")
-                .FirstOrDefault(f => string.Equals(Path.GetFileName(f), "user.cfg", StringComparison.OrdinalIgnoreCase));
-            if (cfg is not null && ParseUserCfgPassphrase(BuildManifest.ReadShared(cfg)) is { } fromCfg) return fromCfg;
+            if (UserCfg.Find(channelDir) is { } cfg && ParseUserCfgPassphrase(BuildManifest.ReadShared(cfg)) is { } fromCfg) return fromCfg;
             var attributes = Path.Combine(channelDir, ProfileAttributesPath);
             return File.Exists(attributes) ? ParseProfilePassphrase(BuildManifest.ReadShared(attributes)) : null;
         }
@@ -159,9 +142,6 @@ public static partial class GamePaths
         }
         return roots;
     }
-
-    [GeneratedRegex(@"^\s*grpc\.client\.server\.port\s*=?\s*(\d+)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex UserCfgPortRegex();
 
     [GeneratedRegex(@"^\s*server\.game\.telemetry\.passphrase(?:\s*=\s*|\s+)(.*?)(?:\s+(?:--|;).*)?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UserCfgPassphraseRegex();

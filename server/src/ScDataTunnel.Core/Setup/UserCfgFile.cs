@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using ScDataTunnel.Core.Game;
 
 namespace ScDataTunnel.Core.Setup;
@@ -24,13 +22,13 @@ public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnab
 /// Lines this app adds are preceded by a <see cref="Marker"/> comment line, so
 /// <see cref="Remove"/> takes out exactly those and nothing the user wrote.
 /// </summary>
-public static partial class UserCfgFile
+public static class UserCfgFile
 {
     public const string Marker = "-- added by StarMFD";
 
     /// <summary>The marker written before the rename: the lines after it are ours too.</summary>
     public const string LegacyMarker = "-- added by sc-data-tunnel";
-    public const string PortKey = "grpc.client.server.port";
+    public const string PortKey = UserCfg.PortKey;
     public const string TelemetryKey = "server.game.telemetry.enabled";
 
     /// <summary>Added to the file's name for the copy made before this app first changes it.</summary>
@@ -41,17 +39,18 @@ public static partial class UserCfgFile
         int? port = null;
         var portIsOurs = false;
         string? telemetry = null;
-        foreach (var (key, value, ours) in Entries(text))
+        var lines = SplitLines(text);
+        for (var i = 0; i < lines.Count; i++)
         {
-            if (key.Equals(PortKey, StringComparison.OrdinalIgnoreCase)
-                && int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p is > 0 and < 65536)
+            if (UserCfg.ParseLine(lines[i]) is not { } entry) continue;
+            if (UserCfg.PortOf(entry) is { } p)
             {
                 port = p;
-                portIsOurs = ours;
+                portIsOurs = i > 0 && IsMarker(lines[i - 1]);
             }
-            else if (key.Equals(TelemetryKey, StringComparison.OrdinalIgnoreCase))
+            else if (entry.Key.Equals(TelemetryKey, StringComparison.OrdinalIgnoreCase))
             {
-                telemetry = value;
+                telemetry = entry.Value;
             }
         }
         return new UserCfgState(port, portIsOurs, telemetry == "1", requiredPort);
@@ -93,24 +92,8 @@ public static partial class UserCfgFile
         return kept.Count == 0 ? "" : string.Join(newline, kept) + newline;
     }
 
-    /// <summary>The channel's <c>user.cfg</c>, found regardless of case (the launcher writes <c>USER.cfg</c>); null when there is none.</summary>
-    public static string? Find(string channelDir)
-    {
-        try
-        {
-            return Directory.Exists(channelDir)
-                ? Directory.EnumerateFiles(channelDir, "*.cfg")
-                    .FirstOrDefault(f => string.Equals(Path.GetFileName(f), "user.cfg", StringComparison.OrdinalIgnoreCase))
-                : null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
     /// <summary>Contents of the channel's <c>user.cfg</c>; empty when there is none.</summary>
-    public static string Read(string channelDir) => Find(channelDir) is { } path ? BuildManifest.ReadShared(path) : "";
+    public static string Read(string channelDir) => UserCfg.Find(channelDir) is { } path ? BuildManifest.ReadShared(path) : "";
 
     /// <summary>
     /// Writes the channel's <c>user.cfg</c> (the existing file, else a new <c>user.cfg</c>). The file
@@ -118,7 +101,7 @@ public static partial class UserCfgFile
     /// </summary>
     public static void Write(string channelDir, string text)
     {
-        var existing = Find(channelDir);
+        var existing = UserCfg.Find(channelDir);
         if (existing is not null && !File.Exists(existing + BackupSuffix)) File.Copy(existing, existing + BackupSuffix);
         Settings.AtomicFile.WriteAllText(existing ?? Path.Combine(channelDir, "user.cfg"), text);
     }
@@ -126,20 +109,9 @@ public static partial class UserCfgFile
     /// <summary>Deletes the copy <see cref="Write"/> made once the file says the same again.</summary>
     public static void DropBackup(string channelDir)
     {
-        if (Find(channelDir) is not { } path || !File.Exists(path + BackupSuffix)) return;
+        if (UserCfg.Find(channelDir) is not { } path || !File.Exists(path + BackupSuffix)) return;
         // The last line may have got a newline.
         if (File.ReadAllText(path).TrimEnd() == File.ReadAllText(path + BackupSuffix).TrimEnd()) File.Delete(path + BackupSuffix);
-    }
-
-    private static IEnumerable<(string Key, string Value, bool Ours)> Entries(string text)
-    {
-        var lines = SplitLines(text);
-        for (var i = 0; i < lines.Count; i++)
-        {
-            var line = StripComment(lines[i]);
-            var match = EntryRegex().Match(line);
-            if (match.Success) yield return (match.Groups[1].Value, match.Groups[2].Value, i > 0 && IsMarker(lines[i - 1]));
-        }
     }
 
     /// <summary>Drops the marker lines whose next line sets one of <paramref name="keys"/>, and that line.</summary>
@@ -149,8 +121,8 @@ public static partial class UserCfgFile
         for (var i = 0; i < lines.Count; i++)
         {
             if (IsMarker(lines[i]) && i + 1 < lines.Count
-                && EntryRegex().Match(StripComment(lines[i + 1])) is { Success: true } match
-                && keys.Contains(match.Groups[1].Value, StringComparer.OrdinalIgnoreCase))
+                && UserCfg.ParseLine(lines[i + 1]) is { } entry
+                && keys.Contains(entry.Key, StringComparer.OrdinalIgnoreCase))
             {
                 i++;
                 continue;
@@ -171,18 +143,4 @@ public static partial class UserCfgFile
         if (lines[^1].Length == 0) lines.RemoveAt(lines.Count - 1); // the final newline
         return lines;
     }
-
-    private static string StripComment(string line)
-    {
-        foreach (var marker in new[] { "--", ";" })
-        {
-            var i = line.IndexOf(marker, StringComparison.Ordinal);
-            if (i >= 0) line = line[..i];
-        }
-        return line;
-    }
-
-    /// <summary><c>key = value</c> or <c>key value</c>, like <see cref="GamePaths.ParseUserCfgPort"/>.</summary>
-    [GeneratedRegex(@"^\s*([A-Za-z0-9_.]+)\s*(?:=\s*|\s+)(\S+)\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex EntryRegex();
 }

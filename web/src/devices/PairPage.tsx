@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import { App, Button, Card, Flex, Form, Input, Typography } from "antd";
 import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { errorMessage } from "../api";
+import { errorMessage, send, settle } from "../api";
 import { measureScreen } from "../hub/useScreenReport";
 import { LinkButton } from "../ui/LinkButton";
 import { useNotice } from "../ui/notices";
@@ -37,18 +37,8 @@ function digits(text: string): string {
  * PC can make a layout for this device straight away. Returns null when paired, else the error.
  */
 async function claim(code: string, name: string): Promise<string | null> {
-  try {
-    const res = await fetch("/pair/claim", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, name, screen: measureScreen() }),
-    });
-    if (res.ok) return null;
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    return body.error ?? `HTTP ${res.status}`;
-  } catch (e) {
-    return errorMessage(e);
-  }
+  const sent = await settle(() => send("/pair/claim", { method: "POST", json: { code, name, screen: measureScreen() } }));
+  return sent.ok ? null : sent.error;
 }
 
 /** `/pair`: an unpaired device's only page, so it has no menu. */

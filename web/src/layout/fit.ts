@@ -46,6 +46,13 @@ export function orientationOf(size: Size): Orientation {
   return size.width >= size.height ? "landscape" : "portrait";
 }
 
+/** The screen turned to an orientation. */
+export function oriented(screen: Size, orientation: Orientation): Size {
+  const short = Math.min(screen.width, screen.height);
+  const long = Math.max(screen.width, screen.height);
+  return orientation === "portrait" ? { width: short, height: long } : { width: long, height: short };
+}
+
 /**
  * The grid that fits a screen in the viewer (below its toolbar, gridSpace): as many cells of about
  * `cell` px as fit, never smaller than `minCell` (touch targets), and at least one in each direction.

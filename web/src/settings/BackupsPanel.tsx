@@ -1,6 +1,6 @@
 import { App, Button, Card, Flex, Table, Typography, type TableColumnsType } from "antd";
 import { useEffect, useEffectEvent, useState } from "react";
-import { GUARD_HEADER, settle } from "../api";
+import { requestJson, send, settle } from "../api";
 import { SETTING_LABELS, type SettingName } from "./useSettings";
 
 // GET/POST /settings/backups, POST /settings/backups/open-folder, POST /settings/backups/{name}/restore
@@ -30,13 +30,6 @@ interface Restored {
 
 type Message = { ok: boolean; text: string };
 
-async function request<T>(path: string, method: "GET" | "POST"): Promise<T> {
-  const res = await fetch(path, method === "GET" ? { cache: "no-store" } : { method, headers: GUARD_HEADER });
-  const body = (await res.json().catch(() => ({}))) as T & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
-}
-
 function size(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
@@ -54,7 +47,7 @@ export function BackupsPanel({ onRestored }: Props) {
   const notify = ({ ok, text }: Message) => notification.open({ type: ok ? "success" : "error", title: text });
 
   const load = async () => {
-    const result = await settle(() => request<BackupsInfo>("/settings/backups", "GET"));
+    const result = await settle(() => requestJson<BackupsInfo>("/settings/backups"));
     if (result.ok) setInfo(result.value);
     else notify({ ok: false, text: `Could not list the backups: ${result.error}` });
   };
@@ -64,20 +57,20 @@ export function BackupsPanel({ onRestored }: Props) {
 
   const backUp = async () => {
     setBusy(true);
-    const result = await settle(() => request<{ backup: Backup }>("/settings/backups", "POST"));
+    const result = await settle(() => requestJson<{ backup: Backup }>("/settings/backups", { method: "POST" }));
     setBusy(false);
     notify(result.ok ? { ok: true, text: `Saved ${result.value.backup.name}.` } : { ok: false, text: `Not backed up: ${result.error}` });
     await load();
   };
 
   const openFolder = async () => {
-    const result = await settle(() => request("/settings/backups/open-folder", "POST"));
+    const result = await settle(() => send("/settings/backups/open-folder", { method: "POST" }));
     if (!result.ok) notify({ ok: false, text: result.error });
   };
 
   const restore = async (backup: Backup) => {
     setBusy(true);
-    const result = await settle(() => request<Restored>(`/settings/backups/${encodeURIComponent(backup.name)}/restore`, "POST"));
+    const result = await settle(() => requestJson<Restored>(`/settings/backups/${encodeURIComponent(backup.name)}/restore`, { method: "POST" }));
     setBusy(false);
     // A restore backs up what was there first, also when it then fails.
     await load();

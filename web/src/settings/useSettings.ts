@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { GUARD_HEADER, errorMessage, settle } from "../api";
+import { requestJson, send, settle } from "../api";
 
 // GET/PUT /settings/values and POST /settings/restart (server/src/ScDataTunnel.Core/Http/SettingsEndpoints.cs).
 
@@ -69,14 +69,11 @@ export function useSettings() {
   const alive = useRef(true);
 
   const load = async (): Promise<SettingsInfo | null> => {
-    const result = await settle(fetchSettings);
-    if (!alive.current) return result.ok && result.value !== "forbidden" ? result.value : null;
+    const result = await settle(() => requestJson<SettingsInfo>("/settings/values"));
+    if (!alive.current) return result.ok ? result.value : null;
     if (!result.ok) {
-      setError(result.error);
-      return null;
-    }
-    if (result.value === "forbidden") {
-      setForbidden(true);
+      if (result.status === 403) setForbidden(true);
+      else setError(result.error);
       return null;
     }
     setInfo(result.value);
@@ -102,39 +99,16 @@ export function useSettings() {
   return { info, error, forbidden, load, save, restart: postRestart };
 }
 
-async function fetchSettings(): Promise<SettingsInfo | "forbidden"> {
-  const res = await fetch("/settings/values", { cache: "no-store" });
-  if (res.status === 403) return "forbidden";
-  const body = (await res.json()) as SettingsInfo & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
-}
-
 async function putSettings(values: SettingsValues): Promise<SaveResult> {
-  try {
-    const res = await fetch("/settings/values", {
-      method: "PUT",
-      headers: { ...GUARD_HEADER, "Content-Type": "application/json" },
-      body: JSON.stringify(values),
-    });
-    const body = (await res.json().catch(() => ({}))) as Partial<SaveResult> & { error?: string; errors?: Partial<Record<SettingName, string>> };
-    if (!res.ok) return { ok: false, error: body.error ?? `HTTP ${res.status}`, errors: body.errors };
-    return { ok: true, restartRequired: (body as { restartRequired?: SettingName[] }).restartRequired ?? [], warnings: (body as { warnings?: string[] }).warnings ?? [] };
-  } catch (e) {
-    return { ok: false, error: errorMessage(e) };
-  }
+  const sent = await settle(() => requestJson<{ restartRequired: SettingName[]; warnings: string[] }>("/settings/values", { method: "PUT", json: values }));
+  if (sent.ok) return { ok: true, restartRequired: sent.value.restartRequired, warnings: sent.value.warnings };
+  return { ok: false, error: sent.error, errors: sent.body.errors as Partial<Record<SettingName, string>> | undefined };
 }
 
 /** Null when the restart has started, else why not. */
 async function postRestart(): Promise<string | null> {
-  try {
-    const res = await fetch("/settings/restart", { method: "POST", headers: GUARD_HEADER });
-    if (res.ok) return null;
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    return body.error ?? `HTTP ${res.status}`;
-  } catch (e) {
-    return errorMessage(e);
-  }
+  const sent = await settle(() => send("/settings/restart", { method: "POST" }));
+  return sent.ok ? null : sent.error;
 }
 
 /** The address of this page once the app runs on `next`: the port may change. */

@@ -114,9 +114,7 @@ public sealed class ProtoCache(string root)
         var bytes = set.ToByteArray();
         var replaced = File.Exists(file) && !File.ReadAllBytes(file).AsSpan().SequenceEqual(bytes);
 
-        var temp = file + ".tmp";
-        File.WriteAllBytes(temp, bytes);
-        File.Move(temp, file, overwrite: true);
+        AtomicFile.WriteAllBytes(file, bytes);
         AtomicFile.WriteAllText(Path.Combine(dir, MetaFile), JsonSerializer.Serialize(meta, JsonOptions));
         return replaced;
     }

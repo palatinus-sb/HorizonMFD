@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
+using ScDataTunnel.Core.Settings;
 
 namespace ScDataTunnel.Core.Layouts;
 
@@ -116,9 +117,7 @@ public sealed partial class ImageStore
                     if (File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes)) return new(Summary(name, path), null);
                     continue;
                 }
-                var temp = path + ".tmp";
-                File.WriteAllBytes(temp, bytes);
-                File.Move(temp, path, overwrite: false);
+                AtomicFile.WriteAllBytes(path, bytes, overwrite: false);
                 _log?.LogInformation("Saved image {Name}", name);
                 return new(Summary(name, path), null);
             }
@@ -136,9 +135,7 @@ public sealed partial class ImageStore
         lock (_lock)
         {
             System.IO.Directory.CreateDirectory(_dir);
-            var temp = path + ".tmp";
-            File.WriteAllBytes(temp, bytes);
-            File.Move(temp, path, overwrite: true);
+            AtomicFile.WriteAllBytes(path, bytes);
         }
         return null;
     }

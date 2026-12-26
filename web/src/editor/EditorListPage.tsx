@@ -2,8 +2,8 @@ import { DeleteOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons"
 import { App, Button, Card, Empty, Flex, List, Spin, Typography, Upload } from "antd";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { deleteLayout, putLayout, settle } from "../api";
-import { newLayoutFor, orientationOf, slugify, uniqueId } from "../layout/fit";
+import { deleteLayout, requestJson, saveNewLayout, settle } from "../api";
+import { newLayoutFor, orientationOf } from "../layout/fit";
 import { normalizeLayout } from "../layout/normalize";
 import type { Layout, LayoutSummary } from "../layout/types";
 import { AppShell, Intro } from "../ui/AppShell";
@@ -18,18 +18,8 @@ import { NewLayoutModal, type NewLayoutRequest } from "./NewLayoutModal";
 /** How many keys the note after an import names. */
 const MAX_LISTED_KEYS = 30;
 
-async function fetchLayoutJson(id: string): Promise<Layout> {
-  const res = await fetch(`/layouts/${encodeURIComponent(id)}`, { cache: "no-store" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()) as Layout;
-}
-
-/** Saves a layout under a free id made from its name. Returns the id, or throws with the reason. */
-async function saveAsNew(layout: Layout, taken: readonly string[]): Promise<string> {
-  const id = uniqueId(slugify(layout.name), taken);
-  const result = await putLayout({ ...layout, id }, "new");
-  if (!result.ok) throw new Error(!result.conflict && result.status === 403 ? "Layouts can only be saved on the PC that runs StarMFD." : result.error);
-  return id;
+function fetchLayoutJson(id: string): Promise<Layout> {
+  return requestJson<Layout>(`/layouts/${encodeURIComponent(id)}`);
 }
 
 function download(name: string, text: string) {
@@ -54,7 +44,7 @@ function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: r
   const duplicate = () =>
     run(async () => {
       const source = await fetchLayoutJson(layout.id);
-      await saveAsNew({ ...source, name: `${source.name} (copy)` }, taken);
+      await saveNewLayout({ ...source, name: `${source.name} (copy)` }, taken);
     });
   const exportJson = () =>
     run(async () => {
@@ -68,10 +58,7 @@ function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: r
       okText: "Delete",
       okButtonProps: { danger: true },
       onOk: () =>
-        void run(async () => {
-          const error = await deleteLayout(layout.id);
-          if (error) throw new Error(error);
-        }),
+        void run(() => deleteLayout(layout.id)),
     });
   };
 
@@ -140,13 +127,14 @@ export function EditorListPage() {
     setBusy(true);
     setError(null);
     const layout = newLayoutFor("", name, { ...screen, orientation: orientationOf(screen), ...device }, grid);
-    const saved = await settle(() => saveAsNew(layout, taken));
+    const saved = await settle(() => saveNewLayout(layout, taken));
     setBusy(false);
     if (saved.ok) {
       setCreating(false);
       void navigate(`/edit/${encodeURIComponent(saved.value)}`);
+    } else {
+      setError(saved.error);
     }
-    else setError(saved.error);
   };
 
   const importFile = async (chosen: File) => {
@@ -158,7 +146,7 @@ export function EditorListPage() {
       const parsed: unknown = JSON.parse(await chosen.text());
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("The file isn't a layout.");
       const { layout, warnings } = normalizeLayout(parsed);
-      const id = await saveAsNew({ ...layout, name: layout.name.trim() || chosen.name.replace(/\.json$/i, "") }, ids);
+      const id = await saveNewLayout({ ...layout, name: layout.name.trim() || chosen.name.replace(/\.json$/i, "") }, ids);
       return { id, name: layout.name, warnings, keys: layoutKeys(layout) };
     });
     if (!imported.ok) {

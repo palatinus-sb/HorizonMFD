@@ -112,19 +112,25 @@ export function normalizeTheme(raw: unknown, warnings: string[]): Record<string,
   return Object.keys(theme).length > 0 ? theme : undefined;
 }
 
-/** Every string in a layout's pages, mapped (theme references live in many places). */
-export function mapLayoutStrings(layout: Layout, map: (value: string) => string): Layout {
+/** Every string inside `value`, mapped; the same object when none changed. */
+export function mapStrings<T>(value: T, map: (s: string) => string): T {
   let changed = false;
-  const walk = (value: unknown): unknown => {
-    if (typeof value === "string") {
-      const next = map(value);
-      if (next !== value) changed = true;
+  const walk = (v: unknown): unknown => {
+    if (typeof v === "string") {
+      const next = map(v);
+      if (next !== v) changed = true;
       return next;
     }
-    if (Array.isArray(value)) return value.map(walk);
-    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, walk(v)]));
-    return value;
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
+    return v;
   };
-  const pages = walk(layout.pages) as Layout["pages"];
-  return changed ? { ...layout, pages } : layout;
+  const next = walk(value) as T;
+  return changed ? next : value;
+}
+
+/** Every string in a layout's pages, mapped (theme references live in many places). */
+export function mapLayoutStrings(layout: Layout, map: (value: string) => string): Layout {
+  const pages = mapStrings(layout.pages, map);
+  return pages === layout.pages ? layout : { ...layout, pages };
 }

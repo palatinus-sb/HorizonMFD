@@ -2,9 +2,9 @@ import styled from "@emotion/styled";
 import { Button, Input, Radio, Typography, type RadioChangeEvent } from "antd";
 import { useState, type ChangeEvent, type FormEvent } from "react";
 import { Link } from "react-router";
-import { errorMessage, putLayout } from "../api";
-import { fitGrid, newLayoutFor, orientationOf, slugify, uniqueId, type Size } from "../layout/fit";
-import type { LayoutSummary, LayoutTarget, Orientation } from "../layout/types";
+import { listLayouts, saveNewLayout, settle, type Settled } from "../api";
+import { fitGrid, newLayoutFor, orientationOf, oriented, type Size } from "../layout/fit";
+import type { Orientation } from "../layout/types";
 
 const Form = styled.form`
   display: flex;
@@ -33,27 +33,6 @@ interface Props {
   rotatable: boolean;
 }
 
-/** Saves a layout to the PC under a free id (adding -2, -3, …). Returns its id, or the error. */
-async function saveNewLayout(name: string, target: LayoutTarget): Promise<{ id: string } | { error: string }> {
-  try {
-    const listRes = await fetch("/layouts", { cache: "no-store" });
-    if (!listRes.ok) return { error: `HTTP ${listRes.status}` };
-    const { layouts } = (await listRes.json()) as { layouts: LayoutSummary[] };
-    const id = uniqueId(slugify(name), layouts.map((l) => l.id));
-    const saved = await putLayout(newLayoutFor(id, name, target), "new");
-    return saved.ok ? { id } : { error: saved.error };
-  } catch (e) {
-    return { error: errorMessage(e) };
-  }
-}
-
-/** The screen turned to an orientation. */
-function oriented(screen: Size, orientation: Orientation): Size {
-  const short = Math.min(screen.width, screen.height);
-  const long = Math.max(screen.width, screen.height);
-  return orientation === "portrait" ? { width: short, height: long } : { width: long, height: short };
-}
-
 const ORIENTATIONS = [
   { value: "landscape", label: "Landscape" },
   { value: "portrait", label: "Portrait" },
@@ -69,7 +48,7 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
   const [name, setName] = useState(`${deviceName} ${orientation}`);
   const [nameEdited, setNameEdited] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<{ id: string } | { error: string } | null>(null);
+  const [result, setResult] = useState<Settled<string> | null>(null);
 
   const size = rotatable ? oriented(screen, orientation) : screen;
   const grid = fitGrid(size);
@@ -90,16 +69,8 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
     if (!trimmed) return;
     setBusy(true);
     setResult(null);
-    // saveNewLayout doesn't throw: a failure comes back as the error.
-    setResult(
-      await saveNewLayout(trimmed, {
-        width: size.width,
-        height: size.height,
-        orientation: orientationOf(size),
-        deviceId,
-        deviceName,
-      }),
-    );
+    const layout = newLayoutFor("", trimmed, { ...size, orientation: orientationOf(size), deviceId, deviceName });
+    setResult(await settle(async () => saveNewLayout(layout, (await listLayouts()).map((l) => l.id))));
     setBusy(false);
   };
 
@@ -113,13 +84,13 @@ export function NewLayoutForm({ deviceName, deviceId, screen, rotatable }: Props
       <Button type="primary" htmlType="submit" loading={busy} disabled={!name.trim()}>
         Create layout
       </Button>
-      {result && "id" in result && (
+      {result?.ok && (
         <Typography.Text>
-          Created. <Link to={`/edit/${encodeURIComponent(result.id)}`}>Edit it</Link> ·{" "}
-          <Link to={`/view/${encodeURIComponent(result.id)}`}>Open it</Link>
+          Created. <Link to={`/edit/${encodeURIComponent(result.value)}`}>Edit it</Link> ·{" "}
+          <Link to={`/view/${encodeURIComponent(result.value)}`}>Open it</Link>
         </Typography.Text>
       )}
-      {result && "error" in result && <Typography.Text type="danger">{result.error}</Typography.Text>}
+      {result && !result.ok && <Typography.Text type="danger">{result.error}</Typography.Text>}
     </Form>
   );
 }

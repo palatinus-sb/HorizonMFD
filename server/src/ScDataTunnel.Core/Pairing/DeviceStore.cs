@@ -213,13 +213,13 @@ public sealed class DeviceStore : IDisposable
         }
     }
 
+    /// <inheritdoc cref="RecordScreen(string, DeviceScreen)"/>
+    public bool RecordScreen(string id, ScreenReport report) => RecordScreen(id, report.ToScreen(_time.GetUtcNow()));
+
     /// <summary>
     /// Records the screen a paired device reported, short side first, so either orientation gives the
     /// same record. Writes the file only when the values change. False for an unknown device.
     /// </summary>
-    /// <inheritdoc cref="RecordScreen(string, DeviceScreen)"/>
-    public bool RecordScreen(string id, ScreenReport report) => RecordScreen(id, report.ToScreen(_time.GetUtcNow()));
-
     public bool RecordScreen(string id, DeviceScreen screen)
     {
         screen = screen.Normalized();

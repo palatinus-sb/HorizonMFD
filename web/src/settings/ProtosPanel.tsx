@@ -1,6 +1,6 @@
 import { App, Button, Card, Flex, Spin, Table, Typography, type TableColumnsType } from "antd";
 import { useEffect, useState } from "react";
-import { GUARD_HEADER, settle } from "../api";
+import { requestJson, send, settle } from "../api";
 import { useNotice } from "../ui/notices";
 import type { ProtoSourceMode } from "./useSettings";
 
@@ -57,21 +57,6 @@ function buildName(build: ProtoBuild): string {
   return build.changelist ? `${name} (changelist ${build.changelist})` : name;
 }
 
-async function fetchProtos(): Promise<ProtosInfo> {
-  const res = await fetch("/settings/protos", { cache: "no-store" });
-  const body = (await res.json().catch(() => ({}))) as ProtosInfo & { error?: string };
-  if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-  return body;
-}
-
-async function postReextract(): Promise<void> {
-  const res = await fetch("/settings/protos/reextract", { method: "POST", headers: GUARD_HEADER });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `HTTP ${res.status}`);
-  }
-}
-
 const COLUMNS: TableColumnsType<CachedBuild> = [
   { title: "Cached build", key: "build", render: (_, c) => buildName(c) },
   { title: "From", key: "origin", render: (_, c) => ORIGINS[c.origin] ?? c.origin },
@@ -98,7 +83,7 @@ export function ProtosPanel() {
   const { notification } = App.useApp();
 
   const load = async () => {
-    const result = await settle(fetchProtos);
+    const result = await settle(() => requestJson<ProtosInfo>("/settings/protos"));
     if (result.ok) {
       setInfo(result.value);
       setError(null);
@@ -133,7 +118,7 @@ export function ProtosPanel() {
 
   const reextract = async () => {
     setAsked(true);
-    const result = await settle(postReextract);
+    const result = await settle(() => send("/settings/protos/reextract", { method: "POST" }));
     if (!result.ok) setError(result.error);
     await load();
   };

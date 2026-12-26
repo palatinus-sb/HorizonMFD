@@ -2,10 +2,10 @@ import styled from "@emotion/styled";
 import { Button, Flex, Form, Input, InputNumber, Modal, Select, Typography } from "antd";
 import { useEffect, useState, type ChangeEvent } from "react";
 import { Link } from "react-router";
-import { settle } from "../api";
+import { requestJson, settle } from "../api";
 import type { DevicesInfo, PairedDevice } from "../devices/types";
-import { fitGrid, GRID_PADDING, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
-import type { GridSize, Orientation } from "../layout/types";
+import { fitGrid, GRID_PADDING, oriented, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
+import type { GridSize } from "../layout/types";
 
 // The screens a new layout can be made for: each paired device's, as it reported it, either way
 // round, or a size typed in. No built-in device sizes: real devices rarely match them.
@@ -21,13 +21,6 @@ interface ScreenChoice {
   label: string;
   size: Size;
   device: { deviceId: string; deviceName: string };
-}
-
-/** The screen turned to an orientation. */
-function oriented(screen: Size, orientation: Orientation): Size {
-  const short = Math.min(screen.width, screen.height);
-  const long = Math.max(screen.width, screen.height);
-  return orientation === "portrait" ? { width: short, height: long } : { width: long, height: short };
 }
 
 /** Each paired device that reported its screen, landscape first, then portrait. */
@@ -52,12 +45,8 @@ function usePairedDevices(open: boolean): PairedDevice[] | null {
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    void settle(async () => {
-      const res = await fetch("/devices/list", { cache: "no-store" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return ((await res.json()) as DevicesInfo).devices;
-    }).then((result) => {
-      if (!cancelled) setDevices(result.ok ? result.value : []);
+    void settle(() => requestJson<DevicesInfo>("/devices/list")).then((result) => {
+      if (!cancelled) setDevices(result.ok ? result.value.devices : []);
     });
     return () => {
       cancelled = true;

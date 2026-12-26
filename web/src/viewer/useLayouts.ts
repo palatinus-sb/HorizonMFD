@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { settle } from "../api";
+import { fetchLayout, listLayouts, settle } from "../api";
 import { useHub, useHubEvent } from "../hub/HubProvider";
 import { normalizeLayout, type NormalizedLayout } from "../layout/normalize";
 import type { LayoutSummary } from "../layout/types";
@@ -17,7 +17,7 @@ export function useLayouts() {
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
-    const result = await settle(fetchLayouts);
+    const result = await settle(listLayouts);
     if (result.ok) {
       setLayouts(result.value);
       setError(null);
@@ -33,24 +33,6 @@ export function useLayouts() {
   useHubEvent<LayoutChanged>("layoutChanged", () => void load());
 
   return { layouts, error };
-}
-
-async function fetchLayouts(): Promise<LayoutSummary[]> {
-  const res = await fetch("/layouts", { cache: "no-store" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return ((await res.json()) as { layouts: LayoutSummary[] }).layouts;
-}
-
-type FetchedLayout = { kind: "same" } | { kind: "missing" } | { kind: "layout"; layout: NormalizedLayout; etag: string | null };
-
-/** A layout, unless it's still the version `etag` names. */
-async function fetchLayoutIfChanged(id: string, etag: string | null): Promise<FetchedLayout> {
-  const headers: HeadersInit = etag ? { "If-None-Match": etag } : {};
-  const res = await fetch(`/layouts/${encodeURIComponent(id)}`, { headers, cache: "no-cache" });
-  if (res.status === 304) return { kind: "same" };
-  if (res.status === 404) return { kind: "missing" };
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return { kind: "layout", layout: normalizeLayout(await res.json()), etag: res.headers.get("ETag") };
 }
 
 export type LayoutStatus = "loading" | "ready" | "missing" | "deleted" | "error";
@@ -69,7 +51,7 @@ export function useLayout(id: string) {
 
   const load = async () => {
     const requested = id;
-    const fetched = await settle(() => fetchLayoutIfChanged(requested, etag.current));
+    const fetched = await settle(() => fetchLayout(requested, etag.current));
     if (current.current !== requested) return;
     if (!fetched.ok) {
       setError(fetched.error);
@@ -84,7 +66,7 @@ export function useLayout(id: string) {
       return;
     }
     etag.current = got.etag;
-    setResult(got.layout);
+    setResult(normalizeLayout(got.raw));
     setStatus("ready");
     setError(null);
   };

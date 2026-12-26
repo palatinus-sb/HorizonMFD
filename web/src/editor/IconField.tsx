@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import { CONTROL_BORDER } from "../ui/theme";
 import { App } from "antd";
 import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
-import { deleteImage, errorMessage, listImages, uploadImage, type ImageInfo } from "../api";
+import { deleteImage, listImages, settle, uploadImage, type ImageInfo } from "../api";
 import { iconGlyph, iconImage, imageUrl } from "../layout/icons";
 import { Glyph, GLYPH_GROUPS, glyphLabel, isGlyph } from "../widgets/glyphs";
 import { layoutUsesImage } from "../widgets/registry";
@@ -122,11 +122,9 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
   const layout = useEditor((s) => s.layout);
 
   const reload = async () => {
-    try {
-      setImages(await listImages());
-    } catch (e) {
-      setError(`Could not load the images: ${errorMessage(e)}`);
-    }
+    const result = await settle(listImages);
+    if (result.ok) setImages(result.value);
+    else setError(`Could not load the images: ${result.error}`);
   };
   const loadFirst = useEffectEvent(() => void reload());
   useEffect(() => loadFirst(), []);
@@ -141,7 +139,7 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
     let last: string | undefined;
     for (const file of files) {
       const result = await uploadImage(file);
-      if (result.ok) last = result.image.name;
+      if (result.ok) last = result.value.name;
       else setError(`${file.name}: ${result.error}`);
     }
     setBusy(false);
