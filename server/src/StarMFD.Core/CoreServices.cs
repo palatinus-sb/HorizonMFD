@@ -74,6 +74,7 @@ public static class CoreServices
         services.AddSingleton(sp => new LayoutStore(AppPaths.AppDataDir, sp.GetService<ILogger<LayoutStore>>()));
         services.AddSingleton(sp => new ImageStore(AppPaths.AppDataDir, sp.GetService<ILogger<ImageStore>>()));
         services.AddSingleton(sp => new BackupService(AppPaths.BackupDir, sp.GetRequiredService<LayoutStore>(), sp.GetRequiredService<ImageStore>(), sp.GetRequiredService<SettingsStore>()));
+        services.AddSingleton<WidgetActions>();
         services.AddSingleton<ViewerConnections>();
         services.AddSignalR().AddJsonProtocol(o => o.PayloadSerializerOptions = Json.Options);
         services.AddSingleton<TelemetryBroadcaster>();

@@ -16,6 +16,9 @@ public sealed class ViewerConnections
 {
     private readonly ConcurrentDictionary<string, (ViewerClient Client, HubCallerContext Context)> _byId = new(StringComparer.Ordinal);
 
+    /// <summary>The connections that get telemetry.</summary>
+    private readonly ConcurrentDictionary<string, bool> _telemetry = new(StringComparer.Ordinal);
+
     private readonly DeviceStore _devices;
 
     public ViewerConnections(DeviceStore devices)
@@ -24,7 +27,17 @@ public sealed class ViewerConnections
         devices.Revoked += AbortDevice;
     }
 
+    /// <summary>The open connections, for tests and diagnostics.</summary>
     public int Count => _byId.Count;
+
+    /// <summary>Whether any connection wants telemetry.</summary>
+    public bool AnyTelemetry => !_telemetry.IsEmpty;
+
+    public void SetTelemetry(string connectionId, bool on)
+    {
+        if (on) _telemetry[connectionId] = true;
+        else _telemetry.TryRemove(connectionId, out _);
+    }
 
     /// <summary>
     /// Adds a connection. False when its device was revoked since the request was let in: that revoke
@@ -39,7 +52,11 @@ public sealed class ViewerConnections
         return false;
     }
 
-    public void Remove(string connectionId) => _byId.TryRemove(connectionId, out _);
+    public void Remove(string connectionId)
+    {
+        _byId.TryRemove(connectionId, out _);
+        _telemetry.TryRemove(connectionId, out _);
+    }
 
     public ViewerClient? ClientOf(string connectionId) => _byId.TryGetValue(connectionId, out var entry) ? entry.Client : null;
 

@@ -31,9 +31,8 @@ internal static partial class ProtoSettingsEndpoints
         var cache = app.ServiceProvider.GetRequiredService<ProtoCache>();
         var game = app.ServiceProvider.GetRequiredService<GameMonitor>();
 
-        app.MapGet(InfoPath, ctx =>
+        app.MapLocalGet(InfoPath, ctx =>
         {
-            if (LocalWriteGuard.RejectRead(ctx) is { } reason) return Json.Write(ctx, 403, new { error = reason });
             var status = resolver.Status;
             var install = game.Current.Active;
             return Json.Write(ctx, 200, new
@@ -59,13 +58,8 @@ internal static partial class ProtoSettingsEndpoints
             return Json.Write(ctx, 202, new { extracting = true });
         });
 
-        app.MapGet(ExportPath, async ctx =>
+        app.MapLocalGet(ExportPath, async ctx =>
         {
-            if (LocalWriteGuard.RejectRead(ctx) is { } reason)
-            {
-                await Json.Write(ctx, 403, new { error = reason });
-                return;
-            }
             string? channel = ctx.Request.Query["channel"];
             string? buildKey = ctx.Request.Query["buildKey"];
             if (!string.IsNullOrWhiteSpace(channel) && !string.IsNullOrWhiteSpace(buildKey))

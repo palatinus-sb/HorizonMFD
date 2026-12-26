@@ -18,6 +18,9 @@ public static class PressRejection
 
     /// <summary>This viewer has <see cref="InputLimits.MaxPressesPerOwner"/> presses running already.</summary>
     public const string TooMany = "tooMany";
+
+    /// <summary>The saved layout has no such button (any more). Decided by the hub, before the press gets here.</summary>
+    public const string UnknownWidget = "unknownWidget";
 }
 
 /// <summary>What the viewer gets back for a press.</summary>
@@ -33,6 +36,8 @@ public sealed record PressResult(bool Ok, string? Reason = null)
 /// <list type="bullet">
 /// <item>Focus guard: before any key goes down, the game must be running, reachable (not elevated
 /// above this app) and in the foreground. Key-ups always go through, so nothing gets stuck.</item>
+/// <item>Another window coming to the front lifts the keys that are down, so it doesn't get them. The
+/// finger has to press again once the game is back.</item>
 /// <item>Keys that act on Windows (<see cref="SystemKeys"/>) are refused, unless the user turned that off.</item>
 /// <item>Keys are reference-counted across presses: two buttons sharing <c>lalt</c> don't lift it
 /// under each other.</item>
@@ -93,7 +98,7 @@ public sealed class InputService : IHostedService, IDisposable
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        _focus.ForegroundChanged += PublishStatus;
+        _focus.ForegroundChanged += OnForegroundChanged;
         _game.Changed += OnGameChanged;
         _focus.Start();
         PublishStatus();
@@ -102,7 +107,7 @@ public sealed class InputService : IHostedService, IDisposable
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        _focus.ForegroundChanged -= PublishStatus;
+        _focus.ForegroundChanged -= OnForegroundChanged;
         _game.Changed -= OnGameChanged;
         ReleaseAll();
         return Task.CompletedTask;
@@ -193,6 +198,34 @@ public sealed class InputService : IHostedService, IDisposable
         return PressRejection.NotFocused;
     }
 
+    /// <summary>
+    /// Whether another window has the focus, and that matters. Not while Windows names none: it does so
+    /// for a moment when focus moves, also when it moves to the game.
+    /// </summary>
+    private bool LostFocus() =>
+        _focus.IsSupported && !_skipFocusCheck() && _focus.ForegroundPid() is { } front && front != _game.Current.Running?.Pid;
+
+    private void OnForegroundChanged()
+    {
+        if (LostFocus()) ReleaseHeld();
+        PublishStatus();
+    }
+
+    /// <summary>
+    /// Stops the presses that have a key down, and lifts it. The others (waiting for a long press or
+    /// between the steps of a sequence) check the focus before their next key anyway.
+    /// </summary>
+    private void ReleaseHeld()
+    {
+        ActivePress[] presses;
+        lock (_pressGate) presses = [.. _presses.Values];
+        lock (_keysGate) presses = [.. presses.Where(p => p.Held.Count > 0)];
+        if (presses.Length == 0) return;
+        _logger?.LogInformation("[input] the game lost focus: letting go of {Count} press(es)", presses.Length);
+        Stop(presses);
+        foreach (var press in presses) LiftAll(press);
+    }
+
     private async Task Run(ActivePress press, ResolvedAction action)
     {
         var ct = press.Cancel.Token;
@@ -280,6 +313,8 @@ public sealed class InputService : IHostedService, IDisposable
     {
         foreach (var modifier in combo.Modifiers) Down(press, modifier);
         Down(press, combo.Key);
+        // Focus may have moved since the guard looked, before there was a key to lift.
+        if (LostFocus()) ReleaseHeld();
     }
 
     /// <summary>The key first, then the modifiers in reverse.</summary>

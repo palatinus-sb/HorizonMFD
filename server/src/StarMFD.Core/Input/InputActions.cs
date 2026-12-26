@@ -33,7 +33,11 @@ public sealed record ScAction(string Action) : InputAction;
 
 public sealed record KeyCombo(IReadOnlyList<string>? Modifiers, string Key);
 
-/// <summary>A press from the viewer: an id chosen by the viewer (to pair it with its release) and the widget's action.</summary>
+/// <summary>A button pressed in the viewer: an id chosen by the viewer (to pair the press with its release) and which button.</summary>
+/// <param name="Part">Which control of the widget, for one with several (a rocker's switches).</param>
+public sealed record WidgetPressRequest(string PressId, string? LayoutId, string? WidgetId, int Part = 0);
+
+/// <summary>A press from a script: an id it chose (to pair the press with its release) and the action itself.</summary>
 public sealed record PressRequest(string PressId, InputAction? Action);
 
 /// <summary>A key combo with its scan codes looked up.</summary>

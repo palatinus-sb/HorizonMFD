@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { requestJson, send, settle } from "../api";
 import type { DevicesInfo, PairingCode } from "./types";
 
-/** Polls the paired devices and the pairing code, and starts pairing or revokes devices. */
+/** Polls the paired devices and the pairing code, and starts pairing, and changes or revokes devices. */
 export function useDevices(intervalMs = 2000) {
   const [info, setInfo] = useState<DevicesInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,5 +52,12 @@ export function useDevices(intervalMs = 2000) {
     return null;
   };
 
-  return { info, error, forbidden, startPairing, revoke };
+  /** Null when saved, else the error. */
+  const allowAnyKey = async (id: string, anyKey: boolean): Promise<string | null> => {
+    const result = await settle(() => send(`/devices/${encodeURIComponent(id)}`, { method: "PUT", json: { anyKey } }));
+    await load();
+    return result.ok ? null : result.error;
+  };
+
+  return { info, error, forbidden, startPairing, revoke, allowAnyKey };
 }

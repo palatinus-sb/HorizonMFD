@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PairedDevice } from "../devices/types";
 import { screenChoices } from "./NewLayoutModal";
 
-const device = (id: string, name: string, screen: PairedDevice["screen"]): PairedDevice => ({ id, name, pairedAt: "", lastSeen: "", screen });
+const device = (id: string, name: string, screen: PairedDevice["screen"]): PairedDevice => ({ id, name, pairedAt: "", lastSeen: "", screen, anyKey: false });
 
 describe("screenChoices", () => {
   it("offers each paired device's reported screen both ways round, and skips the ones without", () => {

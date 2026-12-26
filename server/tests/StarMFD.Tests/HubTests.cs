@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -27,11 +28,11 @@ public sealed class HubTests : IAsyncLifetime
     }
 
     /// <summary>A hub client over a TestServer WebSocket, recording every message it gets.</summary>
-    private async Task<(HubConnection Connection, Inbox Inbox)> Connect(string? token = null)
+    private async Task<(HubConnection Connection, Inbox Inbox)> Connect(string? token = null, string path = "hub")
     {
         var server = _t.Server;
         var connection = new HubConnectionBuilder()
-            .WithUrl(new Uri(server.BaseAddress, "hub"), o =>
+            .WithUrl(new Uri(server.BaseAddress, path), o =>
             {
                 o.Transports = HttpTransportType.WebSockets;
                 o.SkipNegotiation = true;
@@ -73,6 +74,31 @@ public sealed class HubTests : IAsyncLifetime
 
         var status = await inbox.Next("status");
         Assert.True(status.TryGetProperty("framesReceived", out _));
+    }
+
+    [Fact]
+    public async Task Telemetry_on_request_starts_and_stops_when_asked()
+    {
+        var (connection, inbox) = await Connect(path: "hub?telemetry=subscribe");
+        // Longer than a heartbeat: a status would have come.
+        await Task.Delay(1300, Ct);
+        Assert.Equal(0, inbox.Count("snapshot") + inbox.Count("update") + inbox.Count("status"));
+        // It still hears about layouts.
+        Assert.Null(_t.Layouts.Put("mine", SampleLayouts.Minimal("mine"), out _));
+        await inbox.Next("layoutChanged");
+
+        _t.Telemetry.Ingest(Frames.Decode(Frames.Actor(seat: "pilot")));
+        await connection.InvokeAsync("SubscribeTelemetry", Ct);
+        var snapshot = await inbox.Next("snapshot");
+        Assert.True(snapshot.GetProperty("sections").TryGetProperty("actor", out _));
+        await inbox.Next("status");
+
+        await connection.InvokeAsync("UnsubscribeTelemetry", Ct);
+        // Whatever was being sent just then.
+        await Task.Delay(100, Ct);
+        var before = inbox.Count("status") + inbox.Count("update");
+        await Task.Delay(1300, Ct);
+        Assert.Equal(before, inbox.Count("status") + inbox.Count("update"));
     }
 
     [Fact]
@@ -157,6 +183,121 @@ public sealed class HubTests : IAsyncLifetime
         var error = await Assert.ThrowsAsync<HubException>(() =>
             connection.InvokeAsync<JsonElement>("Press", new { pressId = "p1", action = Tap("no-such-key") }, Ct));
         Assert.Contains("Unknown key", error.Message);
+    }
+
+    private static JsonObject WithWidgets(string id, params string[] widgets)
+    {
+        var layout = SampleLayouts.Minimal(id);
+        layout["pages"]![0]!["widgets"] = new JsonArray([.. widgets.Select(w => JsonNode.Parse(w))]);
+        return layout;
+    }
+
+    private const string TapN = """{ "kind": "tap", "keys": { "modifiers": [], "key": "n" } }""";
+    private const string TapM = """{ "kind": "tap", "keys": { "key": "m" } }""";
+
+    private static Task<JsonElement> PressWidget(HubConnection connection, string widgetId, int part = 0, string layoutId = "mine") =>
+        connection.InvokeAsync<JsonElement>("PressWidget", new { pressId = Guid.NewGuid().ToString(), layoutId, widgetId, part }, Ct);
+
+    [Fact]
+    public async Task A_pressed_widget_runs_its_action_from_the_saved_layout()
+    {
+        var token = _t.PairDevice();
+        _t.Remote = TestApp.LanClient;
+        _t.RunFocusedGame();
+        var button = $$"""{ "id": "lights", "kind": "touch-button", "action": {{TapN}} }""";
+        var rocker = $$"""{ "id": "pair", "kind": "rocker", "switches": [{ "label": "A", "action": {{TapN}} }, { "label": "B", "action": {{TapM}} }, { "label": "C" }] }""";
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine", button, rocker), out _));
+        var (connection, _) = await Connect(token);
+
+        async Task Sends(string widgetId, int part, params string[] events)
+        {
+            _t.Keys.Clear();
+            Assert.True((await PressWidget(connection, widgetId, part)).GetProperty("ok").GetBoolean());
+            await Eventually(() => _t.Keys.Events.Length == events.Length);
+            Assert.Equal(events, _t.Keys.Events);
+        }
+        await Sends("lights", 0, "31↓", "31↑");
+        await Sends("pair", 0, "31↓", "31↑");
+        await Sends("pair", 1, "32↓", "32↑");
+
+        // Saved with another key: the next press sends that one.
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine", button.Replace("\"n\"", "\"m\"")), out _));
+        await Sends("lights", 0, "32↓", "32↑");
+        // Also when the file is edited by hand.
+        var path = Path.Combine(_t.Layouts.Directory, "mine.json");
+        await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path, Ct)).Replace("\"m\"", "\"escape\""), Ct);
+        await Sends("lights", 0, "01↓", "01↑");
+    }
+
+    [Fact]
+    public async Task A_widget_the_saved_layout_does_not_have_is_refused()
+    {
+        _t.RunFocusedGame();
+        var rocker = $$"""{ "id": "pair", "kind": "rocker", "switches": [{ "label": "A", "action": {{TapN}} }, { "label": "B" }] }""";
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine", rocker, """{ "id": "lamp", "kind": "indicator" }"""), out _));
+        var (connection, _) = await Connect();
+
+        foreach (var press in new[]
+        {
+            PressWidget(connection, "nope"),
+            PressWidget(connection, "lamp"),
+            PressWidget(connection, "pair", 1),
+            PressWidget(connection, "pair", 2),
+            PressWidget(connection, "pair", -1),
+            PressWidget(connection, "pair", layoutId: "nope"),
+            PressWidget(connection, "pair", layoutId: "../mine"),
+        })
+        {
+            Assert.Equal("unknownWidget", (await press).GetProperty("reason").GetString());
+        }
+        Assert.True(_t.Layouts.Delete("mine"));
+        Assert.Equal("unknownWidget", (await PressWidget(connection, "pair")).GetProperty("reason").GetString());
+        Assert.Empty(_t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task A_layout_with_a_repeated_widget_id_sends_nothing()
+    {
+        _t.RunFocusedGame();
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine",
+            $$"""{ "id": "a", "kind": "touch-button", "action": {{TapN}} }""",
+            $$"""{ "id": "a", "kind": "touch-button", "action": {{TapM}} }"""), out _));
+        var (connection, _) = await Connect();
+        var error = await Assert.ThrowsAsync<HubException>(() => PressWidget(connection, "a"));
+        Assert.Contains("save it in the editor", error.Message);
+        Assert.Empty(_t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task A_broken_action_or_layout_file_is_refused_with_a_message()
+    {
+        _t.RunFocusedGame();
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine", """{ "id": "a", "kind": "touch-button", "action": { "kind": "dance" } }"""), out _));
+        var (connection, _) = await Connect();
+        Assert.Contains("action isn't valid", (await Assert.ThrowsAsync<HubException>(() => PressWidget(connection, "a"))).Message);
+
+        await File.WriteAllTextAsync(Path.Combine(_t.Layouts.Directory, "mine.json"), "{ half", Ct);
+        Assert.Contains("can't be read", (await Assert.ThrowsAsync<HubException>(() => PressWidget(connection, "a"))).Message);
+    }
+
+    [Fact]
+    public async Task Only_a_device_allowed_any_key_names_its_own_keys()
+    {
+        var token = _t.PairDevice();
+        var id = Assert.Single(_t.Devices.List()).Id;
+        _t.Remote = TestApp.LanClient;
+        _t.RunFocusedGame();
+        var (connection, _) = await Connect(token);
+        Task<JsonElement> Press() => connection.InvokeAsync<JsonElement>("Press", new { pressId = "p", action = Tap("n") }, Ct);
+
+        Assert.Contains("Reload this page", (await Assert.ThrowsAsync<HubException>(Press)).Message);
+        Assert.Empty(_t.Keys.Events);
+
+        // On the open connection, from the next press on.
+        Assert.True(_t.Devices.AllowAnyKey(id, true));
+        Assert.True((await Press()).GetProperty("ok").GetBoolean());
+        Assert.True(_t.Devices.AllowAnyKey(id, false));
+        await Assert.ThrowsAsync<HubException>(Press);
     }
 
     [Fact]

@@ -297,7 +297,7 @@ public sealed partial class LayoutStore : IDisposable
 
     internal static string ETagOf(byte[] bytes) => $"\"{Convert.ToHexStringLower(SHA256.HashData(bytes))[..16]}\"";
 
-    private string PathOf(string id) => Path.Combine(_dir, id + ".json");
+    internal string PathOf(string id) => Path.Combine(_dir, id + ".json");
 
     /// <summary>Waits for a burst of file events to settle (editors save in several steps), then reports once.</summary>
     private void Schedule(string? fileName)

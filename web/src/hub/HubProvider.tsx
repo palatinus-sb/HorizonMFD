@@ -9,8 +9,11 @@ import {
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { fetchPairStatus, forgetPairStatus } from "../ui/useClientKind";
 
-/** The viewer hub (server/src/StarMFD.Core/Realtime/ViewerHub.cs). */
-export const HUB_URL = "/hub";
+/**
+ * The viewer hub (server/src/StarMFD.Core/Realtime/ViewerHub.cs). Telemetry only comes to pages that
+ * ask for it (useHubTelemetry); the others just hear about layout changes.
+ */
+export const HUB_URL = "/hub?telemetry=subscribe";
 
 /**
  * - `connecting`: first connection, or retrying after the PC was unreachable;

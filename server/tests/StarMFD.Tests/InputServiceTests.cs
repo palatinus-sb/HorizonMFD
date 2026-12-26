@@ -9,6 +9,9 @@ internal sealed class RecordingSink(bool supported = true) : InputSinkBase
 {
     private readonly List<string> _events = [];
 
+    /// <summary>Runs as a key goes down.</summary>
+    public Action? OnKeyDown { get; set; }
+
     public override bool IsSupported => supported;
 
     public string[] Events
@@ -24,6 +27,7 @@ internal sealed class RecordingSink(bool supported = true) : InputSinkBase
     protected override void Send(ScanCode key, bool up)
     {
         lock (_events) _events.Add($"{key}{(up ? "↑" : "↓")}");
+        if (!up) OnKeyDown?.Invoke();
     }
 }
 
@@ -357,15 +361,62 @@ public sealed class InputServiceTests
     }
 
     [Fact]
-    public async Task Key_up_goes_through_after_focus_moves_away()
+    public async Task Keys_that_are_down_lift_when_another_window_comes_to_the_front()
     {
         var service = Service();
-        service.Press(Owner, "p1", new HoldAction(Keys("w")));
-        await Eventually(() => _sink.Events.Length == 1);
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        service.Press(Owner, "p1", new HoldAction(Keys("w", "lshift")));
+        service.Press("other", "p1", new HoldAction(Keys("s")));
+        await Eventually(() => _sink.Held.Count == 3);
+
         _focus.Focus(1);
+        Assert.Empty(_sink.Held);
+        await Eventually(() => service.ActivePresses == 0);
+
+        // The finger is still down: the key stays up when the game comes back, until it presses again.
+        _focus.Focus(GamePid);
         service.Release(Owner, "p1");
+        Assert.Empty(_sink.Held);
+        service.Press(Owner, "p2", new HoldAction(Keys("w")));
+        await Eventually(() => _sink.Held.Count == 1);
+    }
+
+    [Fact]
+    public async Task Keys_stay_down_while_windows_names_no_front_window()
+    {
+        var service = Service();
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
+        await Eventually(() => _sink.Held.Count == 1);
+        _focus.Focus(null);
+        _focus.Focus(GamePid);
+        Assert.Single(_sink.Held);
+        Assert.Equal(1, service.ActivePresses);
+    }
+
+    [Fact]
+    public async Task Keys_stay_down_without_the_focus_check()
+    {
+        var service = Service(skipFocusCheck: () => true);
+        await service.StartAsync(TestContext.Current.CancellationToken);
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
+        await Eventually(() => _sink.Held.Count == 1);
+        _focus.Focus(1);
+        Assert.Single(_sink.Held);
+        service.Release(Owner, "p1");
+        await Eventually(() => _sink.Held.Count == 0);
+    }
+
+    [Fact]
+    public async Task A_key_pressed_just_as_focus_moves_is_lifted()
+    {
+        // The focus moves between the guard and the key going down: no event comes after it.
+        var service = Service();
+        _sink.OnKeyDown = () => _focus.Foreground = 1;
+        service.Press(Owner, "p1", new HoldAction(Keys("w")));
         await Eventually(() => _sink.Events.Length == 2);
-        Assert.Equal("11↑", _sink.Events[1]);
+        Assert.Equal(["11↓", "11↑"], _sink.Events);
+        await Eventually(() => service.ActivePresses == 0);
     }
 
     [Fact]

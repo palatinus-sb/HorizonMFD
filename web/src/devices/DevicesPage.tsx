@@ -1,4 +1,4 @@
-import { App, Button, Card, Empty, Flex, List, QRCode, Result, Select, Statistic, Typography } from "antd";
+import { App, Button, Card, Empty, Flex, List, QRCode, Result, Select, Statistic, Switch, Typography } from "antd";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router";
 import { CheckRow } from "../setup/CheckRow";
@@ -133,6 +133,25 @@ function ScreenLine({ device }: { device: PairedDevice }) {
   );
 }
 
+interface AnyKeyLineProps {
+  device: PairedDevice;
+  busy: boolean;
+  onChange: (anyKey: boolean) => void;
+}
+
+/** Whether the device may send any key: the viewer doesn't need it, scripts using the device's token do. */
+function AnyKeyLine({ device, busy, onChange }: AnyKeyLineProps) {
+  return (
+    <Typography.Text type="secondary">
+      <label>
+        <Switch size="small" checked={device.anyKey} disabled={busy} onChange={onChange} style={{ marginRight: 8 }} />
+        May send any key (for scripts)
+      </label>
+      {device.anyKey ? "" : " · now only what the buttons in your layouts do"}
+    </Typography.Text>
+  );
+}
+
 /** *New layout…* for this PC's screen, for a viewer open in a full-screen browser here. */
 function ThisPcPanel() {
   const [open, setOpen] = useState(false);
@@ -157,7 +176,7 @@ export function DevicesPage() {
   useDocumentTitle("StarMFD – Devices");
   const { modal, notification } = App.useApp();
   const now = useNow();
-  const { info, error, forbidden, startPairing, revoke } = useDevices();
+  const { info, error, forbidden, startPairing, revoke, allowAnyKey } = useDevices();
   const { report, applyFix } = useSetupChecks(5000);
   const [busy, setBusy] = useState(false);
   /** Device ids known when pairing started, to notice the one that pairs. */
@@ -195,6 +214,13 @@ export function DevicesPage() {
   const revokeDevice = async (device: PairedDevice): Promise<Outcome> => {
     const failed = await revoke(device.id);
     return failed ? { ok: false, message: failed } : { ok: true, message: `Revoked ${device.name}.` };
+  };
+
+  const setAnyKey = async (device: PairedDevice, anyKey: boolean) => {
+    setBusy(true);
+    const failed = await allowAnyKey(device.id, anyKey);
+    if (failed) notify({ ok: false, message: failed });
+    setBusy(false);
   };
 
   const askFix = (fix: SetupFix) => {
@@ -278,6 +304,7 @@ export function DevicesPage() {
                               Paired {new Date(d.pairedAt).toLocaleDateString()} · last seen {ago(d.lastSeen, now)}
                             </span>
                             <ScreenLine device={d} />
+                            <AnyKeyLine device={d} busy={busy} onChange={(anyKey) => void setAnyKey(d, anyKey)} />
                           </Flex>
                         }
                       />

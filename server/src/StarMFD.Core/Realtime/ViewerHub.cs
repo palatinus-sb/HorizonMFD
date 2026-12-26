@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.SignalR;
 using StarMFD.Core.Http;
 using StarMFD.Core.Input;
+using StarMFD.Core.Layouts;
 using StarMFD.Core.Pairing;
 using StarMFD.Core.Store;
 
@@ -10,16 +11,25 @@ namespace StarMFD.Core.Realtime;
 /// The viewer's live connection, a SignalR hub at <see cref="Path"/>.
 /// Server to client:
 /// <list type="bullet">
-/// <item><c>snapshot</c> on connect, then <c>update</c> (≤ 10 Hz) and <c>status</c> (every second): the same JSON as the SSE stream (<see cref="TelemetryBroadcaster"/>).</item>
+/// <item>To connections that want telemetry (<see cref="SubscribeTelemetry"/>): <c>snapshot</c>, then <c>update</c> (≤ 10 Hz) and
+/// <c>status</c> (every second): the same JSON as the SSE stream (<see cref="TelemetryBroadcaster"/>).</item>
 /// <item><c>layoutChanged</c> <c>{ id, etag, deleted }</c> when a layout is saved, edited on disk or deleted (<see cref="LayoutNotifier"/>).</item>
 /// </list>
-/// Client to server: <see cref="ReportScreen"/>, and key presses: <see cref="Press"/> / <see cref="Release"/>.
+/// Client to server: <see cref="SubscribeTelemetry"/> / <see cref="UnsubscribeTelemetry"/>, <see cref="ReportScreen"/>, and presses:
+/// <see cref="PressWidget"/> (or <see cref="Press"/>, for scripts) / <see cref="Release"/>.
 /// Who may connect is checked before the hub runs (<see cref="HubGuard"/>, <see cref="AccessControl"/>).
 /// </summary>
-public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerConnections connections, InputService inputs) : Hub
+public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerConnections connections, InputService inputs, WidgetActions widgets) : Hub
 {
     public const string Path = "/hub";
     public const string TelemetryGroup = "telemetry";
+
+    /// <summary>
+    /// <c>?telemetry=subscribe</c>: this client calls <see cref="SubscribeTelemetry"/> when it wants
+    /// telemetry. Others (scripts, pages from before it existed) get it from the start.
+    /// </summary>
+    public const string TelemetryQuery = "telemetry";
+    public const string TelemetryOnRequest = "subscribe";
 
     public override async Task OnConnectedAsync()
     {
@@ -32,11 +42,25 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
             Context.Abort();
             return;
         }
+        if ((string?)http?.Request.Query[TelemetryQuery] != TelemetryOnRequest) await SubscribeTelemetry();
+        await base.OnConnectedAsync();
+    }
+
+    /// <summary>Starts telemetry for this connection, with a <c>snapshot</c>. Again: only sends a new snapshot.</summary>
+    public async Task SubscribeTelemetry()
+    {
+        connections.SetTelemetry(Context.ConnectionId, true);
         // Join before taking the snapshot, so no change falls between the two. An update that
-        // arrives before the snapshot is ignored by the client; the snapshot already holds it.
+        // arrives before the snapshot does no harm: the snapshot already holds it.
         await Groups.AddToGroupAsync(Context.ConnectionId, TelemetryGroup);
         await Clients.Caller.SendAsync("snapshot", TelemetryPayloads.Snapshot(store));
-        await base.OnConnectedAsync();
+    }
+
+    /// <summary>The page doesn't show telemetry (any more).</summary>
+    public async Task UnsubscribeTelemetry()
+    {
+        connections.SetTelemetry(Context.ConnectionId, false);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, TelemetryGroup);
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)
@@ -48,15 +72,38 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     }
 
     /// <summary>
-    /// A finger went down on a button. The server runs the action; the result
-    /// says whether it was sent, or why not (<see cref="PressRejection"/>).
+    /// A finger went down on a button. The server looks up what it does in the saved layout and runs
+    /// that; the result says whether it was sent, or why not (<see cref="PressRejection"/>).
+    /// </summary>
+    public PressResult PressWidget(WidgetPressRequest request) =>
+        Run(request?.PressId, () => widgets.Find(request!.LayoutId, request.WidgetId, request.Part) is { } action
+            ? inputs.Press(Context.ConnectionId, request.PressId, action)
+            : new PressResult(false, PressRejection.UnknownWidget));
+
+    /// <summary>
+    /// Runs any action, for scripts: on this PC, or with the token of a device that is allowed any key
+    /// (on the PC's <c>/devices</c> page).
     /// </summary>
     public PressResult Press(PressRequest request)
     {
-        if (string.IsNullOrWhiteSpace(request?.PressId) || request.PressId.Length > 64) throw new HubException("A press needs a pressId of at most 64 characters.");
+        // A viewer page from before PressWidget also ends up here, and shows this message.
+        if (!MaySendAnyKey()) throw new HubException("Reload this page to use its buttons. (For a script: allow this device any key on the PC's Devices page.)");
+        return Run(request?.PressId, () => inputs.Press(Context.ConnectionId, request!.PressId, request.Action));
+    }
+
+    private bool MaySendAnyKey() => connections.ClientOf(Context.ConnectionId) switch
+    {
+        { Kind: ClientKind.Local } => true,
+        { DeviceId: { } deviceId } => devices.MaySendAnyKey(deviceId),
+        _ => false,
+    };
+
+    private static PressResult Run(string? pressId, Func<PressResult> press)
+    {
+        if (string.IsNullOrWhiteSpace(pressId) || pressId.Length > 64) throw new HubException("A press needs a pressId of at most 64 characters.");
         try
         {
-            return inputs.Press(Context.ConnectionId, request.PressId, request.Action);
+            return press();
         }
         catch (InvalidInputActionException ex)
         {

@@ -23,7 +23,7 @@ const EditorListPage = page(() => import("./editor/EditorListPage"), "EditorList
 const EditorPage = page(() => import("./editor/EditorPage"), "EditorPage");
 const SettingsPage = page(() => import("./settings/SettingsPage"), "SettingsPage");
 
-/** Suspense goes outside HubProvider, so the hub connects once the page is there to receive its first snapshot. */
+/** Suspense goes outside HubProvider, so the hub connects once the page is there to receive its messages. */
 function Lazy({ hub = false, children }: { hub?: boolean; children: ReactNode }) {
   const { pathname } = useLocation();
   return (

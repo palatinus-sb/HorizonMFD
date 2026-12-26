@@ -92,3 +92,5 @@ export function rectBetween(a: GridPoint, b: GridPoint): Cell {
     h: Math.abs(a.row - b.row) + 1,
   };
 }
+
+export const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;

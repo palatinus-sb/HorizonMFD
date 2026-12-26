@@ -18,6 +18,8 @@ export interface PairedDevice {
   lastSeen: string;
   /** Sent when the device pairs, or when it opens the viewer; null until then. */
   screen: DeviceScreen | null;
+  /** May send any key, for scripts using its token; otherwise only what the buttons of saved layouts do. */
+  anyKey: boolean;
 }
 
 export interface PairingCode {

@@ -32,9 +32,8 @@ public static class SettingsEndpoints
 
         app.MapGet(SettingsPage, StaticFiles.ServeIndex);
 
-        app.MapGet(ValuesPath, ctx =>
+        app.MapLocalGet(ValuesPath, ctx =>
         {
-            if (LocalWriteGuard.RejectRead(ctx) is { } reason) return Json.Write(ctx, 403, new { error = reason });
             SettingsEdit file;
             try
             {

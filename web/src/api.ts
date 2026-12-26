@@ -146,6 +146,14 @@ export async function listImages(): Promise<ImageInfo[]> {
   return (await requestJson<{ images: ImageInfo[] }>("/images")).images;
 }
 
+/** An uploaded image's bytes, or null when the PC doesn't have it. */
+export async function fetchImage(name: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const got = await settle(async () => (await request(`/images/${encodeURIComponent(name)}`)).arrayBuffer());
+  if (got.ok) return new Uint8Array(got.value);
+  if (got.status === 404) return null;
+  throw new RequestError(got.error, got.status);
+}
+
 /** Uploads an image; the PC picks its name (from the file's). */
 export async function uploadImage(file: File): Promise<Settled<ImageInfo>> {
   const headers = { "Content-Type": file.type || "application/octet-stream" };

@@ -27,22 +27,22 @@ function setup() {
   const rejected: RejectedPress[] = [];
   let n = 0;
   const makeId = () => `id${++n}`;
-  const dispatcher = createHubDispatcher(hub, (r) => rejected.push(r), makeId);
+  const dispatcher = createHubDispatcher(hub, "mine", (r) => rejected.push(r), makeId);
   return { hub, rejected, dispatcher, makeId };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("createHubDispatcher", () => {
-  it("pairs each release with its press", () => {
+  it("names the button, not its keys, and pairs each release with its press", () => {
     const { hub, dispatcher } = setup();
-    const releaseA = dispatcher.press(widget("a"), tap);
-    const releaseB = dispatcher.press(widget("b"), tap);
+    const releaseA = dispatcher.press(widget("a"), 0);
+    const releaseB = dispatcher.press(widget("b"), 1);
     releaseA();
     releaseB();
     expect(hub.calls).toEqual([
-      { method: "Press", args: [{ pressId: "id1", action: tap }] },
-      { method: "Press", args: [{ pressId: "id2", action: tap }] },
+      { method: "PressWidget", args: [{ pressId: "id1", layoutId: "mine", widgetId: "a", part: 0 }] },
+      { method: "PressWidget", args: [{ pressId: "id2", layoutId: "mine", widgetId: "b", part: 1 }] },
       { method: "Release", args: ["id1"] },
       { method: "Release", args: ["id2"] },
     ]);
@@ -50,17 +50,17 @@ describe("createHubDispatcher", () => {
 
   it("releases a press only once", () => {
     const { hub, dispatcher } = setup();
-    const release = dispatcher.press(widget("a"), tap);
+    const release = dispatcher.press(widget("a"), 0);
     release();
     release();
-    expect(hub.calls.map((c) => c.method)).toEqual(["Press", "Release"]);
+    expect(hub.calls.map((c) => c.method)).toEqual(["PressWidget", "Release"]);
   });
 
   it("still releases after the viewer made a new dispatcher mid-press", () => {
     const { hub, dispatcher, makeId } = setup();
-    const release = dispatcher.press(widget("a"), tap);
+    const release = dispatcher.press(widget("a"), 0);
     // The viewer page builds a new dispatcher when its callbacks change; the old press must still let go.
-    createHubDispatcher(hub, () => undefined, makeId);
+    createHubDispatcher(hub, "mine", () => undefined, makeId);
     release();
     expect(hub.calls.at(-1)).toEqual({ method: "Release", args: ["id1"] });
   });
@@ -68,7 +68,7 @@ describe("createHubDispatcher", () => {
   it("reports the server's reason", async () => {
     const { hub, rejected, dispatcher } = setup();
     hub.result = { ok: false, reason: "notFocused" };
-    dispatcher.press(widget("a"), tap);
+    dispatcher.press(widget("a"), 0);
     await flush();
     expect(rejected).toEqual([{ widget: widget("a"), reason: "notFocused" }]);
   });
@@ -76,7 +76,7 @@ describe("createHubDispatcher", () => {
   it("rejects presses straight away while disconnected, without sending", () => {
     const { hub, rejected, dispatcher } = setup();
     hub.state = "Reconnecting";
-    const release = dispatcher.press(widget("a"), tap);
+    const release = dispatcher.press(widget("a"), 0);
     release();
     expect(hub.calls).toEqual([]);
     expect(rejected.map((r) => r.reason)).toEqual(["disconnected"]);
@@ -84,16 +84,16 @@ describe("createHubDispatcher", () => {
 
   it("sends no release once the connection is gone (the server let go already)", () => {
     const { hub, dispatcher } = setup();
-    const release = dispatcher.press(widget("a"), tap);
+    const release = dispatcher.press(widget("a"), 0);
     hub.state = "Disconnected";
     release();
-    expect(hub.calls.map((c) => c.method)).toEqual(["Press"]);
+    expect(hub.calls.map((c) => c.method)).toEqual(["PressWidget"]);
   });
 
   it("passes on the server's message for an invalid action", async () => {
     const { hub, rejected, dispatcher } = setup();
-    hub.error = new Error(`An unexpected error occurred invoking 'Press' on the server. HubException: Unknown key "nope".`);
-    dispatcher.press(widget("a"), tap);
+    hub.error = new Error(`An unexpected error occurred invoking 'PressWidget' on the server. HubException: Unknown key "nope".`);
+    dispatcher.press(widget("a"), 0);
     await flush();
     expect(rejected).toEqual([{ widget: widget("a"), reason: "invalid", detail: `Unknown key "nope".` }]);
   });

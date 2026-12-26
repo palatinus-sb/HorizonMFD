@@ -18,12 +18,12 @@ public static class PairingEndpoints
     public const string DevicesListPath = "/devices/list";
     public const string PairingPath = "/devices/pairing";
 
-    private const int MaxClaimBytes = 4096;
+    private const int MaxBodyBytes = 4096;
 
     /// <summary>The writes that only this PC may make (checked by <see cref="LocalWriteGuard"/>).</summary>
     public static bool IsLocalWrite(HttpRequest request) =>
         (HttpMethods.IsPost(request.Method) && request.Path.Equals(PairingPath, StringComparison.OrdinalIgnoreCase))
-        || (HttpMethods.IsDelete(request.Method) && request.Path.StartsWithSegments(DevicesPage, StringComparison.OrdinalIgnoreCase));
+        || ((HttpMethods.IsPut(request.Method) || HttpMethods.IsDelete(request.Method)) && request.Path.StartsWithSegments(DevicesPage, StringComparison.OrdinalIgnoreCase));
 
     public static IEndpointRouteBuilder MapPairingEndpoints(this IEndpointRouteBuilder app)
     {
@@ -33,23 +33,35 @@ public static class PairingEndpoints
         app.MapGet(DevicesPage, StaticFiles.ServeIndex);
         app.MapGet(AccessControl.PairPage, StaticFiles.ServeIndex);
 
-        app.MapGet(DevicesListPath, ctx =>
+        app.MapLocalGet(DevicesListPath, ctx => Json.Write(ctx, 200, new
         {
-            if (LocalWriteGuard.RejectRead(ctx) is { } reason) return Json.Write(ctx, 403, new { error = reason });
-            return Json.Write(ctx, 200, new
-            {
-                lan = lan.Enabled,
-                urls = lan.Urls(),
-                pairing = store.ActiveCode,
-                devices = store.List().Select(View),
-            });
-        });
+            lan = lan.Enabled,
+            urls = lan.Urls(),
+            pairing = store.ActiveCode,
+            devices = store.List().Select(View),
+        }));
 
-        // LocalWriteGuard has already run for this one and for DELETE (Endpoints.UseStarMFDHttpRules).
+        // LocalWriteGuard has already run for this one and for PUT and DELETE (Endpoints.UseStarMFDHttpRules).
         app.MapPost(PairingPath, ctx =>
         {
             var code = store.StartPairing();
             return Json.Write(ctx, 200, new { code = code.Code, expiresAt = code.ExpiresAt, urls = lan.Urls() });
+        });
+
+        app.MapPut(DevicesPage + "/{id}", async (HttpContext ctx, string id) =>
+        {
+            if (await ReadBody<DeviceChange>(ctx) is not { } change) return;
+            if (change.AnyKey is not { } anyKey)
+            {
+                await Json.Write(ctx, 400, new { error = "Send { \"anyKey\": true } or false" });
+                return;
+            }
+            if (!store.AllowAnyKey(id, anyKey))
+            {
+                await Json.Write(ctx, 404, new { error = $"Unknown device \"{id}\"" });
+                return;
+            }
+            ctx.Response.StatusCode = StatusCodes.Status204NoContent;
         });
 
         app.MapDelete(DevicesPage + "/{id}", (HttpContext ctx, string id) =>
@@ -69,31 +81,9 @@ public static class PairingEndpoints
 
         app.MapPost(AccessControl.PairClaimPath, async ctx =>
         {
-            // JSON only: a cross-site page can't send it without a preflight, and the preflight only allows GET.
-            if (!ctx.Request.HasJsonContentType())
-            {
-                await Json.Write(ctx, StatusCodes.Status415UnsupportedMediaType, new { error = "Send the code as JSON" });
-                return;
-            }
-            if (ctx.Request.ContentLength is > MaxClaimBytes)
-            {
-                await Json.Write(ctx, StatusCodes.Status413PayloadTooLarge, new { error = "Request too large" });
-                return;
-            }
-
-            ClaimRequest? body;
-            try
-            {
-                body = await ctx.Request.ReadFromJsonAsync<ClaimRequest>(Json.Options, ctx.RequestAborted);
-            }
-            catch (JsonException)
-            {
-                await Json.Write(ctx, 400, new { error = "Invalid JSON" });
-                return;
-            }
-
-            var name = string.IsNullOrWhiteSpace(body?.Name) ? DeviceNames.FromUserAgent(ctx.Request.Headers.UserAgent) : body.Name;
-            var result = store.Claim(body?.Code, name);
+            if (await ReadBody<ClaimRequest>(ctx) is not { } body) return;
+            var name = string.IsNullOrWhiteSpace(body.Name) ? DeviceNames.FromUserAgent(ctx.Request.Headers.UserAgent) : body.Name;
+            var result = store.Claim(body.Code, name, ctx.Connection.RemoteIpAddress);
             if (!result.Ok)
             {
                 await Json.Write(ctx, 401, new { error = result.Error });
@@ -101,7 +91,7 @@ public static class PairingEndpoints
             }
             // The screen comes along so the PC can make a layout for it right away. A bad one is
             // dropped: it never stands in the way of pairing.
-            if (body?.Screen is { } screen && ScreenReport.Invalid(screen) is null)
+            if (body.Screen is { } screen && ScreenReport.Invalid(screen) is null)
             {
                 store.RecordScreen(result.Device!.Id, screen);
             }
@@ -113,6 +103,32 @@ public static class PairingEndpoints
         return app;
     }
 
+    /// <summary>The request's JSON, or null when it can't be used: the answer is written then.</summary>
+    private static async Task<T?> ReadBody<T>(HttpContext ctx) where T : class
+    {
+        // JSON only: a cross-site page can't send it without a preflight, and the preflight only allows GET.
+        if (!ctx.Request.HasJsonContentType())
+        {
+            await Json.Write(ctx, StatusCodes.Status415UnsupportedMediaType, new { error = "Send JSON" });
+            return null;
+        }
+        if (ctx.Request.ContentLength is > MaxBodyBytes)
+        {
+            await Json.Write(ctx, StatusCodes.Status413PayloadTooLarge, new { error = "Request too large" });
+            return null;
+        }
+        try
+        {
+            if (await ctx.Request.ReadFromJsonAsync<T>(Json.Options, ctx.RequestAborted) is { } body) return body;
+        }
+        catch (JsonException)
+        {
+            // Answered below, like a body of just "null".
+        }
+        await Json.Write(ctx, 400, new { error = "Invalid JSON" });
+        return null;
+    }
+
     private static object View(PairedDevice d) => new
     {
         id = d.Id,
@@ -120,7 +136,10 @@ public static class PairingEndpoints
         pairedAt = d.PairedAt,
         lastSeen = d.LastSeen,
         screen = d.Screen,
+        anyKey = d.AnyKey,
     };
+
+    private sealed record DeviceChange(bool? AnyKey);
 
     private sealed record ClaimRequest(string? Code, string? Name, ScreenReport? Screen);
 }

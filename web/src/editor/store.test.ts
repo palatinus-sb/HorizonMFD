@@ -65,6 +65,20 @@ describe("the editor store", () => {
     expect(state().baseEtag).toBe('"v2"');
   });
 
+  it("works out a layout's JSON once, not on every change in the store", () => {
+    state().apply((l) => setName(l, "Edited"));
+    expect(isDirty(state())).toBe(true);
+    const stringify = vi.spyOn(JSON, "stringify");
+    state().select("x");
+    expect(isDirty(state())).toBe(true);
+    expect(stringify).not.toHaveBeenCalled();
+    // The next edit: only the new layout.
+    state().apply((l) => setName(l, "T"));
+    expect(isDirty(state())).toBe(false);
+    expect(stringify).toHaveBeenCalledOnce();
+    stringify.mockRestore();
+  });
+
   it("selects one widget, or several with toggleSelect", () => {
     state().apply((l) => addWidget(addWidget(l, "p1", "touch-button")!.layout, "p1", "split-button")!.layout);
     state().select("touch-button");

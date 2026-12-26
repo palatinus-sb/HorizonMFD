@@ -1,0 +1,54 @@
+using System.Text.Json;
+using StarMFD.Core.Input;
+using StarMFD.Core.Layouts;
+
+namespace StarMFD.Tests;
+
+public sealed class WidgetActionsTests : IDisposable
+{
+    private readonly LayoutStore _layouts = new(TempDir.Create());
+
+    public void Dispose() => _layouts.Dispose();
+
+    /// <summary>What the server knows of the layout format still fits what the editor writes.</summary>
+    [Fact]
+    public void Finds_every_button_of_the_sample_layout()
+    {
+        var actions = new WidgetActions(_layouts);
+        using var sample = JsonDocument.Parse(_layouts.Get("sample-cockpit")!.Json);
+        var found = 0;
+        foreach (var widget in sample.RootElement.GetProperty("pages").EnumerateArray().SelectMany(p => p.GetProperty("widgets").EnumerateArray()))
+        {
+            var id = widget.GetProperty("id").GetString();
+            var expected = widget.TryGetProperty("switches", out var switches)
+                ? switches.EnumerateArray().Select(s => s.TryGetProperty("action", out _)).ToArray()
+                : [widget.TryGetProperty("action", out _)];
+            for (var part = 0; part < expected.Length; part++)
+            {
+                var action = actions.Find("sample-cockpit", id, part);
+                Assert.Equal(expected[part], action is not null);
+                if (action is null) continue;
+                InputLimits.Resolve(action);
+                found++;
+            }
+        }
+        // As many as the file has, wherever they are.
+        Assert.Equal(sample.RootElement.GetRawText().Split("\"action\":").Length - 1, found);
+        Assert.True(found > 0);
+    }
+
+    [Fact]
+    public void A_long_press_without_a_threshold_gets_the_editors_default()
+    {
+        _layouts.List();
+        File.WriteAllText(Path.Combine(_layouts.Directory, "mine.json"), """
+            { "pages": [{ "widgets": [
+              { "id": "a", "action": { "tap": { "key": "a" }, "long": { "key": "b" }, "kind": "longPress" } },
+              { "id": "b", "action": { "tap": { "key": "a" }, "long": { "key": "b" }, "kind": "longPress", "thresholdMs": 300 } }
+            ] }] }
+            """);
+        var actions = new WidgetActions(_layouts);
+        Assert.Equal(500, Assert.IsType<LongPressAction>(actions.Find("mine", "a", 0)).ThresholdMs);
+        Assert.Equal(300, Assert.IsType<LongPressAction>(actions.Find("mine", "b", 0)).ThresholdMs);
+    }
+}

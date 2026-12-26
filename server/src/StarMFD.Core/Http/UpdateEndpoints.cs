@@ -21,9 +21,7 @@ internal static class UpdateEndpoints
     {
         var updates = app.ServiceProvider.GetRequiredService<IAppUpdates>();
 
-        app.MapGet(StatePath, ctx => LocalWriteGuard.RejectRead(ctx) is { } reason
-            ? Json.Write(ctx, 403, new { error = reason })
-            : Json.Write(ctx, 200, updates.State));
+        app.MapLocalGet(StatePath, ctx => Json.Write(ctx, 200, updates.State));
 
         // LocalWriteGuard has already run for the writes (SettingsEndpoints.IsLocalWrite).
         app.MapPost(CheckPath, ctx =>

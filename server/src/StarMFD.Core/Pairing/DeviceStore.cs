@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -9,7 +10,9 @@ namespace StarMFD.Core.Pairing;
 
 /// <summary>A device paired over the LAN. Only the SHA-256 hash of its token is kept.</summary>
 /// <param name="Screen">The screen the device last reported, for layouts that fit it. Null until it reports one.</param>
-public sealed record PairedDevice(string Id, string Name, string TokenHash, DateTimeOffset PairedAt, DateTimeOffset LastSeen, DeviceScreen? Screen = null);
+/// <param name="AnyKey">Whether it may send any key, for scripts using its token. Otherwise only what the buttons of saved layouts do.</param>
+public sealed record PairedDevice(
+    string Id, string Name, string TokenHash, DateTimeOffset PairedAt, DateTimeOffset LastSeen, DeviceScreen? Screen = null, bool AnyKey = false);
 
 /// <summary>
 /// A device's physical screen in CSS pixels, short side first (<see cref="Width"/> ≤ <see cref="Height"/>),
@@ -72,7 +75,16 @@ public sealed class DeviceStore : IDisposable
 {
     public const string FileName = "devices.json";
     public const int CodeDigits = 6;
-    public const int MaxAttempts = 5;
+
+    /// <summary>Wrong codes one address may enter before it is refused until the next code.</summary>
+    public const int MaxAttemptsPerAddress = 5;
+
+    /// <summary>
+    /// Wrong codes from all addresses together that throw the code away: a device can change its
+    /// address (IPv6), so the count per address alone doesn't stop guessing.
+    /// </summary>
+    public const int MaxAttempts = 25;
+
     public const int MaxNameLength = 40;
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
 
@@ -91,6 +103,8 @@ public sealed class DeviceStore : IDisposable
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
+    private const string TooManyFromAddress = "Too many wrong codes from this device. Make a new code on the PC.";
+
     private readonly string _path;
     private readonly TimeProvider _time;
     private readonly ILogger<DeviceStore>? _log;
@@ -98,6 +112,8 @@ public sealed class DeviceStore : IDisposable
     private readonly Dictionary<string, PairedDevice> _byHash = new(StringComparer.Ordinal);
     private PairingCode? _code;
     private int _failedAttempts;
+    /// <summary>Wrong tries for the active code by address. At most <see cref="MaxAttempts"/> entries: each took a try.</summary>
+    private readonly Dictionary<IPAddress, int> _failedByAddress = [];
     /// <summary>False while <c>devices.json</c> exists but couldn't be read: it must not be overwritten then.</summary>
     private bool _loaded;
     private bool _lastSeenDirty;
@@ -120,7 +136,7 @@ public sealed class DeviceStore : IDisposable
         }
     }
 
-    /// <summary>Raised after a device pairs or is revoked.</summary>
+    /// <summary>Raised after a device pairs, changes or is revoked.</summary>
     public event Action? Changed;
 
     /// <summary>Raised with the device's id after it is revoked, so its open connections can be closed.</summary>
@@ -152,32 +168,39 @@ public sealed class DeviceStore : IDisposable
             var code = RandomNumberGenerator.GetInt32(0, (int)Math.Pow(10, CodeDigits)).ToString($"D{CodeDigits}", System.Globalization.CultureInfo.InvariantCulture);
             _code = new PairingCode(code, _time.GetUtcNow() + CodeLifetime);
             _failedAttempts = 0;
+            _failedByAddress.Clear();
             return _code;
         }
     }
 
     /// <summary>
-    /// Pairs a device with the active code. A code works once, and <see cref="MaxAttempts"/> wrong
-    /// guesses throw it away, so it can't be brute-forced.
+    /// Pairs a device with the active code. A code works once and can't be brute-forced: after
+    /// <see cref="MaxAttemptsPerAddress"/> wrong guesses an address is refused, whatever it enters, while
+    /// others can still pair, and <see cref="MaxAttempts"/> in total throw the code away.
     /// </summary>
-    public PairingResult Claim(string? code, string? name)
+    /// <param name="from">The address asking; every unknown one (null) counts as the same.</param>
+    public PairingResult Claim(string? code, string? name, IPAddress? from = null)
     {
+        var address = from is null ? IPAddress.None : from.IsIPv4MappedToIPv6 ? from.MapToIPv4() : from;
         PairedDevice device;
         string token;
         lock (_lock)
         {
             var active = CurrentCode();
             if (active is null) return new(null, null, "No pairing code is active. Start pairing on the PC first.");
+            var failed = _failedByAddress.GetValueOrDefault(address);
+            if (failed >= MaxAttemptsPerAddress) return new(null, null, TooManyFromAddress);
 
             var entered = new string((code ?? "").Where(char.IsAsciiDigit).ToArray());
             if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(entered), Encoding.ASCII.GetBytes(active.Code)))
             {
+                _failedByAddress[address] = ++failed;
                 if (++_failedAttempts >= MaxAttempts)
                 {
                     _code = null;
                     return new(null, null, "Too many wrong codes. Start pairing again on the PC.");
                 }
-                return new(null, null, "Wrong code");
+                return new(null, null, failed >= MaxAttemptsPerAddress ? TooManyFromAddress : "Wrong code");
             }
 
             _code = null;
@@ -223,12 +246,28 @@ public sealed class DeviceStore : IDisposable
     public bool RecordScreen(string id, DeviceScreen screen)
     {
         screen = screen.Normalized();
+        return Update(id, device => screen.SameAs(device.Screen) ? device : device with { Screen = screen });
+    }
+
+    /// <summary>Whether a device may send any key (<see cref="PairedDevice.AnyKey"/>). False for an unknown one.</summary>
+    public bool MaySendAnyKey(string id)
+    {
+        lock (_lock) return _byHash.Values.Any(d => d.Id == id && d.AnyKey);
+    }
+
+    /// <summary>Allows a device any key, or only the buttons of saved layouts again, from its next press on. False for an unknown device.</summary>
+    public bool AllowAnyKey(string id, bool allowed) => Update(id, device => device with { AnyKey = allowed });
+
+    /// <summary>Changes a device and writes the file, if anything changed. False for an unknown device.</summary>
+    private bool Update(string id, Func<PairedDevice, PairedDevice> change)
+    {
         lock (_lock)
         {
             var device = _byHash.Values.FirstOrDefault(d => d.Id == id);
             if (device is null) return false;
-            if (screen.SameAs(device.Screen)) return true;
-            _byHash[device.TokenHash] = device with { Screen = screen };
+            var changed = change(device);
+            if (changed == device) return true;
+            _byHash[device.TokenHash] = changed;
             SaveLocked();
         }
         Changed?.Invoke();

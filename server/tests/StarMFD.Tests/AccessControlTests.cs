@@ -211,7 +211,32 @@ public sealed class AccessControlTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, "/devices/pairing", r => { Bearer(token)(r); Guarded()(r); })).StatusCode);
         var id = _store.List().Single().Id;
         Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Delete, $"/devices/{id}", r => { Bearer(token)(r); Guarded()(r); })).StatusCode);
-        Assert.Single(_store.List());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Put, $"/devices/{id}", r => { Bearer(token)(r); Guarded()(r); r.Content = JsonContent.Create(new { anyKey = true }); })).StatusCode);
+        Assert.False(Assert.Single(_store.List()).AnyKey);
+    }
+
+    [Fact]
+    public async Task A_device_is_allowed_any_key_on_the_pc()
+    {
+        PairDirectly();
+        var id = _store.List().Single().Id;
+        Task<HttpResponseMessage> Put(string deviceId, object body, bool guarded = true) => Send(HttpMethod.Put, $"/devices/{deviceId}", r =>
+        {
+            if (guarded) Guarded()(r);
+            r.Content = JsonContent.Create(body);
+        });
+        async Task<bool> Listed() => (await Body(await Send(HttpMethod.Get, "/devices/list"))).GetProperty("devices")[0].GetProperty("anyKey").GetBoolean();
+
+        Assert.False(await Listed());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Put(id, new { anyKey = true }, guarded: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put(id, new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Put("nope", new { anyKey = true })).StatusCode);
+        Assert.False(await Listed());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(id, new { anyKey = true })).StatusCode);
+        Assert.True(await Listed());
+        Assert.Equal(HttpStatusCode.NoContent, (await Put(id, new { anyKey = false })).StatusCode);
+        Assert.False(await Listed());
     }
 
     [Fact]

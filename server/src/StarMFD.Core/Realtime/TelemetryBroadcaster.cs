@@ -7,10 +7,9 @@ using StarMFD.Core.Store;
 namespace StarMFD.Core.Realtime;
 
 /// <summary>
-/// Pushes telemetry to every viewer hub connection: <c>update</c> at most every
-/// <see cref="SseEndpoint.FlushInterval"/> when something changed, and <c>status</c> every
-/// <see cref="SseEndpoint.HeartbeatInterval"/>. Unlike the SSE stream, which coalesces per client,
-/// this coalesces once and sends the same message to all.
+/// Pushes telemetry to the viewer hub connections that want it: <c>update</c> and <c>status</c>, when
+/// <see cref="UpdateLoop"/> says. Unlike the SSE stream, which coalesces per client, this coalesces
+/// once and sends the same message to all.
 /// </summary>
 public sealed class TelemetryBroadcaster(
     TelemetryStore store,
@@ -18,72 +17,21 @@ public sealed class TelemetryBroadcaster(
     ViewerConnections connections,
     ILogger<TelemetryBroadcaster>? log = null) : BackgroundService
 {
-    private readonly PendingChanges _pending = new();
-    private readonly SemaphoreSlim _signal = new(0, 1);
-    private int _signaled;
-    private int _dataDue;
-    private int _statusDue;
-
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        store.Changed += OnChange;
-        store.InputChanged += OnInputChanged;
+        using var loop = new UpdateLoop(store);
         try
         {
-            var lastFlush = DateTimeOffset.MinValue;
-            var nextHeartbeat = DateTimeOffset.UtcNow + SseEndpoint.HeartbeatInterval;
-            while (!ct.IsCancellationRequested)
-            {
-                var untilHeartbeat = nextHeartbeat - DateTimeOffset.UtcNow;
-                var changed = untilHeartbeat > TimeSpan.Zero && await _signal.WaitAsync(untilHeartbeat, ct);
-                if (changed)
-                {
-                    var sinceFlush = DateTimeOffset.UtcNow - lastFlush;
-                    if (sinceFlush < SseEndpoint.FlushInterval) await Task.Delay(SseEndpoint.FlushInterval - sinceFlush, ct);
-                    Interlocked.Exchange(ref _signaled, 0);
-                    var (names, events) = _pending.Take();
-                    var statusDue = Interlocked.Exchange(ref _statusDue, 0) == 1;
-                    if (Interlocked.Exchange(ref _dataDue, 0) == 1)
-                    {
-                        // Nobody to send to: a client that connects later gets a fresh snapshot.
-                        if (connections.Count > 0) await Send("update", TelemetryPayloads.Update(store, names, events), ct);
-                        lastFlush = DateTimeOffset.UtcNow;
-                    }
-                    else if (statusDue)
-                    {
-                        // Only the input status changed (e.g. the game lost focus): send the status now.
-                        nextHeartbeat = DateTimeOffset.UtcNow;
-                    }
-                }
-                if (DateTimeOffset.UtcNow >= nextHeartbeat)
-                {
-                    if (connections.Count > 0) await Send("status", store.Status, ct);
-                    nextHeartbeat = DateTimeOffset.UtcNow + SseEndpoint.HeartbeatInterval;
-                }
-            }
+            // Nobody to send to: nothing is made. A client that subscribes later gets a fresh snapshot.
+            await loop.RunAsync(
+                (names, events) => connections.AnyTelemetry ? Send("update", TelemetryPayloads.Update(store, names, events), ct) : Task.CompletedTask,
+                status => connections.AnyTelemetry ? Send("status", status, ct) : Task.CompletedTask,
+                ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Stopping.
         }
-        finally
-        {
-            store.Changed -= OnChange;
-            store.InputChanged -= OnInputChanged;
-        }
-    }
-
-    private void OnChange(StoreChange change)
-    {
-        _pending.Add(change);
-        Interlocked.Exchange(ref _dataDue, 1);
-        if (Interlocked.Exchange(ref _signaled, 1) == 0) _signal.Release();
-    }
-
-    private void OnInputChanged()
-    {
-        Interlocked.Exchange(ref _statusDue, 1);
-        if (Interlocked.Exchange(ref _signaled, 1) == 0) _signal.Release();
     }
 
     private async Task Send(string method, object payload, CancellationToken ct)

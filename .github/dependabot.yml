@@ -1,0 +1,10 @@
+# The workflows name exact commits, which don't move on their own: this proposes the updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

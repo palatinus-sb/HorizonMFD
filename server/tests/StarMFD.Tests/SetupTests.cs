@@ -1,3 +1,4 @@
+using System.Text;
 using StarMFD.Core.Game;
 using StarMFD.Core.Grpc;
 using StarMFD.Core.Pairing;
@@ -262,6 +263,45 @@ public class UserCfgFileTests
         Assert.Equal("", UserCfgFile.Read(empty));
         UserCfgFile.Write(empty, "c = 3\r\n");
         Assert.True(File.Exists(Path.Combine(empty, "user.cfg")));
+    }
+
+    public static TheoryData<string, byte[]> Encodings()
+    {
+        const string line = "-- hangerő\r\n";
+        return new()
+        {
+            { "Windows-1250", [.. "-- hanger"u8, 0xF5, .. "\r\n"u8] },
+            { "UTF-8", Encoding.UTF8.GetBytes(line) },
+            { "UTF-8 with a mark", [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(line)] },
+            { "UTF-16", [.. Encoding.Unicode.Preamble, .. Encoding.Unicode.GetBytes(line)] },
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(Encodings))]
+    public void Keeps_the_bytes_of_accented_letters(string encoding, byte[] original)
+    {
+        var dir = TempDir.Create();
+        var path = Path.Combine(dir, "USER.cfg");
+        File.WriteAllBytes(path, original);
+
+        UserCfgFile.Write(dir, UserCfgFile.Apply(UserCfgFile.Read(dir), 2942, null));
+        var changed = File.ReadAllBytes(path);
+        Assert.True(changed.AsSpan().StartsWith(original), encoding);
+        Assert.True(UserCfgFile.Check(UserCfgFile.Read(dir), null).Ok);
+
+        UserCfgFile.Write(dir, UserCfgFile.Remove(UserCfgFile.Read(dir)));
+        Assert.Equal(original, File.ReadAllBytes(path));
+        UserCfgFile.DropBackup(dir);
+        Assert.Equal([path], Directory.GetFiles(dir));
+    }
+
+    [Fact]
+    public void Reads_a_setting_right_after_a_byte_order_mark()
+    {
+        var dir = TempDir.Create();
+        File.WriteAllText(Path.Combine(dir, "USER.cfg"), "grpc.client.server.port = 4000\r\n", Encoding.UTF8);
+        Assert.Equal(4000, UserCfgFile.Check(UserCfgFile.Read(dir), null).Port);
     }
 
     [Fact]

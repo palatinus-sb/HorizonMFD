@@ -197,7 +197,7 @@ export function ViewerPage() {
   const connected = !problem || problem.tone === "info";
   const focus = connected ? focusState(telemetry.status, layoutHasActions) : null;
   const focusShown = focus !== null;
-  const dispatcher = connection ? createHubDispatcher(connection, onRejected) : noInput;
+  const dispatcher = connection ? createHubDispatcher(connection, id, onRejected) : noInput;
 
   // Drop pending presses that are over, so they don't linger in state.
   const dropOver = useEffectEvent(() => {

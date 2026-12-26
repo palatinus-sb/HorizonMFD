@@ -21,11 +21,8 @@ internal static class BackupEndpoints
         var backups = app.ServiceProvider.GetRequiredService<BackupService>();
         var control = app.ServiceProvider.GetRequiredService<IAppControl>();
 
-        app.MapGet(ListPath, ctx =>
-        {
-            if (LocalWriteGuard.RejectRead(ctx) is { } reason) return Json.Write(ctx, 403, new { error = reason });
-            return Json.Write(ctx, 200, new { folder = backups.Directory, canOpenFolder = control.CanOpenFolder, backups = backups.List() });
-        });
+        app.MapLocalGet(ListPath, ctx =>
+            Json.Write(ctx, 200, new { folder = backups.Directory, canOpenFolder = control.CanOpenFolder, backups = backups.List() }));
 
         app.MapPost(ListPath, ctx =>
         {

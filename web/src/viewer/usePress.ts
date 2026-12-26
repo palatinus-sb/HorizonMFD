@@ -24,7 +24,7 @@ interface Down {
 /**
  * Pointer handling for buttons and toggles: a press flash, a short vibration where supported, the
  * action sent down and released through the dispatcher, and `onPress` to start the pending state.
- * Widgets with several controls (a rocker's switches) send the action of the part pressed.
+ * Widgets with several controls (a rocker's switches) send which part was pressed.
  * Inert widgets (disabled, or in a disabled group) ignore presses.
  *
  * The release comes from the press itself, not from `dispatcher`: the viewer may hand in a new
@@ -68,8 +68,7 @@ export function usePress(widget: Widget, inert: boolean, dispatcher: InputDispat
     navigator.vibrate?.(VIBRATE_MS);
     // Pending first: the dispatcher may reject the press straight away, which cancels it.
     onPress(widget, at);
-    const action = actionOf(widget, at);
-    if (action) current.release = dispatcher.press(widget, action);
+    if (actionOf(widget, at)) current.release = dispatcher.press(widget, at);
   };
 
   const handlers = { onPointerDown: start, onPointerUp: end, onPointerCancel: end, onLostPointerCapture: end };

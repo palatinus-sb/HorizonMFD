@@ -1,13 +1,14 @@
 import { HubConnectionState } from "@microsoft/signalr";
-import type { InputAction, Widget } from "../layout/types";
+import type { Widget } from "../layout/types";
 
 /**
- * Where button presses go: over the viewer hub (`Press` / `Release`). The server
- * runs the action and its timing; the viewer only says when a finger goes down and up.
+ * Where button presses go: over the viewer hub (`PressWidget` / `Release`). The viewer only says
+ * which button a finger goes down on, and when it goes up; the server looks up the button's action in
+ * the saved layout and runs it.
  */
 export interface InputDispatcher {
-  /** Starts a press. The function it returns releases that press, whichever dispatcher is current by then. */
-  press(widget: Widget, action: InputAction): ReleasePress;
+  /** Starts a press of the widget's `part` (a rocker's switch; 0 for the others). The function it returns releases that press, whichever dispatcher is current by then. */
+  press(widget: Widget, part: number): ReleasePress;
 }
 
 /** Lets go of one press. Only the first call does anything. */
@@ -20,11 +21,11 @@ export const noInput: InputDispatcher = {
 };
 
 /**
- * Why a press didn't reach the game. The first six come from the server
+ * Why a press didn't reach the game. The first seven come from the server
  * (`server/src/StarMFD.Core/Input/InputService.cs` → `PressRejection`); `disconnected` and
  * `invalid` are decided here.
  */
-export type PressRejection = "unsupported" | "gameNotRunning" | "gameElevated" | "notFocused" | "blockedKey" | "tooMany" | "disconnected" | "invalid";
+export type PressRejection = "unsupported" | "gameNotRunning" | "gameElevated" | "notFocused" | "blockedKey" | "tooMany" | "unknownWidget" | "disconnected" | "invalid";
 
 export interface RejectedPress {
   widget: Widget;
@@ -54,7 +55,7 @@ export function newPressId(): string {
   return `${Date.now().toString(36)}-${counter.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** Strips SignalR's "An unexpected error occurred invoking 'Press' on the server. HubException: " prefix. */
+/** Strips SignalR's "An unexpected error occurred invoking 'PressWidget' on the server. HubException: " prefix. */
 function serverMessage(error: unknown): string | undefined {
   if (!(error instanceof Error)) return undefined;
   const match = /HubException: (.*)$/s.exec(error.message);
@@ -70,19 +71,20 @@ function serverMessage(error: unknown): string | undefined {
  */
 export function createHubDispatcher(
   connection: HubLike,
+  layoutId: string,
   onRejected: (rejected: RejectedPress) => void,
   makeId: () => string = newPressId,
 ): InputDispatcher {
   const connected = () => connection.state === HubConnectionState.Connected;
 
   return {
-    press(widget, action) {
+    press(widget, part) {
       if (!connected()) {
         onRejected({ widget, reason: "disconnected" });
         return nothingToRelease;
       }
       const pressId = makeId();
-      connection.invoke<PressResult>("Press", { pressId, action }).then(
+      connection.invoke<PressResult>("PressWidget", { pressId, layoutId, widgetId: widget.id, part }).then(
         (result) => {
           if (!result.ok) onRejected({ widget, reason: result.reason ?? "invalid" });
         },

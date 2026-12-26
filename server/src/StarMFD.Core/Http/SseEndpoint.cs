@@ -12,17 +12,12 @@ namespace StarMFD.Core.Http;
 /// <list type="bullet">
 /// <item><c>snapshot</c> once on connect: <c>{ status, sections, events }</c></item>
 /// <item><c>update</c> (≤ 10 Hz, only when something changed): <c>{ status, sections: changed only, events: new only }</c></item>
-/// <item><c>status</c> every second</item>
+/// <item><c>status</c> every second, and when the game gains or loses focus</item>
 /// </list>
+/// <see cref="UpdateLoop"/> decides when.
 /// </summary>
 internal static class SseEndpoint
 {
-    /// <summary>Minimum time between pushed updates per client (frames arrive ~17 Hz).</summary>
-    public static readonly TimeSpan FlushInterval = TimeSpan.FromMilliseconds(100);
-
-    /// <summary>Status heartbeat, also keeps idle connections alive through proxies.</summary>
-    public static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(1);
-
     public static async Task Handle(HttpContext ctx, TelemetryStore store)
     {
         // Also end on shutdown: the server waits for open requests, and this one never finishes on its own.
@@ -37,59 +32,20 @@ internal static class SseEndpoint
         response.Headers["X-Accel-Buffering"] = "no";
         ctx.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
 
-        var pending = new PendingChanges();
-        var signal = new SemaphoreSlim(0, 1);
-        var signaled = 0;
-
-        void OnChange(StoreChange change)
-        {
-            pending.Add(change);
-            if (Interlocked.Exchange(ref signaled, 1) == 0) signal.Release();
-        }
-
-        // Subscribe before the snapshot so nothing between the two is lost.
-        store.Changed += OnChange;
+        // Before the snapshot, so nothing between the two is lost.
+        using var loop = new UpdateLoop(store);
         try
         {
             await Write(response, "retry: 2000\n\n", ct);
-
             await Send(response, "snapshot", TelemetryPayloads.Snapshot(store), ct);
-
-            var lastFlush = DateTimeOffset.MinValue;
-            var nextHeartbeat = DateTimeOffset.UtcNow + HeartbeatInterval;
-
-            while (!ct.IsCancellationRequested)
-            {
-                var untilHeartbeat = nextHeartbeat - DateTimeOffset.UtcNow;
-                var changed = untilHeartbeat > TimeSpan.Zero && await signal.WaitAsync(untilHeartbeat, ct);
-
-                if (changed)
-                {
-                    var sinceFlush = DateTimeOffset.UtcNow - lastFlush;
-                    if (sinceFlush < FlushInterval) await Task.Delay(FlushInterval - sinceFlush, ct);
-
-                    Interlocked.Exchange(ref signaled, 0);
-                    var (names, events) = pending.Take();
-                    await Send(response, "update", TelemetryPayloads.Update(store, names, events), ct);
-                    lastFlush = DateTimeOffset.UtcNow;
-                }
-
-                if (DateTimeOffset.UtcNow >= nextHeartbeat)
-                {
-                    await Send(response, "status", store.Status, ct);
-                    nextHeartbeat = DateTimeOffset.UtcNow + HeartbeatInterval;
-                }
-            }
+            await loop.RunAsync(
+                (names, events) => Send(response, "update", TelemetryPayloads.Update(store, names, events), ct),
+                status => Send(response, "status", status, ct),
+                ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             // Client went away, or the app is stopping.
-        }
-        finally
-        {
-            // The semaphore is not disposed: a store notification may still be running on another
-            // thread, and an undisposed SemaphoreSlim without a wait handle holds no OS resources.
-            store.Changed -= OnChange;
         }
     }
 

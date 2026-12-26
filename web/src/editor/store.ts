@@ -33,7 +33,7 @@ interface EditorState {
   /** Starts editing a layout as loaded from the PC: no unsaved changes, no undo history. */
   load: (layout: Layout, etag: string | null) => void;
   /**
-   * Applies an edit (one of ops.ts). An edit that returns the same layout changes nothing. Edits
+   * Applies an edit (one of ops). An edit that returns the same layout changes nothing. Edits
    * with the same `coalesce` key in a quick run (typing into a field) are one undo step.
    */
   apply: (edit: (layout: Layout) => Layout, coalesce?: string) => void;
@@ -159,10 +159,23 @@ export function useHistory() {
   return { canUndo, canRedo };
 }
 
-/** Whether the layout differs from the one on the PC (as last loaded or saved). */
+/** Each layout's JSON, made once: layouts are never changed in place, an edit makes a new one. */
+const jsonByLayout = new WeakMap<Layout, string>();
+
+function jsonOf(layout: Layout | null): string | null {
+  if (!layout) return null;
+  let json = jsonByLayout.get(layout);
+  if (json === undefined) {
+    json = JSON.stringify(layout);
+    jsonByLayout.set(layout, json);
+  }
+  return json;
+}
+
+/** Whether the layout differs from the one on the PC (as last loaded or saved). Runs on every change in the store. */
 export function isDirty(state: Pick<EditorState, "layout" | "saved">): boolean {
   if (state.layout === state.saved) return false;
-  return JSON.stringify(state.layout) !== JSON.stringify(state.saved);
+  return jsonOf(state.layout) !== jsonOf(state.saved);
 }
 
 /** The page shown: the chosen one, or the first when it is gone (undo of an added page). */

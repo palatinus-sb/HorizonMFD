@@ -3,6 +3,7 @@ import { HubConnectionBuilder, HubConnectionState, type HubConnection, type IRet
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HubProvider, useHub, useHubEvent } from "./HubProvider";
+import { useHubTelemetry } from "./useHubTelemetry";
 
 type Listener = (payload: unknown) => void;
 
@@ -18,6 +19,8 @@ class FakeHub {
     await Promise.resolve();
   });
   stop = vi.fn(() => Promise.resolve());
+  invoke = vi.fn((_method: string) => Promise.resolve());
+  send = vi.fn((_method: string) => Promise.resolve());
   reconnecting: () => void = () => undefined;
   reconnected: () => void = () => undefined;
   onreconnecting(f: () => void) { this.reconnecting = f; }
@@ -116,6 +119,47 @@ describe("the connection state", () => {
     await settled();
     unmount();
     expect(hub.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("telemetry", () => {
+  function Telemetry() {
+    const { status, hubState } = useHubTelemetry();
+    return <p role="status">{`${hubState} ${status?.framesReceived ?? "none"}`}</p>;
+  }
+  const page = (telemetry: boolean) => <HubProvider>{telemetry ? <Telemetry /> : <State />}</HubProvider>;
+  const snapshot = (framesReceived: number) => ({ status: { framesReceived }, sections: {}, events: [] });
+
+  it("isn't asked for by a page that doesn't show it", async () => {
+    render(page(false));
+    await settled();
+    expect(hub.invoke).not.toHaveBeenCalled();
+  });
+
+  it("is asked for once the page can receive it, and again after a reconnect", async () => {
+    render(page(true));
+    expect(hub.invoke).not.toHaveBeenCalled();
+    hub.invoke.mockImplementation(() => {
+      hub.emit("snapshot", snapshot(hub.invoke.mock.calls.length));
+      return Promise.resolve();
+    });
+    await settled();
+    expect(hub.invoke.mock.calls).toEqual([["SubscribeTelemetry"]]);
+    expect(shown()).toBe("open 1");
+
+    hub.state = HubConnectionState.Reconnecting;
+    act(() => hub.reconnecting());
+    expect(hub.send).not.toHaveBeenCalled();
+    hub.state = HubConnectionState.Connected;
+    act(() => hub.reconnected());
+    expect(shown()).toBe("open 2");
+  });
+
+  it("stops when the page that shows it is left for one that doesn't", async () => {
+    const { rerender } = render(page(true));
+    await settled();
+    rerender(page(false));
+    expect(hub.send.mock.calls).toEqual([["UnsubscribeTelemetry"]]);
   });
 });
 

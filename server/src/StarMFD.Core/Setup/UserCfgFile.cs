@@ -1,3 +1,4 @@
+using System.Text;
 using StarMFD.Core.Game;
 
 namespace StarMFD.Core.Setup;
@@ -93,17 +94,31 @@ public static class UserCfgFile
     }
 
     /// <summary>Contents of the channel's <c>user.cfg</c>; empty when there is none.</summary>
-    public static string Read(string channelDir) => UserCfg.Find(channelDir) is { } path ? BuildManifest.ReadShared(path) : "";
+    public static string Read(string channelDir) => UserCfg.Find(channelDir) is { } path ? ReadFile(path).Text : "";
 
     /// <summary>
     /// Writes the channel's <c>user.cfg</c> (the existing file, else a new <c>user.cfg</c>). The file
-    /// is copied before the first change, since it holds the user's own game settings.
+    /// is copied before the first change, since it holds the user's own game settings, and keeps its encoding.
     /// </summary>
     public static void Write(string channelDir, string text)
     {
         var existing = UserCfg.Find(channelDir);
         if (existing is not null && !File.Exists(existing + BackupSuffix)) File.Copy(existing, existing + BackupSuffix);
-        Settings.AtomicFile.WriteAllText(existing ?? Path.Combine(channelDir, "user.cfg"), text);
+        var encoding = existing is null ? Encoding.Latin1 : ReadFile(existing).Encoding;
+        Settings.AtomicFile.Write(existing ?? Path.Combine(channelDir, "user.cfg"), temp => File.WriteAllText(temp, text, encoding));
+    }
+
+    /// <summary>
+    /// The file's text, and the encoding that writes it back byte for byte: the one its byte order mark
+    /// names, else Latin-1. Without a mark it can be UTF-8 or any Windows code page; Latin-1 has a
+    /// character for every byte, and all this app looks for and adds is ASCII.
+    /// </summary>
+    private static (string Text, Encoding Encoding) ReadFile(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream, Encoding.Latin1, detectEncodingFromByteOrderMarks: true);
+        var text = reader.ReadToEnd();
+        return (text, reader.CurrentEncoding);
     }
 
     /// <summary>Deletes the copy <see cref="Write"/> made once the file says the same again.</summary>
@@ -111,7 +126,7 @@ public static class UserCfgFile
     {
         if (UserCfg.Find(channelDir) is not { } path || !File.Exists(path + BackupSuffix)) return;
         // The last line may have got a newline.
-        if (File.ReadAllText(path).TrimEnd() == File.ReadAllText(path + BackupSuffix).TrimEnd()) File.Delete(path + BackupSuffix);
+        if (ReadFile(path).Text.TrimEnd() == ReadFile(path + BackupSuffix).Text.TrimEnd()) File.Delete(path + BackupSuffix);
     }
 
     /// <summary>Drops the marker lines whose next line sets one of <paramref name="keys"/>, and that line.</summary>

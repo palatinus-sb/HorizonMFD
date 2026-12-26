@@ -46,6 +46,8 @@ export function rejectionMessage(reason: PressRejection, detail?: string): strin
       return "Not sent: this key acts on Windows, not the game. To send it anyway, turn off “Block system keys” in the settings on the PC.";
     case "tooMany":
       return "Not sent: too many buttons are held or still running. Let go and try again.";
+    case "unknownWidget":
+      return "Not sent: the saved layout doesn't have this button any more. Reload the page.";
     case "disconnected":
       return "Not sent: not connected to the PC.";
     case "invalid":

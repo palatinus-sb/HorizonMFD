@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { deleteLayout, requestJson, saveNewLayout, settle } from "../api";
 import { newLayoutFor, orientationOf } from "../layout/fit";
-import { normalizeLayout } from "../layout/normalize";
 import type { Layout, LayoutSummary } from "../layout/types";
 import { AppShell, Intro } from "../ui/AppShell";
 import { LinkButton } from "../ui/LinkButton";
@@ -12,7 +11,7 @@ import { LinkRow, RowLink } from "../ui/LinkRow";
 import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLayouts } from "../viewer/useLayouts";
-import { layoutKeys } from "./actions";
+import { exportLayout, importLayout } from "./layoutFile";
 import { NewLayoutModal, type NewLayoutRequest } from "./NewLayoutModal";
 
 /** How many keys the note after an import names. */
@@ -22,8 +21,8 @@ function fetchLayoutJson(id: string): Promise<Layout> {
   return requestJson<Layout>(`/layouts/${encodeURIComponent(id)}`);
 }
 
-function download(name: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+function download(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -31,7 +30,20 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: readonly string[]; onError: (error: string | null) => void }) {
+/** What went wrong with a file that was still imported or exported. */
+interface FileProblems {
+  done: "Imported" | "Exported";
+  warnings: string[];
+}
+
+interface LayoutRowProps {
+  layout: LayoutSummary;
+  taken: readonly string[];
+  onError: (error: string | null) => void;
+  onProblems: (problems: FileProblems) => void;
+}
+
+function LayoutRow({ layout, taken, onError, onProblems }: LayoutRowProps) {
   const { modal } = App.useApp();
   const [busy, setBusy] = useState(false);
   const run = async (task: () => Promise<void>) => {
@@ -46,10 +58,11 @@ function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: r
       const source = await fetchLayoutJson(layout.id);
       await saveNewLayout({ ...source, name: `${source.name} (copy)` }, taken);
     });
-  const exportJson = () =>
+  const exportFile = () =>
     run(async () => {
-      const source = await fetchLayoutJson(layout.id);
-      download(`${layout.id}.json`, JSON.stringify(source, null, 2));
+      const { fileName, blob, warnings } = await exportLayout(layout.id);
+      download(fileName, blob);
+      onProblems({ done: "Exported", warnings });
     });
   const remove = () => {
     modal.confirm({
@@ -71,7 +84,7 @@ function LayoutRow({ layout, taken, onError }: { layout: LayoutSummary; taken: r
         <Button key="duplicate" onClick={duplicate} disabled={busy}>
           Duplicate
         </Button>,
-        <Button key="export" onClick={exportJson} disabled={busy}>
+        <Button key="export" onClick={exportFile} disabled={busy}>
           Export
         </Button>,
         <Button key="delete" danger icon={<DeleteOutlined />} onClick={remove} disabled={busy} aria-label={`Delete ${layout.name}`} />,
@@ -95,26 +108,26 @@ export function EditorListPage() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [problems, setProblems] = useState<FileProblems | null>(null);
   const taken = layouts?.map((l) => l.id) ?? [];
   const { notification } = App.useApp();
   useNotice(notification, "edit-list-load", listError ? { tone: "warning", title: `Can't load the layouts (${listError}).` } : null);
   useNotice(notification, "edit-list-error", error ? { tone: "error", title: error } : null);
   useNotice(
     notification,
-    "edit-list-import",
-    importWarnings.length > 0
+    "edit-list-file",
+    problems && problems.warnings.length > 0
       ? {
           tone: "warning",
-          title: `Imported, with ${importWarnings.length} problem${importWarnings.length === 1 ? "" : "s"}`,
+          title: `${problems.done}, with ${problems.warnings.length} problem${problems.warnings.length === 1 ? "" : "s"}`,
           description: (
             <ul style={{ margin: 0, paddingLeft: 18 }}>
-              {importWarnings.map((w) => (
+              {problems.warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
             </ul>
           ),
-          sig: importWarnings.join("\n"),
+          sig: problems.warnings.join("\n"),
         }
       : null,
   );
@@ -140,20 +153,14 @@ export function EditorListPage() {
   const importFile = async (chosen: File) => {
     if (!layouts) return;
     setError(null);
-    setImportWarnings([]);
+    setProblems(null);
     const ids = layouts.map((l) => l.id);
-    const imported = await settle(async () => {
-      const parsed: unknown = JSON.parse(await chosen.text());
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("The file isn't a layout.");
-      const { layout, warnings } = normalizeLayout(parsed);
-      const id = await saveNewLayout({ ...layout, name: layout.name.trim() || chosen.name.replace(/\.json$/i, "") }, ids);
-      return { id, name: layout.name, warnings, keys: layoutKeys(layout) };
-    });
+    const imported = await settle(() => importLayout(chosen, ids));
     if (!imported.ok) {
       setError(`Import failed: ${imported.error}`);
       return;
     }
-    const { name, keys } = imported.value;
+    const { id, name, warnings, keys } = imported.value;
     if (keys.length > 0) {
       // Someone else's layout presses keys on this PC: say which before the first button is used.
       notification.info({
@@ -162,8 +169,8 @@ export function EditorListPage() {
         duration: 15,
       });
     }
-    setImportWarnings(imported.value.warnings);
-    if (imported.value.warnings.length === 0) void navigate(`/edit/${encodeURIComponent(imported.value.id)}`);
+    setProblems({ done: "Imported", warnings });
+    if (warnings.length === 0) void navigate(`/edit/${encodeURIComponent(id)}`);
   };
   // Read here, never uploaded by antd.
   const beforeUpload = (file: File) => {
@@ -186,7 +193,7 @@ export function EditorListPage() {
               <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!layouts}>
                 Create
               </Button>
-              <Upload accept="application/json,.json" showUploadList={false} beforeUpload={beforeUpload} disabled={!layouts}>
+              <Upload accept="application/json,.json,application/zip,.zip" showUploadList={false} beforeUpload={beforeUpload} disabled={!layouts}>
                 <Button icon={<UploadOutlined />} disabled={!layouts}>
                   Import
                 </Button>
@@ -201,7 +208,7 @@ export function EditorListPage() {
           ) : layouts.length === 0 ? (
             <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No layouts yet." />
           ) : (
-            <List dataSource={layouts} rowKey="id" renderItem={(l) => <LayoutRow layout={l} taken={taken} onError={setError} />} />
+            <List dataSource={layouts} rowKey="id" renderItem={(l) => <LayoutRow layout={l} taken={taken} onError={setError} onProblems={setProblems} />} />
           )}
         </Card>
       </Flex>

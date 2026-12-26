@@ -100,19 +100,53 @@ public class DeviceStoreTests
     }
 
     [Fact]
-    public void Wrong_codes_throw_the_code_away_after_the_limit()
+    public void An_address_that_guesses_wrong_is_refused_while_others_can_pair()
     {
         var store = NewStore();
         var code = store.StartPairing().Code;
-        var wrong = code == "000000" ? "111111" : "000000";
+        var wrong = WrongFor(code);
+        for (var i = 1; i < DeviceStore.MaxAttemptsPerAddress; i++)
+        {
+            Assert.Equal("Wrong code", store.Claim(wrong, null, Address(1)).Error);
+        }
+        Assert.StartsWith("Too many wrong codes from this device", store.Claim(wrong, null, Address(1)).Error);
+        // Even the right code, and also as an IPv4-mapped address.
+        Assert.False(store.Claim(code, null, Address(1)).Ok);
+        Assert.False(store.Claim(code, null, Address(1).MapToIPv6()).Ok);
+        // Nor does it use up the tries of the others.
+        for (var i = 0; i < DeviceStore.MaxAttempts; i++) store.Claim(wrong, null, Address(1));
+
+        Assert.True(store.Claim(code, null, Address(2)).Ok);
+    }
+
+    [Fact]
+    public void A_refused_address_may_try_the_next_code()
+    {
+        var store = NewStore();
+        var wrong = WrongFor(store.StartPairing().Code);
+        for (var i = 0; i < DeviceStore.MaxAttemptsPerAddress; i++) store.Claim(wrong, null, Address(1));
+        Assert.True(store.Claim(store.StartPairing().Code, null, Address(1)).Ok);
+    }
+
+    [Fact]
+    public void Wrong_codes_from_many_addresses_throw_the_code_away()
+    {
+        var store = NewStore();
+        var code = store.StartPairing().Code;
+        var wrong = WrongFor(code);
         for (var i = 1; i < DeviceStore.MaxAttempts; i++)
         {
-            Assert.Equal("Wrong code", store.Claim(wrong, null).Error);
+            Assert.Equal("Wrong code", store.Claim(wrong, null, Address(i)).Error);
         }
-        Assert.StartsWith("Too many", store.Claim(wrong, null).Error);
-        Assert.False(store.Claim(code, null).Ok);
+        Assert.StartsWith("Too many", store.Claim(wrong, null, Address(100)).Error);
+        Assert.Null(store.ActiveCode);
+        Assert.False(store.Claim(code, null, Address(200)).Ok);
         Assert.Empty(store.List());
     }
+
+    private static IPAddress Address(int last) => new([192, 168, 1, (byte)last]);
+
+    private static string WrongFor(string code) => code == "000000" ? "111111" : "000000";
 
     [Fact]
     public void An_expired_code_is_rejected()
@@ -292,6 +326,7 @@ public class DeviceScreenTests
         var devices = new DeviceStore(_dir, _time).List();
         Assert.Equal(["Old phone", "Tablet"], devices.Select(d => d.Name).Order());
         Assert.All(devices, d => Assert.Null(d.Screen));
+        Assert.All(devices, d => Assert.False(d.AnyKey));
     }
 }
 

@@ -106,7 +106,11 @@ interface Texted extends Templated {
   font?: TextFont;
 }
 
-/** What pressing a control does on the PC. */
+/**
+ * What pressing a control does on the PC. The server looks it up here when the button is pressed
+ * (server/src/StarMFD.Core/Layouts/WidgetActions.cs): it knows a widget's `id`, its `action` and a
+ * rocker's `switches[].action`. A kind that keeps actions elsewhere needs a change there too.
+ */
 interface Control {
   action?: InputAction;
 }

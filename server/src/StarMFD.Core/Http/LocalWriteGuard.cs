@@ -1,5 +1,7 @@
 using System.Net;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 namespace StarMFD.Core.Http;
 
@@ -44,6 +46,10 @@ public static class LocalWriteGuard
         if (!IsLoopbackHost(ctx.Request.Host.Host)) return "Only allowed on a loopback address";
         return null;
     }
+
+    /// <summary>Maps a read only this PC may see (<see cref="RejectRead"/>): anyone else gets a 403 with the reason.</summary>
+    internal static IEndpointConventionBuilder MapLocalGet(this IEndpointRouteBuilder app, string path, RequestDelegate handler) =>
+        app.MapGet(path, ctx => RejectRead(ctx) is { } reason ? Json.Write(ctx, StatusCodes.Status403Forbidden, new { error = reason }) : handler(ctx));
 
     /// <summary>A <c>Host</c> header name that means this PC: <c>127.0.0.1</c>, <c>localhost</c> or <c>[::1]</c>.</summary>
     public static bool IsLoopbackHost(string host) => LoopbackHosts.Contains(host, StringComparer.OrdinalIgnoreCase);
