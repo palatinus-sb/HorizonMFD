@@ -80,15 +80,15 @@ function vars(font: TextFont | undefined, prefix: "layout" | "widget" | "group")
 
 /** The layout's font as CSS variables, for a root element's style (next to themeVars). */
 export function layoutFontVars(font: TextFont | undefined): CSSProperties {
-  return vars(font, "layout") as CSSProperties;
+  return vars(font, "layout");
 }
 
 /** A group title's font as CSS variables, for its frame. */
 export function groupFontVars(font: TextFont | undefined): CSSProperties {
-  return vars(font, "group") as CSSProperties;
+  return vars(font, "group");
 }
 
 /** A widget's own font as CSS variables, for its cell. */
 export function widgetFontVars(font: TextFont | undefined): CSSProperties {
-  return vars(font, "widget") as CSSProperties;
+  return vars(font, "widget");
 }

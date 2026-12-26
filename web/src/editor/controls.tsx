@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { CONTROL_BORDER } from "../ui/theme";
 import { Alert, Button, Checkbox, Input as AntInput, Select, Typography, type InputProps, type InputRef } from "antd";
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent, type ReactNode, type Ref } from "react";
 
 // The editor's side-panel controls: antd components, compact, with the value conventions the panels rely on
 // (empty text is undefined, numbers only pass on once they are valid). The panels build only on these.
@@ -111,7 +111,7 @@ export function PanelButton({ type = "button", "aria-pressed": pressed, filled =
       type={pressed ? "primary" : "default"}
       ghost={pressed && !filled}
       aria-pressed={pressed}
-      onClick={onClick as MouseEventHandler<HTMLElement> | undefined}
+      onClick={onClick}
     >
       {children}
     </Button>

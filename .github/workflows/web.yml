@@ -3,9 +3,9 @@ name: Web
 on:
   push:
     branches: [main]
-    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", ".github/workflows/web.yml"]
+    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", "eslint.config.js", ".github/workflows/web.yml"]
   pull_request:
-    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", ".github/workflows/web.yml"]
+    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", "eslint.config.js", ".github/workflows/web.yml"]
 
 permissions:
   contents: read
@@ -14,12 +14,13 @@ jobs:
   typecheck-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile
       - run: yarn typecheck
+      - run: yarn lint
       - run: yarn test
       - run: yarn vite build

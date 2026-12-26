@@ -70,7 +70,8 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}"],
+    // Component tests (.test.tsx) ask for a DOM themselves: `// @vitest-environment jsdom` on their first line.
     environment: "node",
   },
 });

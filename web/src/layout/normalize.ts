@@ -122,12 +122,12 @@ export function normalizeWidget(raw: unknown, where: string, warnings: string[])
   if ("font" in next) {
     const font = normalizeFont(next.font, label, warnings);
     const { font: _, ...rest } = next;
-    next = (font ? { ...rest, font } : rest) as Widget;
+    next = font ? { ...rest, font } : rest;
   }
   if ("namedValues" in next) {
     const values = normalizeValues(next.namedValues, label, warnings);
     const { namedValues: _, ...rest } = next;
-    next = (values ? { ...rest, namedValues: values } : rest) as Widget;
+    next = values ? { ...rest, namedValues: values } : rest;
   }
   if (!isUsable(next)) {
     warnings.push(`${label}: skipped (some of its options have the wrong type).`);
@@ -235,7 +235,7 @@ export function normalizeLayout(raw: unknown): NormalizedLayout {
 
   return {
     // Saved again, it's a current layout (older widgets were left out above).
-    layout: { ...input, id: String(input.id ?? ""), version: Math.max(LAYOUT_VERSION, typeof input.version === "number" ? input.version : 0), name: String(input.name ?? "Layout"), grid, pages, target, theme, themeFromVehicle, squareCells, font, namedValues } as Layout,
+    layout: { ...input, id: String(input.id ?? ""), version: Math.max(LAYOUT_VERSION, typeof input.version === "number" ? input.version : 0), name: String(input.name ?? "Layout"), grid, pages, target, theme, themeFromVehicle, squareCells, font, namedValues },
     warnings,
   };
 }

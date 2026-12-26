@@ -1,5 +1,5 @@
 import { App, Button, Card, Empty, Flex, List, QRCode, Result, Select, Statistic, Typography } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { Link } from "react-router";
 import { CheckRow } from "../setup/CheckRow";
 import type { SetupFix } from "../setup/types";
@@ -166,14 +166,15 @@ export function DevicesPage() {
   const firewall = report?.checks.find((c) => c.id === FIREWALL_CHECK);
   const notify = ({ ok, message }: Outcome) => notification.open({ type: ok ? "success" : "error", title: message });
 
+  const onPaired = useEffectEvent((name: string) => notify({ ok: true, message: `Paired: ${name}` }));
   useEffect(() => {
     if (!watching || !info) return;
     const added = info.devices.find((d) => !watching.has(d.id));
     if (added) {
       setWatching(null);
-      notify({ ok: true, message: `Paired: ${added.name}` });
+      onPaired(added.name);
     }
-  }, [info, watching, notify]);
+  }, [info, watching]);
 
   const start = async () => {
     setBusy(true);

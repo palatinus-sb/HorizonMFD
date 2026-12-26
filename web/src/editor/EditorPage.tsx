@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { ExportOutlined, RedoOutlined, UndoOutlined } from "@ant-design/icons";
 import { App, Breadcrumb, Button, Divider, Flex, Result, Spin, Tag, Tooltip } from "antd";
-import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useState, type CSSProperties, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import type { KindVariant } from "../widgets/kind";
@@ -19,7 +19,7 @@ import { nudgeCell } from "./geometry";
 import { Inspector } from "./Inspector";
 import { MODE_COLORS, panelMode } from "./modes";
 import { clipFromText, copySelection, cutSelection, deleteSelection, duplicateSelected, hasSelection, pasteClipHere, serializeClip } from "./commands";
-import { addGroup, addWidget, firstGroupSpot, moveSelection, placeGroup, placeWidget } from "./ops";
+import { addGroup, addWidget, firstGroupSpot, moveSelection, placeGroup, placeWidget, type Clip } from "./ops";
 import { PageTabs } from "./PageTabs";
 import { VariantModal } from "./VariantModal";
 import { Palette } from "./Palette";
@@ -207,60 +207,62 @@ export function EditorPage() {
   };
 
   // Keyboard shortcuts. Ctrl+S works everywhere; the others not while typing in a field.
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    const mod = e.ctrlKey || e.metaKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === "s") {
+      e.preventDefault();
+      void save();
+      return;
+    }
+    if (e.defaultPrevented || inField(e.target) || e.altKey) return;
+    const state = useEditor.getState();
+    const widget = selectedWidget(state);
+    const ids = selectedIds(state);
+    const group = selectedGroup(state);
+    const groupIds = selectedGroupIds(state);
+    const multi = ids.length + groupIds.length > 1;
+    if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
+      e.preventDefault();
+      redo();
+    } else if (mod && key === "z") {
+      e.preventDefault();
+      undo();
+    } else if (mod && key === "d" && widget) {
+      e.preventDefault();
+      warn(duplicateSelected());
+    } else if ((e.key === "Delete" || e.key === "Backspace") && (ids.length > 0 || groupIds.length > 0 || group)) {
+      // A group's Delete is Ungroup: its widgets stay.
+      e.preventDefault();
+      deleteSelection();
+    } else if (e.key === "Escape") {
+      state.select(null);
+    } else if (e.key in ARROWS && (widget || group || multi) && !mod && !usesArrows(e.target)) {
+      e.preventDefault();
+      const [dx, dy] = ARROWS[e.key];
+      const grid = state.layout!.grid;
+      const page = currentPage(state);
+      if (multi) {
+        // Several at once only move: Shift (resize) means nothing for a selection.
+        if (page && !e.shiftKey) state.apply((l) => moveSelection(l, page.id, ids, groupIds, dx, dy), "selection:position");
+      } else if (widget) {
+        const cell = nudgeCell(widget.position, dx, dy, e.shiftKey, grid);
+        state.apply((l) => placeWidget(l, widget.id, cell), `${widget.id}:position`);
+      } else if (group) {
+        const cell = nudgeCell(group.position, dx, dy, e.shiftKey, grid);
+        state.apply((l) => placeGroup(l, group.id, cell), `${group.id}:position`);
+      }
+    }
+  });
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const mod = e.ctrlKey || e.metaKey;
-      const key = e.key.toLowerCase();
-      if (mod && key === "s") {
-        e.preventDefault();
-        void save();
-        return;
-      }
-      if (e.defaultPrevented || inField(e.target) || e.altKey) return;
-      const state = useEditor.getState();
-      const widget = selectedWidget(state);
-      const ids = selectedIds(state);
-      const group = selectedGroup(state);
-      const groupIds = selectedGroupIds(state);
-      const multi = ids.length + groupIds.length > 1;
-      if (mod && (key === "y" || (key === "z" && e.shiftKey))) {
-        e.preventDefault();
-        redo();
-      } else if (mod && key === "z") {
-        e.preventDefault();
-        undo();
-      } else if (mod && key === "d" && widget) {
-        e.preventDefault();
-        warn(duplicateSelected());
-      } else if ((e.key === "Delete" || e.key === "Backspace") && (ids.length > 0 || groupIds.length > 0 || group)) {
-        // A group's Delete is Ungroup: its widgets stay.
-        e.preventDefault();
-        deleteSelection();
-      } else if (e.key === "Escape") {
-        state.select(null);
-      } else if (e.key in ARROWS && (widget || group || multi) && !mod && !usesArrows(e.target)) {
-        e.preventDefault();
-        const [dx, dy] = ARROWS[e.key];
-        const grid = state.layout!.grid;
-        const page = currentPage(state);
-        if (multi) {
-          // Several at once only move: Shift (resize) means nothing for a selection.
-          if (page && !e.shiftKey) state.apply((l) => moveSelection(l, page.id, ids, groupIds, dx, dy), "selection:position");
-        } else if (widget) {
-          const cell = nudgeCell(widget.position, dx, dy, e.shiftKey, grid);
-          state.apply((l) => placeWidget(l, widget.id, cell), `${widget.id}:position`);
-        } else if (group) {
-          const cell = nudgeCell(group.position, dx, dy, e.shiftKey, grid);
-          state.apply((l) => placeGroup(l, group.id, cell), `${group.id}:position`);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [save, warn]);
+    const listener = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
 
   // Ctrl+C, Ctrl+X and Ctrl+V on the canvas: the selection goes to the clipboard as JSON (so another
   // tab or layout can paste it). Not while a field or some text has the focus or selection.
+  const paste = useEffectEvent((clip: Clip) => warn(pasteClipHere(clip)));
   useEffect(() => {
     const busy = (e: ClipboardEvent) => inField(e.target) || (window.getSelection()?.toString() ?? "") !== "";
     const onCopy = (e: ClipboardEvent) => {
@@ -275,7 +277,7 @@ export function EditorPage() {
       const clip = clipFromText(e.clipboardData?.getData("text/plain") ?? "");
       if (!clip) return;
       e.preventDefault();
-      warn(pasteClipHere(clip));
+      paste(clip);
     };
     document.addEventListener("copy", onCopy);
     document.addEventListener("cut", onCopy);
@@ -285,7 +287,7 @@ export function EditorPage() {
       document.removeEventListener("cut", onCopy);
       document.removeEventListener("paste", onPaste);
     };
-  }, [warn]);
+  }, []);
 
   // Leaving with unsaved changes: the browser asks (reload, closing the tab, typing another address).
   useEffect(() => {

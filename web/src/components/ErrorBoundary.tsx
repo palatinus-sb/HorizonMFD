@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 
 interface Props {
   children: ReactNode;
@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<Props, State> {
     return Object.is(props.resetKey, state.resetKey) ? null : { failed: null, resetKey: props.resetKey };
   }
 
-  componentDidCatch(_error: unknown, _info: ErrorInfo) {
+  componentDidCatch() {
     // React has logged the error itself.
     if (this.props.retryMs === undefined) return;
     clearTimeout(this.retry);

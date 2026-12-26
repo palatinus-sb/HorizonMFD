@@ -131,7 +131,7 @@ export function coerceValue(text: string, kind: ValueKind | undefined): string |
 
 /** Changes a rule's operator, keeping or adding a value as the operator needs. */
 export function withOp(rule: Rule, op: RuleOp, kind: ValueKind | undefined, enumValues?: string[]): Rule {
-  if (!takesValue(op)) return { ref: rule.ref, op } as Rule;
+  if (!takesValue(op)) return { ref: rule.ref, op };
   const value = "value" in rule ? rule.value : kind === "number" ? 0 : (enumValues?.[0] ?? "");
   return { ref: rule.ref, op, value };
 }

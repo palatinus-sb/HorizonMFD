@@ -191,7 +191,7 @@ function RuleRow({ rule, onChange, ctx }: { rule: Rule; onChange: (next: Conditi
   const onOp = (op: RuleOp) => onChange(withOp(rule, op, kind, enumValues));
 
   const value = "value" in rule ? rule.value : undefined;
-  const setValue = (v: string | number | boolean) => onChange({ ref: rule.ref, op: rule.op, value: v } as Rule);
+  const setValue = (v: string | number | boolean) => onChange({ ref: rule.ref, op: rule.op, value: v });
   const onText = (text: string | undefined) => setValue(coerceValue(text ?? "", kind));
   const onNumber = (n: number | undefined) => setValue(n ?? 0);
   const onBool = (b: "true" | "false") => setValue(b === "true");

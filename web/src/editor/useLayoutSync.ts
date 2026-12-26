@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { putLayout, settle } from "../api";
 import { useHub, useHubEvent } from "../hub/HubProvider";
 import { normalizeLayout } from "../layout/normalize";
@@ -71,12 +71,13 @@ export function useLayoutSync(id: string) {
     }
   };
 
+  const onOpenLayout = useEffectEvent(() => void load());
   useEffect(() => {
     currentId.current = id;
     setStatus("loading");
     setRemote(null);
-    void load();
-  }, [id, load]);
+    onOpenLayout();
+  }, [id]);
 
   /** Whether the PC has another version than the one this edit started from. */
   const check = async () => {
@@ -99,10 +100,11 @@ export function useLayoutSync(id: string) {
 
   // After a reconnect a change may have been missed.
   const wasOpen = useRef(false);
+  const onReconnected = useEffectEvent(() => void check());
   useEffect(() => {
-    if (hubState === "open" && wasOpen.current === false && status === "ready") void check();
+    if (hubState === "open" && wasOpen.current === false && status === "ready") onReconnected();
     wasOpen.current = hubState === "open";
-  }, [hubState, status, check]);
+  }, [hubState, status]);
 
   /** Saves; `overwrite` replaces whatever is on the PC (after the user chose to). */
   const save = async (overwrite = false) => {

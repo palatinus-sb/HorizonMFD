@@ -72,7 +72,7 @@ export function customColors(theme: Record<string, string> | undefined): [string
 export function themeVars(theme: Record<string, string> | undefined): CSSProperties {
   const vars: Record<string, string> = {};
   for (const [key, color] of Object.entries(fullTheme(theme))) vars[`--theme-${key}`] = color;
-  return vars as CSSProperties;
+  return vars;
 }
 
 /** A color to show for `color`: a reference resolved against the theme (one level), else itself. */

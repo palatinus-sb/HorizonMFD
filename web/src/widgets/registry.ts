@@ -127,7 +127,7 @@ export function isPendingOver(pending: PendingPress, widget: Widget, ctx: ValueC
 
 /** A saved widget in its kind's current shape (normalize.ts). */
 export function upgradeWidget<T extends { kind?: unknown }>(raw: T): T {
-  return isKind(raw.kind) ? ((kindOf({ kind: raw.kind }).upgrade?.(raw as Record<string, unknown>) ?? raw) as T) : raw;
+  return isKind(raw.kind) ? ((kindOf({ kind: raw.kind }).upgrade?.(raw) ?? raw) as T) : raw;
 }
 
 /** The uploaded images a widget shows. */

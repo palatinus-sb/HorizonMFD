@@ -14,11 +14,11 @@ const position = { x: 0, y: 0, w: 2, h: 2 };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const resolve = (w: Widget, sections: Record<string, unknown>, o = {}) => resolveWidget(w, ctxWith(sections), o) as any;
 
-const shield = (extra: Partial<Shield> = {}): Shield => ({ id: "s", kind: "shield", position, ...KINDS.shield.create(), ...extra }) as Shield;
-const quantum = (extra: Partial<QuantumTravel> = {}): QuantumTravel => ({ id: "q", kind: "quantum", position, ...KINDS.quantum.create(), ...extra }) as QuantumTravel;
-const vital = (extra: Partial<Vital> = {}): Vital => ({ id: "v", kind: "vital", position, ...KINDS.vital.create(), ...extra }) as Vital;
+const shield = (extra: Partial<Shield> = {}): Shield => ({ id: "s", kind: "shield", position, ...KINDS.shield.create(), ...extra });
+const quantum = (extra: Partial<QuantumTravel> = {}): QuantumTravel => ({ id: "q", kind: "quantum", position, ...KINDS.quantum.create(), ...extra });
+const vital = (extra: Partial<Vital> = {}): Vital => ({ id: "v", kind: "vital", position, ...KINDS.vital.create(), ...extra });
 /** A tile as the variant picker makes it: the preset alone, nothing of the default tile under it. */
-const fromPreset = (preset: VitalPreset, extra: Partial<Vital> = {}): Vital => ({ id: "v", kind: "vital", position, ...presetPatch(preset), ...extra }) as Vital;
+const fromPreset = (preset: VitalPreset, extra: Partial<Vital> = {}): Vital => ({ id: "v", kind: "vital", position, ...presetPatch(preset), ...extra });
 
 describe("the ring", () => {
   it("splits into facings, the first centered at the top, with gaps between", () => {
@@ -77,7 +77,7 @@ describe("the shield", () => {
   it("drops the fields of facings it no longer has", () => {
     const saved = { ...shield({ facings: 2 }), faces: [null, null, null, null] };
     expect((upgradeWidget(saved) as Shield).faces).toHaveLength(2);
-    expect((upgradeWidget({ ...saved, facings: 3 } as unknown as Shield) as Shield).facings).toBe(4);
+    expect(upgradeWidget({ ...saved, facings: 3 } as unknown as Shield).facings).toBe(4);
   });
 });
 
@@ -214,7 +214,7 @@ describe("the vital tile", () => {
 
   it("loads an older ringed tile with the arc", () => {
     const old = { ...vital({ indicator: undefined }), ring: true } as unknown as Vital;
-    const loaded = upgradeWidget(old) as Vital;
+    const loaded = upgradeWidget(old);
     expect(loaded.indicator).toBe("arc");
     expect("ring" in loaded).toBe(false);
   });

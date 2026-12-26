@@ -120,7 +120,7 @@ export function updateWidget(layout: Layout, widgetId: string, patch: object): L
   if (!page) return layout;
   return mapPage(layout, page.id, (pg) => ({
     ...pg,
-    widgets: pg.widgets.map((w) => (w.id === widgetId ? (withPatch(w, patch as Partial<Widget>) as Widget) : w)),
+    widgets: pg.widgets.map((w) => (w.id === widgetId ? withPatch<Widget>(w, patch) : w)),
   }));
 }
 
@@ -509,8 +509,8 @@ export function renameWidgetValue(layout: Layout, widgetId: string, from: string
     ...pg,
     widgets: pg.widgets.map((w) => {
       if (w.id !== widgetId || !ownValues(w)?.some((v) => v.name === from)) return w;
-      const { namedValues, ...rest } = w as Widget & { namedValues?: NamedValue[] };
-      return { ...mapStrings(rest, (s) => renamePlaceholders(s, from, to)), namedValues: withRenamedValue(namedValues, from, to) } as Widget;
+      const { namedValues, ...rest } = w;
+      return { ...mapStrings(rest, (s) => renamePlaceholders(s, from, to)), namedValues: withRenamedValue(namedValues, from, to) };
     }),
   }));
 }
@@ -524,9 +524,9 @@ export function renameLayoutValue(layout: Layout, from: string, to: string): Lay
   const pages = layout.pages.map((p) => {
     const widgets = p.widgets.map((w) => {
       if (ownValues(w)?.some((v) => v.name === from)) return w;
-      const { namedValues, ...rest } = w as Widget & { namedValues?: NamedValue[] };
+      const { namedValues, ...rest } = w;
       const renamed = mapStrings(rest, (s) => renamePlaceholders(s, from, to));
-      return renamed === rest ? w : ({ ...renamed, ...(namedValues ? { namedValues } : {}) } as Widget);
+      return renamed === rest ? w : { ...renamed, ...(namedValues ? { namedValues } : {}) };
     });
     return widgets.every((w, i) => w === p.widgets[i]) ? p : { ...p, widgets };
   });
@@ -593,7 +593,7 @@ export function pasteClip(layout: Layout, pageId: string, clip: Clip, at?: { x: 
   const widgets = clip.widgets.map((w) => {
     const id = keepIds && !takenWidgets.includes(w.id) ? w.id : uniqueId(w.kind, takenWidgets);
     takenWidgets.push(id);
-    return { ...structuredClone(w), id, position: shifted(w.position, dx, dy) } as Widget;
+    return { ...structuredClone(w), id, position: shifted(w.position, dx, dy) };
   });
   const groups = clip.groups.map((g) => {
     const id = keepIds && !takenGroups.includes(g.id) ? g.id : uniqueId("group", takenGroups);

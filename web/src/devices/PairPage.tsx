@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
 import { App, Button, Card, Flex, Form, Input, Typography } from "antd";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { errorMessage } from "../api";
 import { measureScreen } from "../hub/useScreenReport";
@@ -77,6 +77,7 @@ export function PairPage() {
     void navigate(AFTER_PAIRING, { replace: true });
   };
 
+  const submitFromLink = useEffectEvent((linkCode: string, suggestedName: string) => void submit(linkCode, suggestedName));
   useEffect(() => {
     let cancelled = false;
     fetchPairStatus()
@@ -88,7 +89,7 @@ export function PairPage() {
         const fromLink = params.get("code");
         if (body.client === "anonymous" && fromLink && !autoSubmitted.current) {
           autoSubmitted.current = true;
-          void submit(fromLink, body.suggestedName);
+          submitFromLink(fromLink, body.suggestedName);
         }
       })
       .catch((e: unknown) => {
@@ -97,7 +98,7 @@ export function PairPage() {
     return () => {
       cancelled = true;
     };
-  }, [params, submit]);
+  }, [params]);
 
   const onSubmit = () => {
     if (code.length === CODE_LENGTH) void submit(code, name);

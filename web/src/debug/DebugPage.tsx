@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { EventsPanel } from "../components/EventsPanel";
 import { SectionCard } from "../components/SectionCard";
 import { StatusBar } from "../components/StatusBar";
@@ -54,14 +54,15 @@ function useFullscreenSection() {
     else window.location.hash = encodeURIComponent(name); // fires hashchange
   };
 
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === "Escape") exit();
+  });
   useEffect(() => {
     if (!fullscreen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") exit();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [fullscreen, exit]);
+    const listener = (e: KeyboardEvent) => onKeyDown(e);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, [fullscreen]);
 
   return { fullscreen, toggle };
 }

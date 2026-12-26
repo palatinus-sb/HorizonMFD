@@ -164,7 +164,7 @@ function barVars(w: Pick<EdgeLamp, "edgeLength" | "edgeWidth">): CSSProperties {
     const length = typeof w.edgeLength === "number" ? Math.min(100, Math.max(5, w.edgeLength)) : 100 - 2 * CELL_INSET;
     vars["--edge-inset"] = `${(100 - length) / 2}%`;
   }
-  return vars as CSSProperties;
+  return vars;
 }
 
 function EdgeLampView({ widget, resolved }: RendererProps<EdgeLamp, LampResolved>) {

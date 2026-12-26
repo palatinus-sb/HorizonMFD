@@ -2,7 +2,7 @@ import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import { ArrowLeftOutlined, EditOutlined, FullscreenExitOutlined, FullscreenOutlined, LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { Button, ConfigProvider, Result, Segmented, Spin, Tooltip } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useHub } from "../hub/HubProvider";
 import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
@@ -173,7 +173,7 @@ export function ViewerPage() {
   // A press that didn't reach the game: no pending state (nothing will change in-game), a flash on
   // the widget and a short message saying why.
   // `quiet`: refused because the game isn't focused, which the toolbar's indicator shows (no message).
-  const [rejected, setRejected] = useState<{ widgetId: string; text: string; quiet: boolean; at: number } | null>(null);
+  const [rejected, setRejected] = useState<{ widgetId: string; text: string; quiet: boolean; count: number } | null>(null);
   // Each rejection is a new object, so a new one shows for the full time.
   useEffect(() => {
     if (!rejected) return;
@@ -187,7 +187,8 @@ export function ViewerPage() {
       delete copy[widget.id];
       return copy;
     });
-    setRejected({ widgetId: widget.id, text: rejectionMessage(reason, detail), quiet: reason === "notFocused" && focusShown, at: Date.now() });
+    // The count restarts the indicator's flash when another press is refused while it shows.
+    setRejected((last) => ({ widgetId: widget.id, text: rejectionMessage(reason, detail), quiet: reason === "notFocused" && focusShown, count: (last?.count ?? 0) + 1 }));
   };
 
   const { connection } = useHub();
@@ -199,7 +200,7 @@ export function ViewerPage() {
   const dispatcher = connection ? createHubDispatcher(connection, onRejected) : noInput;
 
   // Drop pending presses that are over, so they don't linger in state.
-  useEffect(() => {
+  const dropOver = useEffectEvent(() => {
     if (!layout) return;
     const widgets = new Map(layout.pages.flatMap((p) => p.widgets).map((w) => [w.id, w]));
     const over = Object.entries(pending).filter(([wid, p]) => {
@@ -213,12 +214,13 @@ export function ViewerPage() {
         return copy;
       });
     }
-  }, [ctx, layout, pending]);
+  });
+  useEffect(() => dropOver(), [telemetry.sections, now, layout, pending]);
 
   // Pages with a `showWhen` come up when it turns true: only then, so they can still be left by hand.
   // The pages that matched last time, for the layout they belong to.
   const matched = useRef<{ layoutId: string; pages: Set<string> } | null>(null);
-  useEffect(() => {
+  const switchPage = useEffectEvent(() => {
     // Until telemetry comes nothing matches: the first look is at real data, so a reload keeps its page.
     if (!layout || layoutStatus !== "ready" || Object.keys(ctx.sections).length === 0) return;
     const now = matchingPages(layout.pages, ctx);
@@ -228,7 +230,8 @@ export function ViewerPage() {
     const before = known ?? (location.hash.length > 1 ? now : null);
     const target = pageToSwitchTo(layout.pages, before, now);
     if (target !== undefined && target !== page?.id) void navigate({ hash: target }, { replace: true });
-  }, [ctx, layout, layoutStatus, location.hash, page?.id, navigate]);
+  });
+  useEffect(() => switchPage(), [telemetry.sections, now, layout, layoutStatus]);
 
   // "No data" is only information: whether presses can reach the game still matters.
   const keysProblem = connected ? inputProblem(telemetry.status, layoutHasActions) : null;
@@ -298,7 +301,7 @@ export function ViewerPage() {
           )}
           {focus && (
             <Tooltip title={focus === "focused" ? "Star Citizen is the focused window on the PC: key presses go through." : "Star Citizen isn't the focused window on the PC: key presses are paused."}>
-              <Pill key={rejected?.quiet ? rejected.at : "focus"} data-tone={focus === "focused" ? "success" : "warning"} data-flash={rejected?.quiet || undefined} role="status">
+              <Pill key={rejected?.quiet ? rejected.count : "focus"} data-tone={focus === "focused" ? "success" : "warning"} data-flash={rejected?.quiet || undefined} role="status">
                 {focus === "focused" ? "SC" : "SC not focused"}
               </Pill>
             </Tooltip>

@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useEffect, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useState, type ChangeEvent, type MouseEvent } from "react";
 import type { KeyCombo, Modifier } from "../layout/types";
 import { inputStyles, PanelButton } from "./controls";
 import { formatCombo, groupKeys, keyLabel, MAX_MODIFIERS, MODIFIER_ORDER, recordKey, sortModifiers, type Recording } from "./keyCapture";
@@ -68,6 +68,8 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
   const [unsupported, setUnsupported] = useState<string | null>(null);
   const groups = keys ? groupKeys(keys) : [];
 
+  // Not a dependency below: recording mustn't start over (and forget a held modifier) because the parent rendered.
+  const onRecorded = useEffectEvent(onChange);
   useEffect(() => {
     if (!recording) return;
     let state: Recording = { held: [] };
@@ -77,7 +79,7 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
       if (e.repeat) return;
       const step = recordKey(state, type, e.code, e.timeStamp);
       if ("combo" in step) {
-        onChange(step.combo);
+        onRecorded(step.combo);
         setRecording(false);
         return;
       }
@@ -95,7 +97,7 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
       window.removeEventListener("keyup", up, true);
       window.removeEventListener("blur", stop);
     };
-  }, [recording, onChange]);
+  }, [recording]);
 
   const toggleModifier = (e: MouseEvent<HTMLButtonElement>) => {
     const modifier = e.currentTarget.dataset.modifier as Modifier;

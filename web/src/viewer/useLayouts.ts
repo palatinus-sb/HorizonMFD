@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { settle } from "../api";
 import { useHub, useHubEvent } from "../hub/HubProvider";
 import { normalizeLayout, type NormalizedLayout } from "../layout/normalize";
@@ -26,9 +26,10 @@ export function useLayouts() {
     }
   };
 
+  const onOpen = useEffectEvent(() => void load());
   useEffect(() => {
-    if (state === "open") void load();
-  }, [state, load]);
+    if (state === "open") onOpen();
+  }, [state]);
   useHubEvent<LayoutChanged>("layoutChanged", () => void load());
 
   return { layouts, error };
@@ -95,9 +96,10 @@ export function useLayout(id: string) {
     setStatus("loading");
   }, [id]);
 
+  const onOpen = useEffectEvent(() => void load());
   useEffect(() => {
-    if (state === "open") void load();
-  }, [state, load]);
+    if (state === "open") onOpen();
+  }, [state, id]);
 
   useHubEvent<LayoutChanged>("layoutChanged", (change) => {
     if (change.id !== id) return;

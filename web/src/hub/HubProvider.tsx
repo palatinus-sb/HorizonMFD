@@ -6,7 +6,7 @@ import {
   type HubConnection,
   type RetryContext,
 } from "@microsoft/signalr";
-import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { fetchPairStatus, forgetPairStatus } from "../ui/useClientKind";
 
 /** The viewer hub (server/src/ScDataTunnel.Core/Realtime/ViewerHub.cs). */
@@ -118,20 +118,17 @@ export function useHub(): HubContextValue {
 
 /**
  * Calls `handler` for every `method` message from the hub. The latest handler is used without
- * resubscribing, so it may close over fresh state.
+ * resubscribing, so it may use the current props and state.
  */
 export function useHubEvent<T>(method: string, handler: (payload: T) => void) {
   const { connection } = useHub();
-  const latest = useRef(handler);
-  useEffect(() => {
-    latest.current = handler;
-  });
+  const onMessage = useEffectEvent(handler);
   useEffect(() => {
     if (!connection) return;
     // Returns nothing on purpose: SignalR treats a handler's return value as a client result,
     // which the server isn't expecting for these messages.
     const listener = (payload: T): void => {
-      latest.current(payload);
+      onMessage(payload);
     };
     connection.on(method, listener);
     return () => connection.off(method, listener);

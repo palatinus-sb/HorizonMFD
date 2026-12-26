@@ -3,7 +3,7 @@ import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
-import type { InputAction, Rocker, RockerSwitch, TextAlign, WidgetState } from "../layout/types";
+import type { Rocker, RockerSwitch, TextAlign, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { ActionPanel } from "../editor/ActionPanel";
 import { CheckField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
@@ -316,7 +316,7 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
   states: CONTROL_STATES,
   control: true,
   actionOf: (w, part) => w.switches[part]?.action,
-  actions: (w) => w.switches.flatMap((s) => (s.action ? [s.action] : [])) as InputAction[],
+  actions: (w) => w.switches.flatMap((s) => (s.action ? [s.action] : [])),
   pending: {
     start: (w, ctx, part = 0) => {
       const s = w.switches[part];

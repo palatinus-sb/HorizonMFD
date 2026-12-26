@@ -209,7 +209,7 @@ function upgrade(raw: Record<string, unknown>): Record<string, unknown> {
 }
 
 function upgradeLegends(raw: Record<string, unknown>): Record<string, unknown> {
-  if (!("activeWhen" in raw || "processingWhen" in raw || "pendingTimeoutMs" in raw || HALVES.some((h) => raw[h] && typeof raw[h] === "object" && ("when" in (raw[h] as object) || "blink" in (raw[h] as object))))) return raw;
+  if (!("activeWhen" in raw || "processingWhen" in raw || "pendingTimeoutMs" in raw || HALVES.some((h) => raw[h] && typeof raw[h] === "object" && ("when" in raw[h] || "blink" in raw[h])))) return raw;
   const { activeWhen, processingWhen, pendingTimeoutMs, top, bottom, ...rest } = raw as Record<string, unknown> & { activeWhen?: Condition; processingWhen?: Condition; pendingTimeoutMs?: number; top?: OldLegend; bottom?: OldLegend };
   const upper = upgradeLegend(top ?? { text: "" }, undefined, processingWhen, false);
   if (pendingTimeoutMs && top && !top.when) upper.pendingMs = pendingTimeoutMs;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GUARD_HEADER, errorMessage, settle } from "../api";
 
 // GET/PUT /settings/values and POST /settings/restart (server/src/ScDataTunnel.Core/Http/SettingsEndpoints.cs).
@@ -84,13 +84,14 @@ export function useSettings() {
     return result.value;
   };
 
+  const loadFirst = useEffectEvent(() => void load());
   useEffect(() => {
     alive.current = true;
-    void load();
+    loadFirst();
     return () => {
       alive.current = false;
     };
-  }, [load]);
+  }, []);
 
   const save = async (values: SettingsValues): Promise<SaveResult> => {
     const result = await putSettings(values);

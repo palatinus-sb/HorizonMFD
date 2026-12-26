@@ -1,5 +1,5 @@
 import { App, Button, Card, Flex, Table, Typography, type TableColumnsType } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { GUARD_HEADER, settle } from "../api";
 import { SETTING_LABELS, type SettingName } from "./useSettings";
 
@@ -59,9 +59,8 @@ export function BackupsPanel({ onRestored }: Props) {
     else notify({ ok: false, text: `Could not list the backups: ${result.error}` });
   };
 
-  useEffect(() => {
-    void load();
-  }, []);
+  const loadFirst = useEffectEvent(() => void load());
+  useEffect(() => loadFirst(), []);
 
   const backUp = async () => {
     setBusy(true);

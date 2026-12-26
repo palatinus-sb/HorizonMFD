@@ -411,7 +411,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
     if (!kind) return null;
     const size = kind === "group" ? NEW_GROUP_SIZE : KINDS[kind].size;
     const cell = moveCell({ x: 0, y: 0, ...size }, { col: 0, row: 0 }, pointCell(e.clientX, e.clientY), layout.grid);
-    return { kind, cell } as Dropped;
+    return { kind, cell };
   };
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
     const next = dropCell(e);

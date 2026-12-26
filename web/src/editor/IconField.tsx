@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { CONTROL_BORDER } from "../ui/theme";
 import { App } from "antd";
-import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { deleteImage, errorMessage, listImages, uploadImage, type ImageInfo } from "../api";
 import { iconGlyph, iconImage, imageUrl } from "../layout/icons";
 import { Glyph, GLYPH_GROUPS, glyphLabel, isGlyph } from "../widgets/glyphs";
@@ -128,9 +128,8 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
       setError(`Could not load the images: ${errorMessage(e)}`);
     }
   };
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  const loadFirst = useEffectEvent(() => void reload());
+  useEffect(() => loadFirst(), []);
 
   const openFiles = () => fileInput.current?.click();
   const onFiles = async (e: ChangeEvent<HTMLInputElement>) => {

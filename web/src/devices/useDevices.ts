@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { GUARD_HEADER, settle } from "../api";
 import type { DevicesInfo, PairingCode } from "./types";
 
@@ -29,15 +29,16 @@ export function useDevices(intervalMs = 2000) {
     }
   };
 
+  const poll = useEffectEvent(() => void load());
   useEffect(() => {
     cancelled.current = false;
-    void load();
-    const timer = setInterval(load, intervalMs);
+    poll();
+    const timer = setInterval(() => poll(), intervalMs);
     return () => {
       cancelled.current = true;
       clearInterval(timer);
     };
-  }, [load, intervalMs]);
+  }, [intervalMs]);
 
   const startPairing = async (): Promise<PairingCode | string> => {
     const result = await settle(async () => {
