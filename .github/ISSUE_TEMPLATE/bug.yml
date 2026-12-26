@@ -1,0 +1,60 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: StarMFD version
+      description: At the top of the tray icon's menu.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Star Citizen channel
+      options:
+        - LIVE
+        - PTU
+        - EPTU
+        - TECH-PREVIEW
+        - Not related to the game
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      description: If it happens on a phone, a tablet or another PC.
+      placeholder: iPad, Safari
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce it
+      placeholder: |
+        1. Open …
+        2. Press …
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: >-
+        The lines around the problem, from the tray icon's menu → Open log folder. Issues are public, so
+        remove anything you don't want to share, such as device names, addresses and folder names.
+      render: text
