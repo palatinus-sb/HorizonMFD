@@ -6,7 +6,7 @@ import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { BackupsPanel } from "./BackupsPanel";
 import { ProtosPanel } from "./ProtosPanel";
-import { addressAfterRestart, useSettings, waitForApp, type ProtoSourceMode, type SettingName, type SettingsValues } from "./useSettings";
+import { addressAfterRestart, SETTING_LABELS, useSettings, waitForApp, type ProtoSourceMode, type SettingName, type SettingsValues } from "./useSettings";
 
 const Actions = styled.div`
   position: sticky;
@@ -31,19 +31,6 @@ const SourceGrid = styled.div`
   align-items: center;
   gap: 8px 12px;
 `;
-
-const LABELS: Record<SettingName, string> = {
-  grpcAddress: "Game telemetry address",
-  channel: "Channel",
-  gameDir: "Game folder",
-  httpHost: "LAN access",
-  httpPort: "Port",
-  bringGameToFront: "Bring the game to the front",
-  checkForUpdates: "Check for updates",
-  notifyOnStart: "Notification on start",
-  sendWhenNotFocused: "Send key presses when the game isn't the active window",
-  protoSources: "Telemetry source",
-};
 
 const KNOWN_CHANNELS = ["auto", "LIVE", "PTU", "EPTU", "TECH-PREVIEW"];
 
@@ -173,7 +160,7 @@ export function SettingsPage() {
           ? {
               tone: "success",
               title: "Saved",
-              description: `${pending.map((p) => LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart StarMFD from its tray icon's menu."}`,
+              description: `${pending.map((p) => SETTING_LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart StarMFD from its tray icon's menu."}`,
               actions: info?.canRestart && (
                 <Button type="primary" onClick={restartNow}>
                   Restart now
@@ -242,11 +229,11 @@ export function SettingsPage() {
         <Fields layout="vertical" onFinish={submit}>
           <Flex vertical gap={16}>
             <Card title="Game">
-              <Form.Item label={LABELS.channel} {...item("channel")}>
+              <Form.Item label={SETTING_LABELS.channel} {...item("channel")}>
                 <Select value={draft.channel} options={channels} onChange={(v: string) => set("channel", v)} />
               </Form.Item>
               <Form.Item
-                label={LABELS.gameDir}
+                label={SETTING_LABELS.gameDir}
                 {...item("gameDir", "The StarCitizen folder holding LIVE, PTU and so on. Leave empty unless setup can't find the game.")}
               >
                 <Input
@@ -256,7 +243,7 @@ export function SettingsPage() {
                   maxLength={400}
                 />
               </Form.Item>
-              <Form.Item label={LABELS.grpcAddress} {...item("grpcAddress")} style={{ marginBottom: 0 }}>
+              <Form.Item label={SETTING_LABELS.grpcAddress} {...item("grpcAddress")} style={{ marginBottom: 0 }}>
                 <Flex vertical gap={8}>
                   <Select
                     value={grpcAuto ? "auto" : "custom"}
@@ -277,7 +264,7 @@ export function SettingsPage() {
               </Form.Item>
             </Card>
 
-            <Card title={LABELS.protoSources}>
+            <Card title={SETTING_LABELS.protoSources}>
               <Form.Item
                 style={{ marginBottom: 0 }}
                 {...item(
@@ -314,7 +301,7 @@ export function SettingsPage() {
                 </Form.Item>
               )}
               <Form.Item
-                label={LABELS.httpPort}
+                label={SETTING_LABELS.httpPort}
                 style={{ marginBottom: 0 }}
                 {...item("httpPort", "Paired devices use this address too: after changing the port, open the new address on them.")}
               >
@@ -331,11 +318,25 @@ export function SettingsPage() {
                 </Checkbox>
               </Form.Item>
               <Form.Item
+                {...item(
+                  null,
+                  <>
+                    Power, sleep, the Windows keys and Ctrl+Esc act on this PC, not the game. Any paired device can ask for them, so only turn this off if a button needs one.
+                    Applies at once.
+                  </>,
+                )}
+              >
+                <Checkbox checked={draft.blockSystemKeys} onChange={(e) => set("blockSystemKeys", e.target.checked)}>
+                  {SETTING_LABELS.blockSystemKeys}
+                </Checkbox>
+              </Form.Item>
+              <Form.Item
                 style={{ marginBottom: 0 }}
                 {...item(
                   null,
                   <>
-                    Presses then go to whichever window is in front, so keys can land in another app, such as a chat window or the browser. The game must still be running.
+                    Presses then go to whichever window is in front, so keys can land in another app, such as a chat window or the browser. That includes any key a paired device asks for, not just your layouts' buttons.
+                    The game must still be running.
                     Applies at once.
                     {draft.sendWhenNotFocused && draft.bringGameToFront && " The game isn't brought to the front while this is on."}
                   </>,

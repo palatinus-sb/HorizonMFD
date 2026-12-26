@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatCombo, groupKeys, keyLabel, keyNameOf, recordKey, type RecordStep } from "./keyCapture";
-import { isRawKey, RAW_SCAN_CODES, rawKeyName } from "./scanCodes";
+import { isRawKey, RAW_SCAN_CODES, rawKeyName, sendsSystemKey } from "./scanCodes";
 
 describe("keyNameOf", () => {
   it("maps physical keys to Star Citizen names", () => {
@@ -30,6 +30,21 @@ describe("keyNameOf", () => {
     expect(keyNameOf("Unidentified")).toBeUndefined();
     expect(keyNameOf("")).toBeUndefined();
     expect(keyNameOf("toString")).toBeUndefined();
+  });
+});
+
+describe("sendsSystemKey", () => {
+  it("marks the keys the PC blocks", () => {
+    for (const key of ["sc_e05b", "SC_E05C", "sc_e05e", "sc_e05f", "sc_e063"]) expect(sendsSystemKey({ modifiers: [], key })).toBe(true);
+    expect(sendsSystemKey({ modifiers: ["lctrl"], key: "escape" })).toBe(true);
+    expect(sendsSystemKey({ modifiers: ["rctrl", "lshift"], key: "sc_01" })).toBe(true);
+  });
+
+  it("leaves the game's keys alone", () => {
+    expect(sendsSystemKey({ modifiers: [], key: "escape" })).toBe(false);
+    expect(sendsSystemKey({ modifiers: ["lalt"], key: "escape" })).toBe(false);
+    expect(sendsSystemKey({ modifiers: ["lctrl"], key: "c" })).toBe(false);
+    expect(sendsSystemKey({ modifiers: [], key: "sc_e05d" })).toBe(false);
   });
 });
 

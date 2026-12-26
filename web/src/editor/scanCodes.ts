@@ -8,6 +8,8 @@
 // Sleep and WakeUp (they would turn the PC off or put it to sleep), and Lang3–5 (no scan code of
 // their own on Windows).
 
+import type { KeyCombo } from "../layout/types";
+
 const E0 = 0xe000;
 
 export const RAW_SCAN_CODES: Readonly<Record<string, number>> = {
@@ -61,6 +63,18 @@ export function isRawKey(name: string): boolean {
   if (!m) return false;
   const code = parseInt(m[2], 16);
   return code > 0 && code <= 0x7f;
+}
+
+/** The raw keys that act on Windows whatever they are pressed with: the Windows keys, power, sleep and wake. */
+const SYSTEM_KEYS: ReadonlySet<string> = new Set(["sc_e05b", "sc_e05c", "sc_e05e", "sc_e05f", "sc_e063"]);
+
+/**
+ * Whether the combo acts on Windows rather than the game, so the PC refuses it unless *Block system
+ * keys* is off (server: SystemKeys.cs). Ctrl+Esc opens Start, like the Windows key.
+ */
+export function sendsSystemKey(combo: KeyCombo): boolean {
+  const key = combo.key.toLowerCase();
+  return SYSTEM_KEYS.has(key) || ((key === "escape" || key === "sc_01") && combo.modifiers.some((m) => m === "lctrl" || m === "rctrl"));
 }
 
 const CODE_OF_RAW: ReadonlyMap<string, string> = new Map(Object.entries(RAW_SCAN_CODES).map(([code, scan]) => [rawKeyName(scan), code]));

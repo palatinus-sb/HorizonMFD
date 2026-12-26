@@ -141,6 +141,10 @@ public sealed class TelemetryClient : BackgroundService
                     {
                         reason += " No passphrase found in user.cfg or the game profile yet; it appears once the game has made one.";
                     }
+                    else if (ex.StatusCode == StatusCode.Unauthenticated && !_target.IsThisPc)
+                    {
+                        reason += " The passphrase is only sent to a game on this PC.";
+                    }
                     // e.g. "Error connecting to subchannel." hides the useful part (connection refused).
                     if (ex.Status.DebugException is { } inner) reason += $" ({inner.GetBaseException().Message})";
                 }

@@ -12,7 +12,11 @@ import { LinkRow, RowLink } from "../ui/LinkRow";
 import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useLayouts } from "../viewer/useLayouts";
+import { layoutKeys } from "./actions";
 import { NewLayoutModal, type NewLayoutRequest } from "./NewLayoutModal";
+
+/** How many keys the note after an import names. */
+const MAX_LISTED_KEYS = 30;
 
 async function fetchLayoutJson(id: string): Promise<Layout> {
   const res = await fetch(`/layouts/${encodeURIComponent(id)}`, { cache: "no-store" });
@@ -155,11 +159,20 @@ export function EditorListPage() {
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error("The file isn't a layout.");
       const { layout, warnings } = normalizeLayout(parsed);
       const id = await saveAsNew({ ...layout, name: layout.name.trim() || chosen.name.replace(/\.json$/i, "") }, ids);
-      return { id, warnings };
+      return { id, name: layout.name, warnings, keys: layoutKeys(layout) };
     });
     if (!imported.ok) {
       setError(`Import failed: ${imported.error}`);
       return;
+    }
+    const { name, keys } = imported.value;
+    if (keys.length > 0) {
+      // Someone else's layout presses keys on this PC: say which before the first button is used.
+      notification.info({
+        title: `“${name}” has buttons that press keys`,
+        description: `${keys.slice(0, MAX_LISTED_KEYS).join(", ")}${keys.length > MAX_LISTED_KEYS ? ` and ${keys.length - MAX_LISTED_KEYS} more` : ""}. Check them if the layout isn't yours.`,
+        duration: 15,
+      });
     }
     setImportWarnings(imported.value.warnings);
     if (imported.value.warnings.length === 0) void navigate(`/edit/${encodeURIComponent(imported.value.id)}`);

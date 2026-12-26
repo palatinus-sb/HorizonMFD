@@ -20,13 +20,10 @@ public static class SettingsEndpoints
 
     private const int MaxBodyBytes = 16 * 1024;
 
-    /// <summary>No CORS for any of it (checked in <see cref="Endpoints.UseScDataTunnelHttpRules"/>).</summary>
-    public static bool IsSameOriginOnly(PathString path) => path.StartsWithSegments(SettingsPage, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>The writes that only this PC may make (<see cref="LocalWriteGuard"/>).</summary>
     public static bool IsLocalWrite(HttpRequest request) =>
         (HttpMethods.IsPut(request.Method) && request.Path.Equals(ValuesPath, StringComparison.OrdinalIgnoreCase))
-        || (HttpMethods.IsPost(request.Method) && IsSameOriginOnly(request.Path));
+        || (HttpMethods.IsPost(request.Method) && request.Path.StartsWithSegments(SettingsPage, StringComparison.OrdinalIgnoreCase));
 
     public static IEndpointRouteBuilder MapSettingsEndpoints(this IEndpointRouteBuilder app)
     {

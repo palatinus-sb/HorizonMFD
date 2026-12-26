@@ -94,6 +94,22 @@ public sealed class SettingsStoreTests
     }
 
     [Fact]
+    public void System_keys_are_blocked_unless_turned_off_and_that_applies_at_once()
+    {
+        var dir = TempDir.Create();
+        // A file from before the setting, and a client that doesn't know it.
+        File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), """{ "settingsVersion": 3 }""");
+        var store = new SettingsStore(dir, new AppSettings(), getEnv: _ => null);
+        Assert.True(store.ReadFile().BlockSystemKeys);
+        const string olderClient = """{ "grpcAddress": "auto", "channel": "auto", "httpHost": "0.0.0.0", "httpPort": 29100 }""";
+        Assert.True(JsonSerializer.Deserialize<SettingsEdit>(olderClient, Json.Options)!.BlockSystemKeys);
+
+        Assert.Empty(store.Save(Edit() with { BlockSystemKeys = false }).RestartRequired);
+        Assert.False(store.Current.BlockSystemKeys);
+        Assert.False(store.ReadFile().BlockSystemKeys);
+    }
+
+    [Fact]
     public void Changing_a_setting_back_needs_no_restart()
     {
         var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);

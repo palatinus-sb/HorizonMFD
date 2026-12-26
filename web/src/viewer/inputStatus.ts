@@ -42,6 +42,10 @@ export function rejectionMessage(reason: PressRejection, detail?: string): strin
       return "Not sent: Star Citizen runs as administrator. Run StarMFD as administrator too.";
     case "unsupported":
       return "Not sent: this PC can't send key presses.";
+    case "blockedKey":
+      return "Not sent: this key acts on Windows, not the game. To send it anyway, turn off “Block system keys” in the settings on the PC.";
+    case "tooMany":
+      return "Not sent: too many buttons are held or still running. Let go and try again.";
     case "disconnected":
       return "Not sent: not connected to the PC.";
     case "invalid":

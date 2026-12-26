@@ -65,6 +65,61 @@ public sealed class EndpointTests : IAsyncLifetime
         Assert.Contains("/", endpoints);
     }
 
+    [Theory]
+    [InlineData("/status")]
+    [InlineData("/schema")]
+    [InlineData("/telemetry")]
+    [InlineData("/telemetry/actor")]
+    public async Task Any_website_may_read_the_telemetry(string path)
+    {
+        var response = await _http.GetAsync(path, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("*", response.Headers.GetValues("Access-Control-Allow-Origin").Single());
+    }
+
+    [Theory]
+    [InlineData("/layouts")]
+    [InlineData("/layouts/sample-cockpit")]
+    [InlineData("/images")]
+    [InlineData("/setup/checks")]
+    [InlineData("/input/keys")]
+    [InlineData("/settings/values")]
+    [InlineData("/devices/list")]
+    [InlineData("/pair/status")]
+    [InlineData("/view")]
+    [InlineData("/nope")]
+    public async Task Nothing_else_is_shared_with_other_websites(string path)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        Assert.False((await _http.GetAsync(path, ct)).Headers.Contains("Access-Control-Allow-Origin"));
+
+        var preflight = await _http.SendAsync(new HttpRequestMessage(HttpMethod.Options, path), ct);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, preflight.StatusCode);
+        Assert.False(preflight.Headers.Contains("Access-Control-Allow-Origin"));
+
+        // DNS rebinding: the page's own host name, now pointing at 127.0.0.1.
+        var rebound = new HttpRequestMessage(HttpMethod.Get, path);
+        rebound.Headers.Host = "evil.example:29100";
+        Assert.Equal(HttpStatusCode.Forbidden, (await _http.SendAsync(rebound, ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Pages_say_what_they_may_load_and_that_they_cannot_be_framed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var page = await _http.GetAsync("/", ct);
+        var policy = page.Headers.GetValues("Content-Security-Policy").Single();
+        Assert.Contains("frame-ancestors 'none'", policy);
+        Assert.Contains("script-src 'self';", policy);
+        Assert.Contains("img-src 'self' data: blob:;", policy);
+        Assert.Equal("no-referrer", page.Headers.GetValues("Referrer-Policy").Single());
+        Assert.Equal("nosniff", page.Headers.GetValues("X-Content-Type-Options").Single());
+
+        var asset = await _http.GetAsync("/assets/app-123.js", ct);
+        Assert.Equal("nosniff", asset.Headers.GetValues("X-Content-Type-Options").Single());
+        Assert.False(asset.Headers.Contains("Content-Security-Policy"));
+    }
+
     [Fact]
     public async Task Status_uses_camel_case_and_iso_dates()
     {

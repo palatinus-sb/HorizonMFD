@@ -83,6 +83,8 @@ public sealed class UninstallCleanup(ISetupEnvironment environment, string appDa
         return changed;
     }
 
+    private static readonly string PowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+
     /// <summary>
     /// Starts <see cref="Firewall.RemoveCommand"/> elevated through a PowerShell that isn't waited for:
     /// starting an elevated process directly blocks until the UAC prompt is answered.
@@ -90,8 +92,8 @@ public sealed class UninstallCleanup(ISetupEnvironment environment, string appDa
     private void StartFirewallRemoval()
     {
         var arguments = Firewall.RemoveCommand(exePath).Replace("'", "''", StringComparison.Ordinal);
-        var script = $"Start-Process -FilePath cmd.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '{arguments}'";
-        using var _ = Process.Start(new ProcessStartInfo("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
+        var script = $"Start-Process -FilePath '{Firewall.Cmd}' -Verb RunAs -WindowStyle Hidden -ArgumentList '{arguments}'";
+        using var _ = Process.Start(new ProcessStartInfo(PowerShell, ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
         {
             UseShellExecute = false,
             CreateNoWindow = true,

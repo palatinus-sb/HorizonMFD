@@ -84,7 +84,6 @@ public sealed record GameStatus
     public bool Running { get; init; }
     public int? Pid { get; init; }
     public string? Channel { get; init; }
-    public string? Dir { get; init; }
     public string? Branch { get; init; }
     public string? Version { get; init; }
     public string? BuildId { get; init; }
@@ -104,7 +103,6 @@ public sealed record GameStatus
         Running = state.Running is not null,
         Pid = state.Running?.Pid,
         Channel = state.Active?.Channel,
-        Dir = state.Active?.Dir,
         Branch = state.Active?.Manifest?.Branch,
         Version = state.Active?.Manifest?.Version,
         BuildId = state.Active?.Manifest?.BuildId,

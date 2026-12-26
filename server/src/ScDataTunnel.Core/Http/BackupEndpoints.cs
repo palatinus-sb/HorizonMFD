@@ -50,7 +50,13 @@ internal static class BackupEndpoints
         {
             var result = backups.Restore(name);
             if (result.Error is { } error) return Json.Write(ctx, result.NotFound ? 404 : 400, new { error });
-            return Json.Write(ctx, 200, new { restartRequired = result.RestartRequired, layouts = result.Layouts, images = result.Images });
+            return Json.Write(ctx, 200, new
+            {
+                restartRequired = result.RestartRequired,
+                layouts = result.Layouts,
+                images = result.Images,
+                securityChanges = result.SecurityChanges ?? [],
+            });
         });
     }
 }

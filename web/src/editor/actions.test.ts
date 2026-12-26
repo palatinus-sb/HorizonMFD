@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { actionOfKind, actionProblems } from "./actions";
+import type { Layout, Widget } from "../layout/types";
+import { actionOfKind, actionProblems, layoutKeys } from "./actions";
 
 const keys = new Set(["c", "n", "lalt", "lctrl", "lshift", "rshift"]);
 
@@ -37,5 +38,36 @@ describe("actionProblems", () => {
 
   it("doesn't judge key names before they have loaded", () => {
     expect(actionProblems({ kind: "hold", keys: { modifiers: [], key: "zz" } }, null)).toEqual([]);
+  });
+});
+
+describe("layoutKeys", () => {
+  const position = { x: 0, y: 0, w: 1, h: 1 };
+  const layout = (...widgets: unknown[]): Layout => ({
+    id: "l",
+    version: 2,
+    name: "L",
+    grid: { columns: 4, rows: 1, gap: 8 },
+    pages: [{ id: "p", name: "P", groups: [], widgets: widgets as Widget[] }],
+  });
+  const button = (id: string, action: unknown) => ({ id, kind: "touch-button", label: id, position, action });
+
+  it("lists every key once, from every part of an action", () => {
+    const tapC = { modifiers: ["lalt"], key: "c" };
+    expect(
+      layoutKeys(
+        layout(
+          button("a", { kind: "tap", keys: tapC }),
+          button("b", { kind: "longPress", tap: tapC, long: { modifiers: [], key: "n" }, thresholdMs: 500 }),
+          button("c", { kind: "sequence", steps: [{ keys: { modifiers: [], key: "sc_e05b" }, delayMs: 0 }, { keys: { modifiers: [], key: "enter" }, delayMs: 0 }] }),
+          { id: "r", kind: "rocker", position, switches: [{ label: "ENG", action: { kind: "hold", keys: { modifiers: [], key: "w" } } }] },
+          { id: "plain", kind: "label", text: "Hi", position },
+        ),
+      ),
+    ).toEqual(["LAlt + C", "N", "MetaLeft", "enter", "W"]);
+  });
+
+  it("copes with actions that have parts missing", () => {
+    expect(layoutKeys(layout(button("a", { kind: "tap" }), button("b", { kind: "sequence" }), button("c", { kind: "hold", keys: { key: "x" } })))).toEqual(["X"]);
   });
 });

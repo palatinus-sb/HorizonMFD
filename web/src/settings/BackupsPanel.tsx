@@ -1,6 +1,7 @@
 import { App, Button, Card, Flex, Table, Typography, type TableColumnsType } from "antd";
 import { useEffect, useState } from "react";
 import { GUARD_HEADER, settle } from "../api";
+import { SETTING_LABELS, type SettingName } from "./useSettings";
 
 // GET/POST /settings/backups, POST /settings/backups/open-folder, POST /settings/backups/{name}/restore
 // (server/src/ScDataTunnel.Core/Http/BackupEndpoints.cs, Backup/BackupService.cs).
@@ -21,6 +22,8 @@ interface Restored {
   restartRequired: string[];
   layouts: number;
   images: number;
+  /** Settings the backup changed that decide who can reach the app and where key presses go. */
+  securityChanges: SettingName[];
 }
 
 type Message = { ok: boolean; text: string };
@@ -79,7 +82,14 @@ export function BackupsPanel({ onRestored }: Props) {
       notify({ ok: false, text: result.error });
       return;
     }
-    const { layouts, images } = result.value;
+    const { layouts, images, securityChanges } = result.value;
+    if (securityChanges.length > 0) {
+      notification.warning({
+        title: "The backup changed security settings",
+        description: `Check these on this page: ${securityChanges.map((name) => SETTING_LABELS[name]).join(", ")}.`,
+        duration: 0,
+      });
+    }
     notify({ ok: true, text: `Restored ${backup.name}: ${layouts} layout${layouts === 1 ? "" : "s"} and ${images} image${images === 1 ? "" : "s"}.` });
     onRestored();
   };

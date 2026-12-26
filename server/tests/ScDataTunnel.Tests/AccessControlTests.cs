@@ -180,6 +180,20 @@ public sealed class AccessControlTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Paired_devices_may_use_any_host_name()
+    {
+        // The loopback Host rule is for this PC only: a device reaches the PC by its LAN address or name.
+        var token = PairDirectly();
+        _remote = LanClient;
+        var response = await Send(HttpMethod.Get, "/layouts", r =>
+        {
+            Bearer(token)(r);
+            r.Headers.Host = "my-pc:29100";
+        });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Revoked_tokens_are_turned_away()
     {
         var token = PairDirectly();

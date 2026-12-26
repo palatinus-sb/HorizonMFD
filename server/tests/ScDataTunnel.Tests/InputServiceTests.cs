@@ -78,8 +78,8 @@ public sealed class InputServiceTests
         _game.Refresh(rescanInstalls: true);
     }
 
-    private InputService Service(bool bringToFront = false, bool selfElevated = false, IInputSink? sink = null, TelemetryStore? store = null, Func<bool>? skipFocusCheck = null) =>
-        new(sink ?? _sink, _focus, _game, store, () => bringToFront, selfElevated: selfElevated, skipFocusCheck: skipFocusCheck);
+    private InputService Service(bool bringToFront = false, bool selfElevated = false, IInputSink? sink = null, TelemetryStore? store = null, Func<bool>? skipFocusCheck = null, Func<bool>? blockSystemKeys = null) =>
+        new(sink ?? _sink, _focus, _game, store, () => bringToFront, selfElevated: selfElevated, skipFocusCheck: skipFocusCheck, blockSystemKeys: blockSystemKeys);
 
     private static KeyCombo Keys(string key, params string[] modifiers) => new(modifiers, key);
 
@@ -92,6 +92,85 @@ public sealed class InputServiceTests
             if (DateTime.UtcNow > until) Assert.Fail("Timed out waiting for the condition.");
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
+    }
+
+    [Theory]
+    [InlineData("sc_e05b")] // Windows keys
+    [InlineData("SC_E05C")]
+    [InlineData("sc_e05e")] // power, sleep, wake
+    [InlineData("sc_e05f")]
+    [InlineData("sc_e063")]
+    [InlineData("escape", "lctrl")] // opens Start
+    [InlineData("escape", "rctrl", "lshift")]
+    [InlineData("sc_01", "lctrl")] // Escape by its scan code
+    public void System_keys_are_refused(string key, params string[] modifiers)
+    {
+        var service = Service();
+        var combo = Keys(key, modifiers);
+        InputAction[] actions =
+        [
+            new TapAction(combo),
+            new HoldAction(combo),
+            new LongPressAction(Keys("a"), combo, 400),
+            new LongPressAction(combo, Keys("a"), 400),
+            new SequenceAction([new SequenceStep(Keys("a"), 0), new SequenceStep(combo, 0)]),
+        ];
+        foreach (var action in actions)
+        {
+            var result = service.Press(Owner, "p1", action);
+            Assert.False(result.Ok);
+            Assert.Equal(PressRejection.BlockedKey, result.Reason);
+        }
+        Assert.Equal(0, service.ActivePresses);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public async Task System_keys_are_sent_once_the_block_is_off()
+    {
+        var block = true;
+        var service = Service(blockSystemKeys: () => block);
+        Assert.Equal(PressRejection.BlockedKey, service.Press(Owner, "p1", new TapAction(Keys("sc_e05b"))).Reason);
+        block = false;
+        Assert.True(service.Press(Owner, "p2", new TapAction(Keys("sc_e05b"))).Ok);
+        await Eventually(() => _sink.Events.Length == 2);
+        Assert.Equal(["E0 5B↓", "E0 5B↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task Ctrl_held_by_one_button_and_escape_on_another_is_refused_too()
+    {
+        var service = Service();
+        service.Press(Owner, "ctrl", new HoldAction(Keys("lctrl")));
+        await Eventually(() => _sink.Events.Length == 1);
+
+        service.Press("another device", "esc", new TapAction(Keys("escape")));
+        await Eventually(() => service.ActivePresses == 1);
+        Assert.Equal(["1D↓"], _sink.Events);
+
+        // Escape alone still works.
+        service.Release(Owner, "ctrl");
+        await Eventually(() => service.ActivePresses == 0);
+        service.Press(Owner, "esc", new TapAction(Keys("escape")));
+        await Eventually(() => _sink.Events.Length == 4);
+        Assert.Equal(["1D↓", "1D↑", "01↓", "01↑"], _sink.Events);
+    }
+
+    [Fact]
+    public async Task One_viewer_can_only_have_so_many_presses_running()
+    {
+        var service = Service();
+        for (var i = 0; i < InputLimits.MaxPressesPerOwner; i++) Assert.True(service.Press(Owner, $"p{i}", new HoldAction(Keys("w"))).Ok);
+
+        Assert.Equal(PressRejection.TooMany, service.Press(Owner, "one more", new HoldAction(Keys("w"))).Reason);
+        // A repeated id is still the same press, and other viewers aren't affected.
+        Assert.True(service.Press(Owner, "p0", new HoldAction(Keys("w"))).Ok);
+        Assert.True(service.Press("another device", "p0", new HoldAction(Keys("w"))).Ok);
+
+        service.ReleaseOwner(Owner);
+        await Eventually(() => service.ActivePresses == 1);
+        Assert.True(service.Press(Owner, "again", new HoldAction(Keys("w"))).Ok);
+        service.ReleaseAll();
     }
 
     [Fact]

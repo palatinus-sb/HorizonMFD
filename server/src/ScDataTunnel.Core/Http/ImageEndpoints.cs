@@ -8,7 +8,7 @@ namespace ScDataTunnel.Core.Http;
 
 /// <summary>
 /// Images for widget icons (<see cref="ImageStore"/>): <c>GET /images</c>, <c>GET/DELETE /images/{name}</c>
-/// and <c>POST /images?name=</c> with the file as the body. Reads are open like the layouts; uploads
+/// and <c>POST /images?name=</c> with the file as the body. Reads are for the app's own pages, like the layouts; uploads
 /// and deletes are for this PC only (<see cref="LocalWriteGuard"/>, checked in
 /// <see cref="Endpoints.UseScDataTunnelHttpRules"/>).
 /// </summary>

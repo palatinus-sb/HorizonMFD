@@ -68,6 +68,9 @@ public static class InputLimits
     public const int MaxSequenceSteps = 32;
     public const int MaxStepDelayMs = 10_000;
 
+    /// <summary>Presses one viewer can have running at a time: more than fingers and running sequences need.</summary>
+    public const int MaxPressesPerOwner = 32;
+
     /// <summary>Checks the action against the limits above and looks up its keys.</summary>
     /// <exception cref="InvalidInputActionException">The action is malformed or not supported yet.</exception>
     public static ResolvedAction Resolve(InputAction? action) => action switch

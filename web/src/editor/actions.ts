@@ -1,5 +1,6 @@
-import type { InputAction, KeyCombo } from "../layout/types";
-import { MAX_MODIFIERS } from "./keyCapture";
+import type { InputAction, KeyCombo, Layout } from "../layout/types";
+import { widgetActions } from "../widgets/registry";
+import { formatCombo, MAX_MODIFIERS } from "./keyCapture";
 import { isRawKey } from "./scanCodes";
 
 // The limits the PC applies to an action when it is pressed (server/src/ScDataTunnel.Core/Input/
@@ -55,6 +56,30 @@ function firstCombo(action: InputAction): KeyCombo {
     case "scAction":
       return EMPTY_COMBO;
   }
+}
+
+/** Every combo an action can send. Imported files may have left parts out. */
+function combosOf(action: InputAction): KeyCombo[] {
+  const combos = (() => {
+    switch (action.kind) {
+      case "tap":
+      case "hold":
+        return [action.keys];
+      case "longPress":
+        return [action.tap, action.long];
+      case "sequence":
+        return Array.isArray(action.steps) ? action.steps.map((s) => s?.keys) : [];
+      default:
+        return [];
+    }
+  })();
+  return combos.filter((c) => typeof c?.key === "string" && c.key !== "").map((c) => ({ ...c, modifiers: Array.isArray(c.modifiers) ? c.modifiers : [] }));
+}
+
+/** The keys a layout's buttons send, each once, as shown to the user ("LAlt + C"). */
+export function layoutKeys(layout: Layout): string[] {
+  const combos = layout.pages.flatMap((p) => p.widgets.flatMap((w) => widgetActions(w).flatMap(combosOf)));
+  return [...new Set(combos.map(formatCombo))];
 }
 
 function comboProblems(combo: KeyCombo, label: string, keys: ReadonlySet<string> | null): string[] {

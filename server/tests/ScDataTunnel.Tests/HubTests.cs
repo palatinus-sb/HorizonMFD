@@ -249,6 +249,36 @@ public sealed class HubTests : IAsyncLifetime
         Assert.Equal(HubConnectionState.Disconnected, connection.State);
     }
 
+    /// <summary>Just enough of a connection for <see cref="ViewerConnections"/>.</summary>
+    private sealed class FakeCaller(string id) : HubCallerContext
+    {
+        public override string ConnectionId => id;
+        public override string? UserIdentifier => null;
+        public override System.Security.Claims.ClaimsPrincipal? User => null;
+        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
+        public override Microsoft.AspNetCore.Http.Features.IFeatureCollection Features { get; } = new Microsoft.AspNetCore.Http.Features.FeatureCollection();
+        public override CancellationToken ConnectionAborted => CancellationToken.None;
+        public override void Abort()
+        {
+        }
+    }
+
+    [Fact]
+    public void A_device_revoked_while_it_connects_is_not_let_in()
+    {
+        _t.PairDevice();
+        var connections = new ViewerConnections(_t.Devices);
+        var client = new ViewerClient(ClientKind.Paired, Assert.Single(_t.Devices.List()).Id);
+        Assert.True(connections.Add(new FakeCaller("first"), client));
+
+        // Its request was let in, then the revoke ran, and only now does the connection open.
+        Assert.True(_t.Devices.Revoke(client.DeviceId!));
+        Assert.False(connections.Add(new FakeCaller("second"), client));
+        Assert.Equal(0, connections.Count);
+
+        Assert.True(connections.Add(new FakeCaller("this pc"), new ViewerClient(ClientKind.Local, null)));
+    }
+
     private Task<HttpResponseMessage> Negotiate(Action<HttpRequestMessage>? configure = null)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/hub/negotiate?negotiateVersion=1") { Content = new StringContent("", Encoding.UTF8) };

@@ -17,6 +17,18 @@ internal static class StaticFiles
 {
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
 
+    /// <summary>
+    /// For the pages: only the app's own scripts run, images can't come from elsewhere (a shared layout's
+    /// colors end up in CSS, so one could name a remote image), and no other site can put a page in a
+    /// frame and have its buttons clicked. Styles are inline because emotion and antd inject them.
+    /// Connections: the viewer hub's WebSocket (older Safari doesn't count it as <c>'self'</c>), and this
+    /// PC's other ports, where the app is after a port change (waitForApp in useSettings.ts).
+    /// </summary>
+    internal const string PagePolicy =
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+        + "media-src 'self' data:; connect-src 'self' ws: http://127.0.0.1:* http://localhost:*; "
+        + "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+
     // The installable-app files at the site root (vite-plugin-pwa, vite.config.ts).
     public const string ManifestPath = "/manifest.webmanifest";
     public const string AppleTouchIconPath = "/apple-touch-icon.png";
@@ -98,7 +110,14 @@ internal static class StaticFiles
         }
         ctx.Response.StatusCode = 200;
         ctx.Response.ContentType = type;
-        ctx.Response.Headers.CacheControl = cacheControl;
+        var headers = ctx.Response.Headers;
+        headers.CacheControl = cacheControl;
+        headers.XContentTypeOptions = "nosniff";
+        if (type.StartsWith("text/html", StringComparison.Ordinal))
+        {
+            headers.ContentSecurityPolicy = PagePolicy;
+            headers["Referrer-Policy"] = "no-referrer";
+        }
         return ctx.Response.SendFileAsync(path, ctx.RequestAborted);
     }
 }

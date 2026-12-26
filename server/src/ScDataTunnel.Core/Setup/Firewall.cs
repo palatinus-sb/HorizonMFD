@@ -27,6 +27,14 @@ public static class Firewall
     public const string RuleName = "StarMFD";
 
     /// <summary>
+    /// The programs the commands need, by full path: they run with admin rights, so nothing named the
+    /// same in another folder may run instead. System32's path has no spaces, so it needs no quotes.
+    /// </summary>
+    public static readonly string Cmd = Path.Combine(Environment.SystemDirectory, "cmd.exe");
+
+    private static readonly string Netsh = Path.Combine(Environment.SystemDirectory, "netsh.exe");
+
+    /// <summary>
     /// Whether a rule with these fields applies to the app: inbound TCP (or any protocol), and either
     /// for the app's exe, or for no program with the port named explicitly (a <c>*</c> port is
     /// someone else's broad rule, not one for this app).
@@ -66,11 +74,12 @@ public static class Firewall
 
     /// <summary>
     /// The <c>netsh</c> commands that remove the app's rules (uninstall): by name, and any for its exe,
-    /// including the block rule Windows adds when its own prompt is cancelled.
+    /// including the block rule Windows adds when its own prompt is cancelled. <c>/d</c>: without the
+    /// user's cmd AutoRun commands.
     /// </summary>
     public static string RemoveCommand(string exePath) =>
-        $"/c netsh advfirewall firewall delete rule name=\"{RuleName}\" >nul" +
-        $" & netsh advfirewall firewall delete rule name=all program=\"{exePath}\" >nul";
+        $"/d /c {Netsh} advfirewall firewall delete rule name=\"{RuleName}\" >nul" +
+        $" & {Netsh} advfirewall firewall delete rule name=all program=\"{exePath}\" >nul";
 
     /// <summary>
     /// The <c>netsh</c> commands the fix runs elevated. The delete also removes the block rule Windows
@@ -78,5 +87,5 @@ public static class Firewall
     /// </summary>
     public static string FixCommand(string exePath, int port) =>
         RemoveCommand(exePath) +
-        $" & netsh advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow program=\"{exePath}\" protocol=TCP localport={port.ToString(CultureInfo.InvariantCulture)} profile=private";
+        $" & {Netsh} advfirewall firewall add rule name=\"{RuleName}\" dir=in action=allow program=\"{exePath}\" protocol=TCP localport={port.ToString(CultureInfo.InvariantCulture)} profile=private";
 }

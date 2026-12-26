@@ -5,8 +5,8 @@ namespace ScDataTunnel.Core.Http;
 
 /// <summary>
 /// Decides who may call the endpoints that change the PC (the setup fixes, pairing and revoking
-/// devices). Reads are open with CORS <c>*</c>, so without this any website open in a browser could
-/// send a plain cross-site form POST and change the registry or <c>user.cfg</c>. A write must:
+/// devices). Without this any website open in a browser could send a plain cross-site form POST
+/// and change the registry or <c>user.cfg</c>. A write must:
 /// <list type="bullet">
 /// <item>come from this machine, even though the server listens on the LAN (paired devices can't either);</item>
 /// <item>name a loopback <c>Host</c>, which defeats DNS rebinding (an attacker's host name pointing at 127.0.0.1);</item>

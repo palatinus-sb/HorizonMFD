@@ -27,7 +27,11 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
         var client = http is null
             ? new ViewerClient(ClientKind.Local, null)
             : new ViewerClient(AccessControl.KindOf(http), AccessControl.DeviceOf(http)?.Id);
-        connections.Add(Context, client);
+        if (!connections.Add(Context, client))
+        {
+            Context.Abort();
+            return;
+        }
         // Join before taking the snapshot, so no change falls between the two. An update that
         // arrives before the snapshot is ignored by the client; the snapshot already holds it.
         await Groups.AddToGroupAsync(Context.ConnectionId, TelemetryGroup);

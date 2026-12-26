@@ -124,6 +124,19 @@ public sealed class TelemetryClientTests
         Assert.Equal(second.Address, store.Status.GrpcAddress);
     }
 
+    [Theory]
+    [InlineData("127.0.0.1:2942", true)]
+    [InlineData("localhost:2942", true)]
+    [InlineData("http://127.0.0.1:2942", true)]
+    [InlineData("192.168.1.20:2942", false)]
+    [InlineData("127.0.0.1.evil.example:2942", false)]
+    [InlineData("game-pc:2942", false)]
+    public void The_passphrase_is_only_sent_to_this_pc(string address, bool sent)
+    {
+        var headers = new TelemetryTarget(address, passphrase: () => "secret").AuthHeaders();
+        Assert.Equal(sent ? "Bearer secret" : null, headers?.GetValue("authorization"));
+    }
+
     [Fact]
     public async Task Reports_an_unreachable_game()
     {

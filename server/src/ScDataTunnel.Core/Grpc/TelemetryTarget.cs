@@ -35,9 +35,16 @@ public sealed class TelemetryTarget
     /// </summary>
     public string? Passphrase => _passphrase();
 
-    /// <summary>The headers for a call to the game: the passphrase, when there is one.</summary>
+    /// <summary>
+    /// The address is this PC. The passphrase is only sent there: calls aren't encrypted, and a
+    /// configured address can be any host.
+    /// </summary>
+    public bool IsThisPc =>
+        Uri.TryCreate(Address.Contains("://", StringComparison.Ordinal) ? Address : "http://" + Address, UriKind.Absolute, out var uri) && uri.IsLoopback;
+
+    /// <summary>The headers for a call to the game: the passphrase, when there is one and the game is on this PC.</summary>
     public global::Grpc.Core.Metadata? AuthHeaders() =>
-        Passphrase is { } passphrase ? new global::Grpc.Core.Metadata { { "authorization", $"Bearer {passphrase}" } } : null;
+        IsThisPc && Passphrase is { } passphrase ? new global::Grpc.Core.Metadata { { "authorization", $"Bearer {passphrase}" } } : null;
 
     public bool IsAuto => _fixed is null;
 

@@ -56,8 +56,14 @@ To do it by hand:
 3. **Make your own.** Choose *Open editor* in the tray menu. Add widgets from the palette, set what
    they show and which key a button presses, and save; open viewers update straight away.
 
-Keys only reach Star Citizen while it is the focused window. If the game runs as administrator,
-run StarMFD as administrator too.
+Keys only reach Star Citizen while it is the focused window, unless you turn that check off in the
+settings. If the game runs as administrator, run StarMFD as administrator too. Keys that act on
+Windows itself (the Windows keys, power, sleep and Ctrl+Esc) are blocked unless you turn off
+*Block system keys* there.
+
+Only pair devices on a network you trust, such as your home network: the connection between your
+devices and the PC isn't encrypted. To keep StarMFD off the network entirely, untick *Phones and
+tablets on this network can connect* in the settings.
 
 ## Made by the Community
 

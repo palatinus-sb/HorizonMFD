@@ -16,10 +16,11 @@ public sealed record SettingsEdit(
     bool CheckForUpdates,
     bool SendWhenNotFocused = false,
     IReadOnlyDictionary<string, string>? ProtoSources = null,
-    bool NotifyOnStart = true)
+    bool NotifyOnStart = true,
+    bool BlockSystemKeys = true)
 {
     public static SettingsEdit From(AppSettings s) =>
-        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources, s.NotifyOnStart);
+        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources, s.NotifyOnStart, s.BlockSystemKeys);
 }
 
 /// <param name="Errors">Setting name → what is wrong; null when saved.</param>
@@ -29,6 +30,10 @@ public sealed record SettingsSaveResult(
     IReadOnlyDictionary<string, string>? Errors,
     IReadOnlyList<string> RestartRequired,
     IReadOnlyList<string> Warnings);
+
+/// <param name="RestartRequired">As in <see cref="SettingsSaveResult"/>.</param>
+/// <param name="SecurityChanges">Settings the backup changed that decide who can reach the app and where key presses go.</param>
+public sealed record SettingsRestoreResult(IReadOnlyList<string> RestartRequired, IReadOnlyList<string> SecurityChanges);
 
 /// <summary>
 /// <c>settings.json</c> for the settings page: reads the file's own values (without environment
@@ -42,7 +47,7 @@ public sealed partial class SettingsStore
     /// Applied as soon as they are saved (notifyOnStart: read at each launch, so nothing to restart);
     /// everything else waits for a restart.
     /// </summary>
-    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront", "sendWhenNotFocused", "notifyOnStart" };
+    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront", "sendWhenNotFocused", "blockSystemKeys", "notifyOnStart" };
 
     private readonly Func<string, string?> _getEnv;
     private readonly Lock _gate = new();
@@ -108,6 +113,7 @@ public sealed partial class SettingsStore
                 CheckForUpdates = edit.CheckForUpdates,
                 SendWhenNotFocused = edit.SendWhenNotFocused,
                 NotifyOnStart = edit.NotifyOnStart,
+                BlockSystemKeys = edit.BlockSystemKeys,
                 SettingsVersion = AppSettings.CurrentVersion,
             };
             try
@@ -150,18 +156,37 @@ public sealed partial class SettingsStore
 
     /// <summary>
     /// Replaces <c>settings.json</c> with a backup's (checked with <see cref="CheckBackup"/> first) and
-    /// reloads it. Returns the settings that wait for a restart.
+    /// reloads it. The backup's <c>webDir</c> is left out: it names the folder the app's own pages are
+    /// served from, which belongs to this install, and a backup from someone else could swap them.
     /// </summary>
     /// <exception cref="InvalidOperationException">The file can't be written or read back.</exception>
-    public IReadOnlyList<string> Restore(string json)
+    public SettingsRestoreResult Restore(string json)
     {
         CheckBackup(json);
+        IReadOnlyList<string> securityChanges;
         lock (_gate)
         {
+            AppSettings before;
+            try
+            {
+                before = ReadFileLocked();
+            }
+            catch (InvalidOperationException)
+            {
+                // A broken settings.json is a good reason to restore one.
+                before = new AppSettings();
+            }
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
                 AtomicFile.WriteAllText(FilePath, json);
+                var restored = ReadFileLocked();
+                if (restored.WebDir != before.WebDir)
+                {
+                    restored = restored with { WebDir = before.WebDir };
+                    SettingsLoader.Write(FilePath, restored);
+                }
+                securityChanges = SecurityChanges(before, restored);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -177,7 +202,17 @@ public sealed partial class SettingsStore
         {
             // A listener failing doesn't undo the restore.
         }
-        return RestartPending;
+        return new SettingsRestoreResult(RestartPending, securityChanges);
+    }
+
+    private static List<string> SecurityChanges(AppSettings before, AppSettings after)
+    {
+        var changed = new List<string>();
+        if (before.HttpHost != after.HttpHost) changed.Add("httpHost");
+        if (before.SendWhenNotFocused != after.SendWhenNotFocused) changed.Add("sendWhenNotFocused");
+        if (before.BlockSystemKeys != after.BlockSystemKeys) changed.Add("blockSystemKeys");
+        if (before.GrpcAddress != after.GrpcAddress) changed.Add("grpcAddress");
+        return changed;
     }
 
     /// <summary>Setting name → what is wrong with it. Empty when all is well.</summary>
@@ -273,6 +308,7 @@ public sealed partial class SettingsStore
         Compare("checkForUpdates", a.CheckForUpdates, b.CheckForUpdates);
         Compare("sendWhenNotFocused", a.SendWhenNotFocused, b.SendWhenNotFocused);
         Compare("notifyOnStart", a.NotifyOnStart, b.NotifyOnStart);
+        Compare("blockSystemKeys", a.BlockSystemKeys, b.BlockSystemKeys);
         if (!SameProtoSources(a.ProtoSources, b.ProtoSources)) changed.Add("protoSources");
         return changed;
     }

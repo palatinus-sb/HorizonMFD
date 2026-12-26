@@ -16,6 +16,8 @@ export interface SettingsValues {
   notifyOnStart: boolean;
   /** Skip the focus check: presses go to whichever window is in front. */
   sendWhenNotFocused: boolean;
+  /** Refuse keys that act on Windows (SystemKeys.cs): power, sleep, the Windows keys and Ctrl+Esc. */
+  blockSystemKeys: boolean;
   /** Channel → which protos decode its telemetry (ProtoSourceMode.cs). Channels left out are automatic. */
   protoSources: Record<string, ProtoSourceMode>;
 }
@@ -23,6 +25,21 @@ export interface SettingsValues {
 export type ProtoSourceMode = "auto" | "reflection" | "exe" | "bundled";
 
 export type SettingName = keyof SettingsValues;
+
+/** How the page names each setting. */
+export const SETTING_LABELS: Record<SettingName, string> = {
+  grpcAddress: "Game telemetry address",
+  channel: "Channel",
+  gameDir: "Game folder",
+  httpHost: "LAN access",
+  httpPort: "Port",
+  bringGameToFront: "Bring the game to the front",
+  checkForUpdates: "Check for updates",
+  notifyOnStart: "Notification on start",
+  sendWhenNotFocused: "Send key presses when the game isn't the active window",
+  blockSystemKeys: "Block system keys",
+  protoSources: "Telemetry source",
+};
 
 export interface SettingsInfo {
   /** As in settings.json. */

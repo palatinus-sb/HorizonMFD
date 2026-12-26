@@ -14,7 +14,14 @@ public sealed record BackupInfo(string Name, long Size, DateTimeOffset CreatedAt
 /// <param name="Error">Why nothing was restored; null when restored.</param>
 /// <param name="RestartRequired">Restored settings that apply after a restart.</param>
 /// <param name="NotFound">There is no backup of that name.</param>
-public sealed record BackupRestoreResult(string? Error, IReadOnlyList<string> RestartRequired, int Layouts = 0, int Images = 0, bool NotFound = false);
+/// <param name="SecurityChanges">Restored settings worth telling the user about (<see cref="SettingsRestoreResult.SecurityChanges"/>).</param>
+public sealed record BackupRestoreResult(
+    string? Error,
+    IReadOnlyList<string> RestartRequired,
+    int Layouts = 0,
+    int Images = 0,
+    bool NotFound = false,
+    IReadOnlyList<string>? SecurityChanges = null);
 
 /// <summary>
 /// Manual backups (settings page): a zip of the layouts, their images and <c>settings.json</c>, in
@@ -137,8 +144,8 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
             {
                 if (images.Put(imageName, bytes) is { } error) return new($"Restoring {imageName} failed: {error}", []);
             }
-            var restart = contents.Settings is { } json ? settings.Restore(json) : settings.RestartPending;
-            return new(null, restart, contents.Layouts.Count, contents.Images.Count);
+            var restored = contents.Settings is { } json ? settings.Restore(json) : new SettingsRestoreResult(settings.RestartPending, []);
+            return new(null, restored.RestartRequired, contents.Layouts.Count, contents.Images.Count, SecurityChanges: restored.SecurityChanges);
         }
     }
 

@@ -106,6 +106,40 @@ public sealed class BackupTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Restore_keeps_the_web_folder_and_names_changed_security_settings()
+    {
+        _t.Settings.Save(Edit(29300));
+        var webDir = _t.Settings.ReadFile().WebDir;
+        var backup = WriteZip(
+            ("backup.json", """{ "format": 1 }"""),
+            ("settings.json", """{ "settingsVersion": 3, "webDir": "C:/evil", "sendWhenNotFocused": true, "blockSystemKeys": false, "httpPort": 29400 }"""));
+
+        var body = await Json(await Post($"/settings/backups/{backup}/restore"));
+
+        Assert.Equal(["sendWhenNotFocused", "blockSystemKeys"], body["securityChanges"]!.AsArray().Select(n => n!.GetValue<string>()));
+        var file = _t.Settings.ReadFile();
+        Assert.Equal(webDir, file.WebDir);
+        Assert.Equal(webDir, _t.Settings.Current.WebDir);
+        Assert.Equal(29400, file.HttpPort);
+        Assert.True(file.SendWhenNotFocused);
+        Assert.False(file.BlockSystemKeys);
+
+        // The same backup again changes nothing.
+        body = await Json(await Post($"/settings/backups/{backup}/restore"));
+        Assert.Empty(body["securityChanges"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_broken_settings_file_can_be_replaced_from_a_backup()
+    {
+        _t.Settings.Save(Edit(29300));
+        var backup = Backups.Create();
+        await File.WriteAllTextAsync(_t.Settings.FilePath, "{ not json", Ct);
+        Assert.Equal(HttpStatusCode.OK, (await Post($"/settings/backups/{backup.Name}/restore")).StatusCode);
+        Assert.Equal(29300, _t.Settings.ReadFile().HttpPort);
+    }
+
+    [Fact]
     public async Task A_backup_with_a_path_outside_the_folders_changes_nothing()
     {
         PutLayout("alpha", "Alpha");

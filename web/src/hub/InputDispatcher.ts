@@ -20,11 +20,11 @@ export const noInput: InputDispatcher = {
 };
 
 /**
- * Why a press didn't reach the game. The first four come from the server
+ * Why a press didn't reach the game. The first six come from the server
  * (`server/src/ScDataTunnel.Core/Input/InputService.cs` → `PressRejection`); `disconnected` and
  * `invalid` are decided here.
  */
-export type PressRejection = "unsupported" | "gameNotRunning" | "gameElevated" | "notFocused" | "disconnected" | "invalid";
+export type PressRejection = "unsupported" | "gameNotRunning" | "gameElevated" | "notFocused" | "blockedKey" | "tooMany" | "disconnected" | "invalid";
 
 export interface RejectedPress {
   widget: Widget;

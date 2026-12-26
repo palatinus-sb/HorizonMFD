@@ -74,6 +74,10 @@ public class UninstallCleanupTests
         Assert.Contains("delete rule name=\"StarMFD\"", command);
         Assert.Contains("delete rule name=all program=\"C:\\Apps\\StarMFD.exe\"", command);
         Assert.DoesNotContain("add rule", command);
+        // Runs with admin rights: by full path, and without the user's AutoRun commands.
+        Assert.StartsWith("/d /c ", command);
+        Assert.DoesNotContain(" netsh ", command);
+        Assert.True(Path.IsPathFullyQualified(Firewall.Cmd));
         Assert.StartsWith(command, Firewall.FixCommand(@"C:\Apps\StarMFD.exe", 29100));
     }
 }

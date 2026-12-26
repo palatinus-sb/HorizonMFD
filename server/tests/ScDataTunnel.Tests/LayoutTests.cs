@@ -301,11 +301,11 @@ public sealed class LayoutEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Lists_and_gets_layouts_with_cors_and_etag()
+    public async Task Lists_and_gets_layouts_with_an_etag_and_no_cors()
     {
         var list = await _t.Http.GetAsync("/layouts", Ct);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal("*", list.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        Assert.False(list.Headers.Contains("Access-Control-Allow-Origin"));
         var body = await list.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Assert.Equal("sample-cockpit", body.GetProperty("layouts")[0].GetProperty("id").GetString());
 

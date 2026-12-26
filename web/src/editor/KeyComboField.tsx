@@ -3,7 +3,7 @@ import { useEffect, useState, type ChangeEvent, type MouseEvent } from "react";
 import type { KeyCombo, Modifier } from "../layout/types";
 import { inputStyles, PanelButton } from "./controls";
 import { formatCombo, groupKeys, keyLabel, MAX_MODIFIERS, MODIFIER_ORDER, recordKey, sortModifiers, type Recording } from "./keyCapture";
-import { isRawKey } from "./scanCodes";
+import { isRawKey, sendsSystemKey } from "./scanCodes";
 
 const Box = styled.div`
   display: flex;
@@ -149,6 +149,7 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
         </Mods>
       )}
       <Sends>Sends: {formatCombo(value)}</Sends>
+      {sendsSystemKey(value) && <Listening>This acts on Windows, not the game. StarMFD only sends it when “Block system keys” is off in the settings.</Listening>}
     </Box>
   );
 }

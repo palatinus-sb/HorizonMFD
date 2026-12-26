@@ -26,12 +26,14 @@ public static class Endpoints
     public const string InputKeysPath = "/input/keys";
 
     /// <summary>
-    /// CORS for every read, 204 for preflight (which allows GET only), 405 for anything but GET.
-    /// The exceptions:
+    /// Who may read and write what:
     /// <list type="bullet">
-    /// <item>The writes that change the PC (setup fixes, pairing, revoking): same-origin only, from this PC (<see cref="LocalWriteGuard"/>).</item>
-    /// <item>The pairing pages and calls, and the settings: same-origin only, no CORS (<see cref="PairingEndpoints"/>, <see cref="SettingsEndpoints"/>).</item>
+    /// <item>The telemetry reads (<see cref="IsOpenRead"/>): any website, with CORS, so overlays work. 204 for preflight, which allows GET only.</item>
+    /// <item>Every other read (layouts, images, setup checks, settings, pairing, the pages): no CORS, so only the
+    /// app's own pages can read it. From this PC it also needs a loopback <c>Host</c>, which defeats DNS rebinding.</item>
+    /// <item>The writes that change the PC (setup fixes, pairing, revoking, layouts, settings): same-origin only, from this PC (<see cref="LocalWriteGuard"/>).</item>
     /// </list>
+    /// Anything else gets a 405.
     /// Runs after <see cref="AccessControl"/>, which has already turned away unpaired LAN devices.
     /// </summary>
     public static IApplicationBuilder UseScDataTunnelHttpRules(this IApplicationBuilder app) =>
@@ -69,8 +71,13 @@ public static class Endpoints
                 await next(ctx);
                 return;
             }
-            if (PairingEndpoints.IsSameOriginOnly(request.Path) || SettingsEndpoints.IsSameOriginOnly(request.Path))
+            if (!IsOpenRead(request.Path))
             {
+                if (AccessControl.KindOf(ctx) == ClientKind.Local && !LocalWriteGuard.IsLoopbackHost(request.Host.Host))
+                {
+                    await Json.Write(ctx, StatusCodes.Status403Forbidden, new { error = "Only allowed on a loopback address" });
+                    return;
+                }
                 if (HttpMethods.IsGet(request.Method)
                     || (HttpMethods.IsPost(request.Method) && request.Path.Equals(AccessControl.PairClaimPath, StringComparison.OrdinalIgnoreCase)))
                 {
@@ -95,6 +102,14 @@ public static class Endpoints
             }
             await next(ctx);
         });
+
+    /// <summary>The reads any website may make: live telemetry, its schema, the status and the list of endpoints.</summary>
+    internal static bool IsOpenRead(PathString path) =>
+        path.StartsWithSegments("/telemetry", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/schema", StringComparison.OrdinalIgnoreCase)
+        // The settings page also reads it from the app's old address after a port change.
+        || path.StartsWithSegments("/status", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments(ApiIndexPath, StringComparison.OrdinalIgnoreCase);
 
     public static IEndpointRouteBuilder MapScDataTunnelEndpoints(this IEndpointRouteBuilder app)
     {

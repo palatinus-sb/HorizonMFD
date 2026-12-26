@@ -16,14 +16,28 @@ public sealed class ViewerConnections
 {
     private readonly ConcurrentDictionary<string, (ViewerClient Client, HubCallerContext Context)> _byId = new(StringComparer.Ordinal);
 
+    private readonly DeviceStore _devices;
+
     public ViewerConnections(DeviceStore devices)
     {
+        _devices = devices;
         devices.Revoked += AbortDevice;
     }
 
     public int Count => _byId.Count;
 
-    public void Add(HubCallerContext context, ViewerClient client) => _byId[context.ConnectionId] = (client, context);
+    /// <summary>
+    /// Adds a connection. False when its device was revoked since the request was let in: that revoke
+    /// didn't find the connection yet, so the caller has to close it.
+    /// </summary>
+    public bool Add(HubCallerContext context, ViewerClient client)
+    {
+        _byId[context.ConnectionId] = (client, context);
+        // Checked after adding: a revoke from here on finds the connection itself.
+        if (client.DeviceId is not { } id || _devices.List().Any(d => d.Id == id)) return true;
+        _byId.TryRemove(context.ConnectionId, out _);
+        return false;
+    }
 
     public void Remove(string connectionId) => _byId.TryRemove(connectionId, out _);
 

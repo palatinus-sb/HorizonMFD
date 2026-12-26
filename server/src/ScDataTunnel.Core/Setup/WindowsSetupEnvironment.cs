@@ -170,7 +170,7 @@ public sealed partial class WindowsSetupEnvironment(ILogger<WindowsSetupEnvironm
     /// <summary>Runs <see cref="Firewall.FixCommand"/> elevated: Windows shows the UAC prompt.</summary>
     public async Task<(bool Ok, string Message)> AllowThroughFirewallAsync(string exePath, int port, CancellationToken ct)
     {
-        var start = new ProcessStartInfo("cmd.exe", Firewall.FixCommand(exePath, port))
+        var start = new ProcessStartInfo(Firewall.Cmd, Firewall.FixCommand(exePath, port))
         {
             UseShellExecute = true,
             Verb = "runas",

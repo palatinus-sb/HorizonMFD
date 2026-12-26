@@ -20,6 +20,8 @@ namespace ScDataTunnel.Core;
 /// <summary>Shared wiring for the tray app, headless runs and tests.</summary>
 public static class CoreServices
 {
+    private const long MaxRequestBytes = 2 * 1024 * 1024;
+
     /// <param name="startBackgroundServices">
     /// False in tests that feed the store directly: no game monitor, proto resolver or gRPC client.
     /// </param>
@@ -54,7 +56,8 @@ public static class CoreServices
                 () => settingsStore.Current.BringGameToFront,
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ILogger<InputService>>(),
-                skipFocusCheck: () => settingsStore.Current.SendWhenNotFocused);
+                skipFocusCheck: () => settingsStore.Current.SendWhenNotFocused,
+                blockSystemKeys: () => settingsStore.Current.BlockSystemKeys);
             // The status says whether the focus check is on, and that setting applies at once.
             settingsStore.Saved += input.RefreshStatus;
             return input;
@@ -162,6 +165,8 @@ public static class CoreServices
             Args = args,
             ContentRootPath = AppContext.BaseDirectory,
         });
+        // The largest body is a layout or an image (1 MB); the endpoints check their own, smaller limits.
+        builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = MaxRequestBytes);
         if (LanAddresses.IsAnyHost(settings.HttpHost))
         {
             // IPv6 "any" in dual mode (IPv4 "any" where IPv6 is missing): one socket serves 127.0.0.1,

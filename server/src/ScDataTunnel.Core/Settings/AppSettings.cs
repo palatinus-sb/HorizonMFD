@@ -71,6 +71,12 @@ public sealed record AppSettings
     /// </summary>
     public bool SendWhenNotFocused { get; init; }
 
+    /// <summary>
+    /// Refuse keys that act on Windows instead of the game (<see cref="Input.SystemKeys"/>): power,
+    /// sleep, the Windows keys and Ctrl+Esc. On by default, since a paired device can ask for any key.
+    /// </summary>
+    public bool BlockSystemKeys { get; init; } = true;
+
     /// <summary>Check GitHub Releases for updates (installed copies only; dev builds never update).</summary>
     public bool CheckForUpdates { get; init; } = true;
 

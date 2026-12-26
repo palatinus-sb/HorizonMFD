@@ -20,11 +20,6 @@ public static class PairingEndpoints
 
     private const int MaxClaimBytes = 4096;
 
-    /// <summary>Paths that are never shared with other origins.</summary>
-    public static bool IsSameOriginOnly(PathString path) =>
-        path.StartsWithSegments(DevicesPage, StringComparison.OrdinalIgnoreCase)
-        || path.StartsWithSegments(AccessControl.PairPage, StringComparison.OrdinalIgnoreCase);
-
     /// <summary>The writes that only this PC may make (checked by <see cref="LocalWriteGuard"/>).</summary>
     public static bool IsLocalWrite(HttpRequest request) =>
         (HttpMethods.IsPost(request.Method) && request.Path.Equals(PairingPath, StringComparison.OrdinalIgnoreCase))

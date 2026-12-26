@@ -12,6 +12,12 @@ public static class PressRejection
     public const string GameNotRunning = "gameNotRunning";
     public const string GameElevated = "gameElevated";
     public const string NotFocused = "notFocused";
+
+    /// <summary>The action has a key that acts on Windows (<see cref="SystemKeys"/>), and those are blocked.</summary>
+    public const string BlockedKey = "blockedKey";
+
+    /// <summary>This viewer has <see cref="InputLimits.MaxPressesPerOwner"/> presses running already.</summary>
+    public const string TooMany = "tooMany";
 }
 
 /// <summary>What the viewer gets back for a press.</summary>
@@ -27,6 +33,7 @@ public sealed record PressResult(bool Ok, string? Reason = null)
 /// <list type="bullet">
 /// <item>Focus guard: before any key goes down, the game must be running, reachable (not elevated
 /// above this app) and in the foreground. Key-ups always go through, so nothing gets stuck.</item>
+/// <item>Keys that act on Windows (<see cref="SystemKeys"/>) are refused, unless the user turned that off.</item>
 /// <item>Keys are reference-counted across presses: two buttons sharing <c>lalt</c> don't lift it
 /// under each other.</item>
 /// <item>Each press belongs to an owner (a hub connection); <see cref="ReleaseOwner"/> lifts
@@ -43,6 +50,8 @@ public sealed class InputService : IHostedService, IDisposable
     private readonly Func<bool> _bringToFront;
     /// <summary>Read on every press, like <see cref="_bringToFront"/>: send even when the game isn't focused.</summary>
     private readonly Func<bool> _skipFocusCheck;
+    /// <summary>Read on every key down, like <see cref="_bringToFront"/>: refuse the <see cref="SystemKeys"/>.</summary>
+    private readonly Func<bool> _blockSystemKeys;
     private readonly TimeProvider _time;
     private readonly ILogger<InputService>? _logger;
     private readonly bool _selfElevated;
@@ -61,7 +70,8 @@ public sealed class InputService : IHostedService, IDisposable
         TimeProvider? time = null,
         ILogger<InputService>? logger = null,
         bool? selfElevated = null,
-        Func<bool>? skipFocusCheck = null)
+        Func<bool>? skipFocusCheck = null,
+        Func<bool>? blockSystemKeys = null)
     {
         _sink = sink;
         _focus = focus;
@@ -69,6 +79,7 @@ public sealed class InputService : IHostedService, IDisposable
         _store = store;
         _bringToFront = bringToFront ?? (() => false);
         _skipFocusCheck = skipFocusCheck ?? (() => false);
+        _blockSystemKeys = blockSystemKeys ?? (() => true);
         _time = time ?? TimeProvider.System;
         _logger = logger;
         _selfElevated = selfElevated ?? Environment.IsPrivilegedProcess;
@@ -105,19 +116,24 @@ public sealed class InputService : IHostedService, IDisposable
     public PressResult Press(string owner, string pressId, InputAction? action)
     {
         var resolved = InputLimits.Resolve(action);
-        if (Guard() is { } reason)
-        {
-            _logger?.LogInformation("[input] press {PressId} not sent: {Reason}", pressId, reason);
-            return new PressResult(false, reason);
-        }
+        if (_blockSystemKeys() && SystemKeys.Blocks(resolved)) return Rejected(pressId, PressRejection.BlockedKey);
+        if (Guard() is { } reason) return Rejected(pressId, reason);
         var press = new ActivePress(owner, pressId);
         lock (_pressGate)
         {
-            if (!_presses.TryAdd((owner, pressId), press)) return PressResult.Sent;
+            if (_presses.ContainsKey((owner, pressId))) return PressResult.Sent;
+            if (_presses.Keys.Count(k => k.Owner == owner) >= InputLimits.MaxPressesPerOwner) return Rejected(pressId, PressRejection.TooMany);
+            _presses.Add((owner, pressId), press);
         }
         _logger?.LogDebug("[input] press {PressId}: {Action}", pressId, resolved);
         _ = Task.Run(() => Run(press, resolved));
         return PressResult.Sent;
+    }
+
+    private PressResult Rejected(string pressId, string reason)
+    {
+        _logger?.LogInformation("[input] press {PressId} not sent: {Reason}", pressId, reason);
+        return new PressResult(false, reason);
     }
 
     /// <summary>The finger went up. Unknown ids (already finished, or rejected) are ignored.</summary>
@@ -278,6 +294,12 @@ public sealed class InputService : IHostedService, IDisposable
         lock (_keysGate)
         {
             if (press.Stopped) return;
+            // Again here, with what other presses hold: Ctrl on one button and Esc on another open Start too.
+            if (_blockSystemKeys() && SystemKeys.Blocks(key, _keyCounts.Keys))
+            {
+                _logger?.LogInformation("[input] press {PressId}: {Key} not sent, it acts on Windows", press.Id, key);
+                return;
+            }
             press.Held.Add(key);
             var count = _keyCounts.GetValueOrDefault(key);
             _keyCounts[key] = count + 1;
