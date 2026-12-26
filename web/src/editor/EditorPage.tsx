@@ -118,6 +118,11 @@ function inField(target: EventTarget | null): boolean {
   return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest('[role="dialog"]') !== null;
 }
 
+/** Whether what has the focus uses the arrow keys itself: a slider's handle (font size, colors), tabs, a menu. */
+function usesArrows(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[role="slider"], [role="tablist"], [role="menu"]') !== null;
+}
+
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /** The layout editor: palette, canvas with live values, and the settings of what is selected. */
@@ -211,7 +216,7 @@ export function EditorPage() {
         void save();
         return;
       }
-      if (inField(e.target) || e.altKey) return;
+      if (e.defaultPrevented || inField(e.target) || e.altKey) return;
       const state = useEditor.getState();
       const widget = selectedWidget(state);
       const ids = selectedIds(state);
@@ -233,7 +238,7 @@ export function EditorPage() {
         deleteSelection();
       } else if (e.key === "Escape") {
         state.select(null);
-      } else if (e.key in ARROWS && (widget || group || multi) && !mod) {
+      } else if (e.key in ARROWS && (widget || group || multi) && !mod && !usesArrows(e.target)) {
         e.preventDefault();
         const [dx, dy] = ARROWS[e.key];
         const grid = state.layout!.grid;

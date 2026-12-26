@@ -1,6 +1,15 @@
 import type { ValueFormat } from "./types";
 import { toNumber } from "./values";
 
+/** What toFixed takes: more (or a negative number) throws. */
+const MAX_DECIMALS = 100;
+
+/** A number with so many decimals (0–100), without a minus when it rounds to 0. */
+function fixed(n: number, decimals: number): string {
+  const text = n.toFixed(Math.min(MAX_DECIMALS, Math.max(0, Math.trunc(decimals))));
+  return Number(text) === 0 && text.startsWith("-") ? text.slice(1) : text;
+}
+
 /** Shown for a missing value. */
 export const NO_VALUE = "—";
 
@@ -15,7 +24,7 @@ export function formatValue(value: unknown, format: ValueFormat = {}, decimals?:
   const cased = (text: string) => (upper ? text.toUpperCase() : text);
   const missing = cased(format.missingText ?? NO_VALUE);
   if (value === undefined || value === null) return missing;
-  if (typeof value === "string" && format.enumLabels && value in format.enumLabels) {
+  if (typeof value === "string" && format.enumLabels && Object.hasOwn(format.enumLabels, value)) {
     return cased(format.enumLabels[value]);
   }
   if (typeof value === "boolean") return cased(format.enumLabels?.[String(value)] ?? (value ? "Yes" : "No"));
@@ -25,7 +34,7 @@ export function formatValue(value: unknown, format: ValueFormat = {}, decimals?:
     if ((format.showMin !== undefined && limited < format.showMin) || (format.showMax !== undefined && limited > format.showMax)) return missing;
     const scaled = n * (format.scale ?? 1);
     const places = decimals ?? format.decimals;
-    const text = places === undefined ? String(Number(scaled.toPrecision(12))) : scaled.toFixed(places);
+    const text = typeof places === "number" && !Number.isNaN(places) ? fixed(scaled, places) : String(Number(scaled.toPrecision(12)));
     return text + (format.unit ?? "");
   }
   if (typeof value === "object") return missing;

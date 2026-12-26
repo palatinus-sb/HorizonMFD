@@ -3,32 +3,47 @@ import type { PairStatus } from "../devices/types";
 
 export type ClientKind = PairStatus["client"];
 
+/** Who this browser is to the server now (GET /pair/status). */
+export async function fetchPairStatus(): Promise<PairStatus> {
+  const res = await fetch("/pair/status", { cache: "no-store" });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as PairStatus;
+}
+
+/** The answer for this page load; null when it couldn't be asked. */
 let cached: Promise<PairStatus | null> | null = null;
 
-/** Who this browser is to the server (GET /pair/status), asked once per page load. */
-function fetchPairStatus(): Promise<PairStatus | null> {
-  cached ??= fetch("/pair/status", { cache: "no-store" })
-    .then((res) => (res.ok ? (res.json() as Promise<PairStatus>) : Promise.reject(new Error(`HTTP ${res.status}`))))
-    .catch(() => {
-      cached = null;
-      return null;
-    });
+function cachedPairStatus(): Promise<PairStatus | null> {
+  cached ??= fetchPairStatus().catch(() => {
+    cached = null;
+    return null;
+  });
   return cached;
 }
 
-/** This browser's pairing (GET /pair/status), null until known or when it can't be asked. */
-export function usePairStatus(): PairStatus | null {
-  const [status, setStatus] = useState<PairStatus | null>(null);
+/** After this browser paired or was turned away: the next page asks again. */
+export function forgetPairStatus(): void {
+  cached = null;
+}
+
+/** The answer once it's there (`status` null when it couldn't be asked), undefined until then. */
+function useAnswer(): { status: PairStatus | null } | undefined {
+  const [answer, setAnswer] = useState<{ status: PairStatus | null }>();
   useEffect(() => {
     let cancelled = false;
-    void fetchPairStatus().then((s) => {
-      if (!cancelled) setStatus(s);
+    void cachedPairStatus().then((status) => {
+      if (!cancelled) setAnswer({ status });
     });
     return () => {
       cancelled = true;
     };
   }, []);
-  return status;
+  return answer;
+}
+
+/** This browser's pairing, null until known or when it can't be asked. */
+export function usePairStatus(): PairStatus | null {
+  return useAnswer()?.status ?? null;
 }
 
 /**
@@ -36,15 +51,6 @@ export function usePairStatus(): PairStatus | null {
  * use are hidden from other devices (the server refuses them anyway, see AccessControl.cs).
  */
 export function useClientKind(): ClientKind | null {
-  const [kind, setKind] = useState<ClientKind | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void fetchPairStatus().then((s) => {
-      if (!cancelled) setKind(s?.client ?? "anonymous");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return kind;
+  const answer = useAnswer();
+  return answer ? (answer.status?.client ?? "anonymous") : null;
 }

@@ -76,6 +76,7 @@ export const hudTagKind = defineKind<HudTag, TagResolved>({
   group: "readouts",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { label: "" },
   create: () => ({ label: "TAG" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => ({

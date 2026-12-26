@@ -65,7 +65,7 @@ export function ActionPanel({ action, onPatch }: Props) {
           ))}
         </Problems>
       )}
-      <Hint>Presses go to Star Citizen only while it is the focused window on the PC.</Hint>
+      <Hint>Presses are only sent while Star Citizen is the focused window on the PC, unless Settings → Buttons allows them anytime.</Hint>
     </PanelSection>
   );
 }

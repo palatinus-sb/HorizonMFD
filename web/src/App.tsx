@@ -1,7 +1,9 @@
 import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HubProvider } from "./hub/HubProvider";
 import { AppProviders } from "./ui/AppProviders";
+import { PageError } from "./ui/PageError";
 
 /** A page loaded when opened. */
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
@@ -23,7 +25,12 @@ const SettingsPage = page(() => import("./settings/SettingsPage"), "SettingsPage
 
 /** Suspense goes outside HubProvider, so the hub connects once the page is there to receive its first snapshot. */
 function Lazy({ hub = false, children }: { hub?: boolean; children: ReactNode }) {
-  return <Suspense fallback={null}>{hub ? <HubProvider>{children}</HubProvider> : children}</Suspense>;
+  const { pathname } = useLocation();
+  return (
+    <ErrorBoundary resetKey={pathname} fallback={(error) => <PageError error={error} />}>
+      <Suspense fallback={null}>{hub ? <HubProvider>{children}</HubProvider> : children}</Suspense>
+    </ErrorBoundary>
+  );
 }
 
 /** Client routes. The server answers every one of them with index.html. */

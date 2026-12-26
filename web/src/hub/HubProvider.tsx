@@ -7,6 +7,7 @@ import {
   type RetryContext,
 } from "@microsoft/signalr";
 import { createContext, use, useEffect, useRef, useState, type ReactNode } from "react";
+import { fetchPairStatus, forgetPairStatus } from "../ui/useClientKind";
 
 /** The viewer hub (server/src/ScDataTunnel.Core/Realtime/ViewerHub.cs). */
 export const HUB_URL = "/hub";
@@ -34,41 +35,57 @@ function retryDelay(attempt: number): number {
   return RETRY_DELAYS_MS[attempt] ?? RETRY_MAX_MS;
 }
 
-function isUnauthorized(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "statusCode" in error && (error as { statusCode: unknown }).statusCode === 401;
+/**
+ * Whether the server turns this device away (never paired, or revoked). Asked for, because SignalR's
+ * error for a refused connection doesn't carry the status code. No when the PC can't be reached.
+ */
+async function isTurnedAway(): Promise<boolean> {
+  try {
+    return (await fetchPairStatus()).client === "anonymous";
+  } catch {
+    return false;
+  }
 }
 
 /** One hub connection for the page, kept open and reconnected for as long as it is mounted. */
 export function HubProvider({ children }: { children: ReactNode }) {
   const [connection, setConnection] = useState<HubConnection | null>(null);
   const [state, setState] = useState<HubState>("connecting");
-  const disposed = useRef(false);
 
   useEffect(() => {
-    disposed.current = false;
+    // This effect's own: a remount has another connection, which mustn't bring this one back to life.
+    let disposed = false;
     const hub = new HubConnectionBuilder()
       .withUrl(HUB_URL, { transport: HttpTransportType.WebSockets | HttpTransportType.LongPolling })
       .withAutomaticReconnect({
         nextRetryDelayInMilliseconds: (ctx: RetryContext) => {
           // Revoked while connected: reconnecting is refused until the device pairs again.
-          if (isUnauthorized(ctx.retryReason)) setState("unpaired");
+          void isTurnedAway().then((turnedAway) => {
+            if (turnedAway && !disposed && hub.state !== HubConnectionState.Connected) toUnpaired();
+          });
           return retryDelay(ctx.previousRetryCount);
         },
       })
       .configureLogging(LogLevel.Warning)
       .build();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const toUnpaired = () => {
+      forgetPairStatus();
+      setState("unpaired");
+    };
 
     // Automatic reconnect only covers a connection that was open once; this covers the first start,
     // and starting again after the reconnect attempts end.
     const start = async (attempt: number) => {
-      if (disposed.current) return;
+      if (disposed) return;
       try {
         await hub.start();
-        if (!disposed.current) setState("open");
-      } catch (error) {
-        if (disposed.current) return;
-        setState(isUnauthorized(error) ? "unpaired" : "connecting");
+        if (!disposed) setState("open");
+      } catch {
+        const turnedAway = await isTurnedAway();
+        if (disposed) return;
+        if (turnedAway) toUnpaired();
+        else setState("connecting");
         timer = setTimeout(() => void start(attempt + 1), retryDelay(attempt + 1));
       }
     };
@@ -76,7 +93,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
     hub.onreconnecting(() => setState("reconnecting"));
     hub.onreconnected(() => setState("open"));
     hub.onclose(() => {
-      if (disposed.current) return;
+      if (disposed) return;
       setState("connecting");
       void start(0);
     });
@@ -84,7 +101,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
     setConnection(hub);
     void start(0);
     return () => {
-      disposed.current = true;
+      disposed = true;
       clearTimeout(timer);
       setConnection(null);
       if (hub.state !== HubConnectionState.Disconnected) void hub.stop();

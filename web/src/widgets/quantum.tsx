@@ -212,7 +212,15 @@ const BarFill = styled.div`
 `;
 
 /** The jumps under way, by the field they're read from: a widget that comes back mid-jump (another page, hiddenWhen) goes on from here. */
-const jumps = new Map<string, Jump>();
+const jumps = new Map<string, { jump: Jump; since: number }>();
+
+/** A jump that began longer ago is over, also when no widget was there to see it end: longer than any takes, ms. */
+const JUMP_MAX_AGE = 20 * 60_000;
+
+function rememberedJump(key: string | undefined): Jump | undefined {
+  const known = key === undefined ? undefined : jumps.get(key);
+  return known && Date.now() - known.since < JUMP_MAX_AGE ? known.jump : undefined;
+}
 
 /**
  * How far the travel is: 1 − distance left / the most seen since it began. The game doesn't send
@@ -220,13 +228,13 @@ const jumps = new Map<string, Jump>();
  * allows for values derived from props), and past the widget in `jumps`.
  */
 function useTravelFraction({ phase, distance, destination, jumpKey }: QuantumResolved): number {
-  const [known, setKnown] = useState<Jump | undefined>(() => (jumpKey === undefined ? undefined : jumps.get(jumpKey)));
+  const [known, setKnown] = useState<Jump | undefined>(() => rememberedJump(jumpKey));
   const traveling = phase === "traveling";
   const jump = !traveling ? undefined : distance === undefined ? known : jumpOf(known, distance, destination);
   if (jump !== known) setKnown(jump);
   useEffect(() => {
     if (jumpKey === undefined) return;
-    if (jump) jumps.set(jumpKey, jump);
+    if (jump) jumps.set(jumpKey, { jump, since: Date.now() });
     else if (!traveling) jumps.delete(jumpKey);
   }, [jumpKey, jump, traveling]);
   return jump && jump.start > 0 && distance !== undefined ? Math.min(1, Math.max(0, 1 - distance / jump.start)) : 0;

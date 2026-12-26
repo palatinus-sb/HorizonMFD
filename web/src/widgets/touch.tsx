@@ -106,6 +106,7 @@ export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { label: "" },
   create: () => ({ label: "BUTTON" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {

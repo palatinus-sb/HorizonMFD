@@ -98,6 +98,7 @@ export const memoKind = defineKind<Memo, MemoResolved>({
   square: false,
   text: "mono",
   size: { w: 2, h: 2 },
+  required: { lines: [{ text: "" }] },
   create: () => ({ lines: [{ text: "MEMO" }] }),
   name: (w) => w.lines[0]?.text,
   resolve: (w, ctx, o) => ({ ...base("idle", o), lines: memoLines(w, ctx) }),

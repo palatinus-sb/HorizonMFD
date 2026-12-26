@@ -132,6 +132,7 @@ export const annunciatorKind = defineKind<Annunciator, AnnunciatorResolved>({
   group: "readouts",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { label: "" },
   create: () => ({ label: "PWR" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => ({

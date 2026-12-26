@@ -269,6 +269,7 @@ export const edgeLampKind = defineKind<EdgeLamp, LampResolved>({
   group: "readouts",
   text: "sans",
   size: { w: 2, h: 1 },
+  required: { label: "" },
   create: () => ({ label: "LAMP" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => resolveLamp(w, ctx, o),

@@ -275,6 +275,7 @@ export const gaugeKind = defineKind<Gauge, GaugeResolved>({
   square: false,
   text: "sans",
   size: { w: 3, h: 1 },
+  required: { orientation: "horizontal" },
   create: () => ({ orientation: "horizontal", pattern: "lines", marker: true }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {

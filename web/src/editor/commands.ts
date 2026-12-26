@@ -1,6 +1,6 @@
 import { widgetsInGroup } from "../layout/groups";
-import { normalizeWidget } from "../layout/normalize";
-import { LAYOUT_VERSION, type Cell, type Group, type Widget } from "../layout/types";
+import { isCell, normalizeGroup, normalizeWidget } from "../layout/normalize";
+import { LAYOUT_VERSION, type Group, type Widget } from "../layout/types";
 import { clipOf, deleteGroup, deleteWidgets, duplicateWidget, groupWidgets, moveToPage, pasteClip, type Clip, type Pasted } from "./ops";
 import { currentPage, selectedGroup, selectedGroupIds, selectedIds, selectedWidget, useEditor } from "./store";
 
@@ -72,11 +72,6 @@ export function serializeClip(clip: Clip): string {
   return JSON.stringify({ [CLIP_TAG]: "widgets", version: LAYOUT_VERSION, widgets: clip.widgets, groups: clip.groups });
 }
 
-const isCell = (c: unknown): c is Cell => {
-  const p = c as Partial<Cell> | null;
-  return !!p && [p.x, p.y, p.w, p.h].every((n) => typeof n === "number" && Number.isInteger(n)) && p.w! >= 1 && p.h! >= 1;
-};
-
 /** A copy read back from clipboard text, with its widgets brought up to date; null when it isn't one. */
 export function parseClip(text: string): Clip | null {
   let raw: unknown;
@@ -91,9 +86,9 @@ export function parseClip(text: string): Clip | null {
   const widgets = (Array.isArray(r.widgets) ? r.widgets : [])
     .map((w) => normalizeWidget(w, "Pasted", warnings))
     .filter((w): w is Widget => w !== null && isCell(w.position));
-  const groups = (Array.isArray(r.groups) ? (r.groups as Partial<Group>[]) : [])
-    .filter((g) => typeof g?.id === "string" && isCell(g.position))
-    .map((g) => ({ ...g, frame: g.frame ?? "line" }) as Group);
+  const groups = (Array.isArray(r.groups) ? r.groups : [])
+    .map((g) => normalizeGroup(g, "Pasted", warnings))
+    .filter((g): g is Group => g !== null && isCell(g.position));
   return widgets.length + groups.length > 0 ? { widgets, groups } : null;
 }
 

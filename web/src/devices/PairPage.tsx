@@ -7,6 +7,7 @@ import { measureScreen } from "../hub/useScreenReport";
 import { LinkButton } from "../ui/LinkButton";
 import { useNotice } from "../ui/notices";
 import { NoticeIndicator } from "../ui/NoticeIndicator";
+import { fetchPairStatus, forgetPairStatus } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 import type { PairStatus } from "./types";
 
@@ -68,14 +69,17 @@ export function PairPage() {
     setError(null);
     const failed = await claim(codeToSend, nameToSend);
     setBusy(false);
-    if (failed) setError(failed);
-    else void navigate(AFTER_PAIRING, { replace: true });
+    if (failed) {
+      setError(failed);
+      return;
+    }
+    forgetPairStatus();
+    void navigate(AFTER_PAIRING, { replace: true });
   };
 
   useEffect(() => {
     let cancelled = false;
-    fetch("/pair/status", { cache: "no-store" })
-      .then((res) => (res.ok ? (res.json() as Promise<PairStatus>) : Promise.reject(new Error(`HTTP ${res.status}`))))
+    fetchPairStatus()
       .then((body) => {
         if (cancelled) return;
         setStatus(body);

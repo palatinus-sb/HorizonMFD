@@ -1,7 +1,7 @@
 import styled from "@emotion/styled";
 import { CONTROL_BORDER } from "../ui/theme";
 import { Alert, Button, Checkbox, Input as AntInput, Select, Typography, type InputProps, type InputRef } from "antd";
-import { useEffect, useId, useState, type ButtonHTMLAttributes, type ChangeEvent, type MouseEventHandler, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ChangeEvent, type MouseEventHandler, type ReactNode, type Ref } from "react";
 
 // The editor's side-panel controls: antd components, compact, with the value conventions the panels rely on
 // (empty text is undefined, numbers only pass on once they are valid). The panels build only on these.
@@ -194,17 +194,27 @@ interface NumberFieldProps {
   placeholder?: string;
 }
 
-/** A number box that keeps what is typed ("1.", "-") until it is a number in range. */
+/**
+ * A number box that keeps what is typed ("1.", "-") until it is a number in range. Emptied, it stays
+ * empty while it has the focus, also when its owner puts a default in its place: that shows on leaving.
+ */
 export function NumberField({ id, value, onChange, min, max, step, integer, placeholder }: NumberFieldProps) {
-  const [text, setText] = useState(value === undefined ? "" : String(value));
+  const shown = value === undefined ? "" : String(value);
+  const [text, setText] = useState(shown);
+  const emptied = useRef(false);
   useEffect(() => {
-    setText((current) => (Number(current) === value && current !== "" ? current : value === undefined ? "" : String(value)));
-  }, [value]);
+    setText((current) => (emptied.current || (Number(current) === value && current !== "") ? current : shown));
+  }, [value, shown]);
+  const blur = () => {
+    if (emptied.current) setText(shown);
+    emptied.current = false;
+  };
   const valid = (n: number) => Number.isFinite(n) && (!integer || Number.isInteger(n)) && (min === undefined || n >= min) && (max === undefined || n <= max);
   const change = (e: ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     setText(raw);
-    if (raw.trim() === "") onChange(undefined);
+    emptied.current = raw.trim() === "";
+    if (emptied.current) onChange(undefined);
     else if (valid(Number(raw))) onChange(Number(raw));
   };
   const invalid = text.trim() !== "" && !valid(Number(text));
@@ -215,6 +225,7 @@ export function NumberField({ id, value, onChange, min, max, step, integer, plac
       inputMode="decimal"
       value={text}
       onChange={change}
+      onBlur={blur}
       min={min}
       max={max}
       step={step ?? (integer ? 1 : "any")}

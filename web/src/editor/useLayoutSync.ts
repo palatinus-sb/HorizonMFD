@@ -114,7 +114,9 @@ export function useLayoutSync(id: string) {
     let saved = false;
     // putLayout doesn't throw: failures come back in the result.
     const result = await putLayout(layout, overwrite ? null : (baseEtag ?? "new"));
-    if (result.ok) {
+    if (useEditor.getState().layout?.id !== layout.id || currentId.current !== layout.id) {
+      // Another layout was opened meanwhile: this one's result, good or bad, says nothing about it.
+    } else if (result.ok) {
       useEditor.getState().markSaved(layout, result.etag);
       setRemote(null);
       saved = true;

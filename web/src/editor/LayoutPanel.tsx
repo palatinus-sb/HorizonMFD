@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fitGrid } from "../layout/fit";
 import { FONT_SIZE } from "../layout/fonts";
-import type { GridSize, Layout, TextFont } from "../layout/types";
+import { MAX_GRID, type GridSize, type Layout, type TextFont } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { CheckField, Hint, Inline, NumberField, PanelSection, Problems, Row, PanelButton, TextField } from "./controls";
 import { FontFields } from "./FontFields";
@@ -47,8 +47,8 @@ export function LayoutGeneral({ layout, ctx, apply }: Props) {
       </PanelSection>
       <PanelSection>
         <h3>Grid</h3>
-        <Row label="Columns">{(id) => <NumberField id={id} value={layout.grid.columns} onChange={onColumns} min={1} max={48} integer />}</Row>
-        <Row label="Rows">{(id) => <NumberField id={id} value={layout.grid.rows} onChange={onRows} min={1} max={48} integer />}</Row>
+        <Row label="Columns">{(id) => <NumberField id={id} value={layout.grid.columns} onChange={onColumns} min={1} max={MAX_GRID} integer />}</Row>
+        <Row label="Rows">{(id) => <NumberField id={id} value={layout.grid.rows} onChange={onRows} min={1} max={MAX_GRID} integer />}</Row>
         <Row label="Gap (px)">{(id) => <NumberField id={id} value={layout.grid.gap} onChange={onGap} min={0} max={40} integer />}</Row>
         <CheckField checked={layout.squareCells ?? false} onChange={onSquare} label="Square buttons" />
         <Hint>

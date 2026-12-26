@@ -237,6 +237,7 @@ export const lcdKind = defineKind<Lcd, LcdResolved>({
   group: "readouts",
   square: false,
   size: { w: 2, h: 1 },
+  required: { lines: ["", ""] },
   create: () => ({ lines: ["LINE 1", "LINE 2"] }),
   name: (w) => w.lines[0],
   resolve: (w, ctx, o) => {

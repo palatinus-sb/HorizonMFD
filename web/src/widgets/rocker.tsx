@@ -300,6 +300,7 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { switches: [{ label: "" }] },
   create: () => ({ switches: [{ label: "ENG" }] }),
   name: (w) => w.switches.map((s) => s.label).join(" / "),
   resolve: (w, ctx, o) => {

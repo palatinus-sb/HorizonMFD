@@ -200,6 +200,7 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { label: "" },
   create: () => ({ label: "PING" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
@@ -312,6 +313,7 @@ export const apKeyKind = defineKind<ApKey, KeyResolved>({
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { label: "" },
   create: () => ({ label: "CMD" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {

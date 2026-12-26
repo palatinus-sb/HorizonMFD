@@ -37,6 +37,9 @@ export interface TextFont {
   size?: number;
 }
 
+/** The most columns, and rows, a grid can have. */
+export const MAX_GRID = 48;
+
 export interface GridSize {
   columns: number;
   rows: number;

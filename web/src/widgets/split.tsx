@@ -224,6 +224,7 @@ export const splitButtonKind = defineKind<SplitButton, SplitResolved>({
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
+  required: { top: { text: "" }, bottom: { text: "" } },
   create: () => ({ top: { text: "FAULT" }, bottom: { text: "ON", litWhileHeld: true } }),
   name: (w) => w.bottom.text || w.top.text,
   resolve: (w, ctx, o) => {

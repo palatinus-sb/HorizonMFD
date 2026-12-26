@@ -4,6 +4,23 @@ import { renderTemplate } from "./template";
 import { ctxWith } from "./testing";
 
 describe("formatValue", () => {
+  it("takes any number of decimals (typing {value:120} must not break the page)", () => {
+    expect(formatValue(1.5, {}, 120)).toHaveLength(102);
+    expect(formatValue(1.5, { decimals: -3 })).toBe("2");
+    expect(formatValue(1.5, { decimals: "x" as unknown as number })).toBe("1.5");
+  });
+
+  it("has no minus on a rounded zero", () => {
+    expect(formatValue(-0.04, { decimals: 1 })).toBe("0.0");
+    expect(formatValue(-0.06, { decimals: 1 })).toBe("-0.1");
+    expect(formatValue(-0.04, { decimals: 1, unit: "m" })).toBe("0.0m");
+  });
+
+  it("only looks up labels that were set", () => {
+    expect(formatValue("constructor", { enumLabels: { a: "A" } })).toBe("constructor");
+    expect(formatValue("toString", { enumLabels: { a: "A" } }, undefined, true)).toBe("TOSTRING");
+  });
+
   it("shows numbers outside showMin–showMax as missing, comparing raw values", () => {
     const format = { showMin: 0, showMax: 100_000, scale: 0.001, decimals: 1, unit: "km" };
     expect(formatValue(5000, format)).toBe("5.0km");

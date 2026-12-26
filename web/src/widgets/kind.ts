@@ -107,6 +107,11 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   size: { w: number; h: number };
   /** A new one's fields (without a variant: code that adds one without asking, e.g. tests). */
   create(): WidgetOwn<W>;
+  /**
+   * The fields every widget of this kind has, with a neutral value: put in when a hand-written one
+   * leaves them out or has another type there (layout/sanitize.ts, fillShape).
+   */
+  required?: Partial<WidgetOwn<W>>;
   /** Ready-made widgets to pick from when adding one (KindVariant). */
   variants?: readonly KindVariant<W>[];
   /** A short name for this widget, e.g. its label. */

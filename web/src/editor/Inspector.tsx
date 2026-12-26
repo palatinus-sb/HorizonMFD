@@ -20,6 +20,7 @@ import { deleteSelection, duplicateSelected } from "./commands";
 import { deleteGroup, renameWidgetValue, updateWidget } from "./ops";
 import { PagePanel } from "./PagePanel";
 import { PanelHeader, PanelTabs } from "./PanelHeader";
+import { ErrorBoundary } from "../components/ErrorBoundary";
 import { StateStrip } from "./StateStrip";
 import { selectedGroup, selectedGroupIds, selectedIds, selectedWidget, useEditor } from "./store";
 
@@ -194,7 +195,11 @@ export function Inspector({ layout, page, ctx }: Props) {
           ...(control ? [{ key: "action", label: "Action" }] : []),
         ]}
       />
-      {kind.states && <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />}
+      {kind.states && (
+        <ErrorBoundary resetKey={widget} fallback={null}>
+          <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />
+        </ErrorBoundary>
+      )}
       <Scroll>
         {shown === "look" && <LookEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {shown === "look" && kind.text && (

@@ -26,6 +26,7 @@ import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
 import { connectionProblem } from "./connectionProblem";
 import { focusState, hasActions, inputProblem, rejectionMessage } from "./inputStatus";
+import { pageIndexFromHash } from "./pageHash";
 import { useCoarsePointer, useFullscreen, useOrientationLock, useViewportSize, useWakeLock } from "./useBrowserFeatures";
 import { useLayout } from "./useLayouts";
 import { ViewerGrid } from "./ViewerGrid";
@@ -129,16 +130,6 @@ const Centered = styled.div`
   margin: auto;
   padding: 24px;
 `;
-
-/** The page index from the URL hash (`#flight` by id, or `#2` by number), so a reload stays on it. */
-function pageIndexFromHash(hash: string, pageIds: string[]): number {
-  const key = decodeURIComponent(hash.replace(/^#/, ""));
-  if (!key) return 0;
-  const byId = pageIds.indexOf(key);
-  if (byId >= 0) return byId;
-  const n = Number(key);
-  return Number.isInteger(n) && n >= 1 && n <= pageIds.length ? n - 1 : 0;
-}
 
 /** A layout, full screen and live. */
 export function ViewerPage() {
@@ -365,7 +356,7 @@ export function ViewerPage() {
           </Centered>
         )}
         {layout && page && layoutStatus === "ready" && (
-          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} rejectedTone={rejected?.quiet ? "warning" : "error"}dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
+          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} rejectedTone={rejected?.quiet ? "warning" : "error"} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
         )}
       </Screen>
     </ConfigProvider>

@@ -105,6 +105,7 @@ export const labelKind = defineKind<Label, LabelResolved>({
   square: false,
   text: "sans",
   size: { w: 2, h: 1 },
+  required: { text: "" },
   create: () => ({ text: "LABEL" }),
   name: (w) => w.text || w.source?.path,
   resolve: (w, ctx, o) => ({

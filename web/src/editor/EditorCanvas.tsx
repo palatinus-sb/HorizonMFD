@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type M
 import { isWidgetHidden } from "../layout/conditions";
 import { fitBox } from "../layout/fit";
 import { contains, groupOf, isGroupDisabled, widgetsInGroup } from "../layout/groups";
-import type { Resolved } from "../widgets/kind";
+import type { ResolveOptions } from "../widgets/kind";
 import { kindOf, KINDS, resolveWidget, widgetName } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
@@ -13,6 +13,7 @@ import { themeVars } from "../layout/theme";
 import type { Cell, Group, Layout, Page, Widget, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
+import { WidgetBoundary } from "../viewer/BrokenWidget";
 import { area, Box, CellOutline, cellAtIndex, cellStyle, frameStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "../viewer/gridParts";
 import { useCanvasMenu, type MenuTarget } from "./CanvasMenu";
 import { cellAt, moveCell, rectBetween, resizeCell, type GridPoint, type Handle } from "./geometry";
@@ -160,7 +161,8 @@ const sameCell = (a: Cell, b: Cell) => a.x === b.x && a.y === b.y && a.w === b.w
 
 interface CellProps {
   widget: Widget;
-  resolved: Resolved;
+  ctx: ValueContext;
+  options: ResolveOptions;
   selected: boolean;
   /** Not part of what is being edited: dimmed. */
   dim: boolean;
@@ -171,7 +173,9 @@ interface CellProps {
   square: SquareCells | null;
 }
 
-function EditorWidget({ widget, resolved, selected, dim, handles, dragging, hidden, square }: CellProps) {
+/** Works out the widget itself, so an error in that stays inside its boundary too. */
+function EditorWidget({ widget, ctx, options, selected, dim, handles, dragging, hidden, square }: CellProps) {
+  const resolved = resolveWidget(widget, ctx, options);
   const Renderer = kindOf(widget).Renderer;
   return (
     <EditCell
@@ -261,11 +265,10 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const dimmed = (id: string) => (mode === "widget" ? !selectedWidgets.includes(id) : mode === "group" ? !members.has(id) : false);
 
   const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
-  const resolved = page.widgets.map((w) => {
+  const optionsOf = (w: Widget): ResolveOptions => {
     const group = groupOf(w, page.groups);
-    const forced = preview?.id === w.id ? preview.state : undefined;
-    return { widget: w, resolved: resolveWidget(w, ctx, { groupDisabled: group ? groupStates.get(group.id) : false, forced }) };
-  });
+    return { groupDisabled: group ? groupStates.get(group.id) : false, forced: preview?.id === w.id ? preview.state : undefined };
+  };
 
   const pointCell = (clientX: number, clientY: number): GridPoint => {
     const rect = boxRef.current?.getBoundingClientRect();
@@ -510,20 +513,22 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
               ))}
             </Layer>
             <Layer style={gridStyle} role="listbox" aria-label={`Widgets on ${page.name}`} aria-multiselectable>
-              {resolved.map(({ widget, resolved: r }) => {
+              {page.widgets.map((widget) => {
                 const selected = selectedWidgets.includes(widget.id);
                 return (
-                  <EditorWidget
-                    key={widget.id}
-                    widget={widget}
-                    resolved={r}
-                    selected={selected}
-                    dim={dimmed(widget.id)}
-                    handles={selected && selectedWidgets.length === 1}
-                    dragging={moving.has(widget.id)}
-                    hidden={isWidgetHidden(widget, ctx)}
-                    square={square}
-                  />
+                  <WidgetBoundary key={widget.id} widget={widget}>
+                    <EditorWidget
+                      widget={widget}
+                      ctx={ctx}
+                      options={optionsOf(widget)}
+                      selected={selected}
+                      dim={dimmed(widget.id)}
+                      handles={selected && selectedWidgets.length === 1}
+                      dragging={moving.has(widget.id)}
+                      hidden={isWidgetHidden(widget, ctx)}
+                      square={square}
+                    />
+                  </WidgetBoundary>
                 );
               })}
             </Layer>

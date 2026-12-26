@@ -9,6 +9,7 @@ import { isControl, kindOf, resolveWidget } from "../widgets/registry";
 import type { Group, Layout, Page, Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { pageGutters } from "../layout/spacing";
+import { WidgetBoundary } from "./BrokenWidget";
 import { area, Box, CellOutline, cellAtIndex, cellStyle, GroupFrame, groupFrameProps, gridTemplate, Layer, squareCells, useElementSize, WidgetCell, type SquareCells } from "./gridParts";
 import { usePress } from "./usePress";
 
@@ -117,12 +118,12 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, reje
     swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
   };
   const onPointerUp = (e: PointerEvent) => {
-  const start = swipe.current;
-  swipe.current = null;
-  if (!start || start.id !== e.pointerId) return;
-  const moved = { dx: e.clientX - start.x, dy: e.clientY - start.y };
-  const { dx, dy } = rotated ? rotateDelta(moved.dx, moved.dy) : moved;
-  if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > 2 * Math.abs(dy)) onSwipe(dx < 0 ? 1 : -1);
+    const start = swipe.current;
+    swipe.current = null;
+    if (!start || start.id !== e.pointerId) return;
+    const moved = { dx: e.clientX - start.x, dy: e.clientY - start.y };
+    const { dx, dy } = rotated ? rotateDelta(moved.dx, moved.dy) : moved;
+    if (Math.abs(dx) >= SWIPE_MIN_PX && Math.abs(dx) > 2 * Math.abs(dy)) onSwipe(dx < 0 ? 1 : -1);
   };
   const onPointerCancel = () => {
     swipe.current = null;
@@ -148,17 +149,18 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, reje
           </Layer>
           <Layer style={gridStyle}>
             {shown.map((widget) => (
-              <WidgetView
-                key={widget.id}
-                widget={widget}
-                ctx={ctx}
-                pending={pending[widget.id]}
-                groupDisabled={groupDisabled(widget)}
-                rejected={widget.id === rejectedId ? rejectedTone : null}
-                square={square}
-                dispatcher={dispatcher}
-                onPress={onPress}
-              />
+              <WidgetBoundary key={widget.id} widget={widget}>
+                <WidgetView
+                  widget={widget}
+                  ctx={ctx}
+                  pending={pending[widget.id]}
+                  groupDisabled={groupDisabled(widget)}
+                  rejected={widget.id === rejectedId ? rejectedTone : null}
+                  square={square}
+                  dispatcher={dispatcher}
+                  onPress={onPress}
+                />
+              </WidgetBoundary>
             ))}
           </Layer>
         </Box>

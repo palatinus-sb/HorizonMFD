@@ -62,6 +62,7 @@ export default defineConfig({
       "/pair/claim": apiTarget,
       "/pair/status": apiTarget,
       "/layouts": apiTarget,
+      "/images": apiTarget,
       // The page /settings is a client route; its API calls go to the server.
       "^/settings/.+": apiTarget,
       // The viewer hub: SignalR negotiate over HTTP, then a WebSocket.
