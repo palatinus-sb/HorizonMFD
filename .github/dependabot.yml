@@ -1,35 +1,43 @@
-# Proposes updates once a week, a week after a version came out: a hijacked package is usually found
-# and pulled within days. Security updates don't wait.
+# Proposes all updates in one pull request, on the first day of each month. Versions less than a week
+# old wait for the next one: a hijacked package is usually found and pulled within days. Security
+# updates don't wait, and get pull requests of their own.
 version: 2
+
+multi-ecosystem-groups:
+  dependencies:
+    schedule:
+      interval: monthly
+
 updates:
   # The workflows name exact commits, which don't move on their own.
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
     cooldown:
       default-days: 7
-    groups:
-      actions:
-        patterns: ["*"]
 
-  # Minor and patch updates come as one pull request; a major one gets its own, as it may need work.
+  # One update that fails the checks holds up all the others, so known ones are left out here.
   - package-ecosystem: npm
     directory: /
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
     cooldown:
       default-days: 7
-    groups:
-      npm:
-        update-types: [minor, patch]
+    ignore:
+      # babel-plugin-react-compiler doesn't work with Babel 8 yet.
+      - dependency-name: "@babel/core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/babel__core"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: nuget
     directory: /server
-    schedule:
-      interval: weekly
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
     cooldown:
       default-days: 7
-    groups:
-      nuget:
-        update-types: [minor, patch]
+    ignore:
+      # They bring in System.Text.Json 11.0.0, which has known vulnerabilities.
+      - dependency-name: Serilog.AspNetCore
+        versions: ["11.0.0", "11.0.1"]
