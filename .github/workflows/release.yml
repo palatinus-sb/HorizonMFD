@@ -2,35 +2,48 @@ name: Release
 
 # Push a version tag (e.g. v0.2.0, or v0.2.0-beta.1 for a pre-release) to build, pack and publish
 # a release with Velopack.
-# Installed copies pick it up through the in-app updater.
+# Installed copies pick it up through the in-app updater, so a release runs on every user's PC. That's
+# why only the last job may write to the repository, and it runs none of the project's own code or its
+# npm and NuGet packages: it uploads the files the build job packed.
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 env:
-  # Keep in step with the Velopack package in server/Directory.Packages.props.
-  VPK_VERSION: 1.2.161
   REPO_URL: https://github.com/${{ github.repository }}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  release:
+  build:
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: bash
+    outputs:
+      vpk-version: ${{ steps.vpk.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Version from tag
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
+      # The packing tool has to match the Velopack package the app is built with.
+      - name: Velopack version from Directory.Packages.props
+        id: vpk
+        run: |
+          version=$(sed -n 's/.*Include="Velopack" Version="\([^"]*\)".*/\1/p' server/Directory.Packages.props)
+          [[ -n "$version" ]] || { echo "::error::No Velopack version in server/Directory.Packages.props"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # No cache here: a release is built only from what it downloads itself.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-          cache: yarn
       # The same checks as web.yml: a tag can be on a commit they never ran for.
       - name: Check and build the web pages
         run: |
@@ -49,9 +62,10 @@ jobs:
           dotnet publish server/src/StarMFD.App -c Release -r win-x64 --self-contained
           -p:Version="$VERSION" -o publish
 
-      - name: Pack and upload
+      - name: Pack
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VPK_VERSION: ${{ steps.vpk.outputs.version }}
         run: |
           dotnet tool install -g vpk --version "$VPK_VERSION"
           # The previous release, so vpk can build a delta package. Fails harmlessly on the first release.
@@ -59,6 +73,38 @@ jobs:
           vpk pack --packId StarMFD --packVersion "$VERSION" --packDir publish \
             --mainExe StarMFD.exe --packTitle "StarMFD" \
             --icon server/src/StarMFD.App/Assets/app.ico --outputDir releases
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: releases
+          path: releases
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: build
+    # Windows, since vpk picks the release channel ("win") by the system it runs on.
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: releases
+          path: releases
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Upload
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VPK_VERSION: ${{ needs.build.outputs.vpk-version }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          dotnet tool install -g vpk --version "$VPK_VERSION"
           # A tag with a pre-release suffix (v0.2.0-beta.1) becomes a GitHub pre-release, which
           # reaches copies set to pre-releases, or already on one (Updater.cs).
           PRE=""; [[ "$VERSION" == *-* ]] && PRE="--pre"

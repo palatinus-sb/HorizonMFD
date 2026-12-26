@@ -1,10 +1,35 @@
-# The workflows name exact commits, which don't move on their own: this proposes the updates.
+# Proposes updates once a week, a week after a version came out: a hijacked package is usually found
+# and pulled within days. Security updates don't wait.
 version: 2
 updates:
+  # The workflows name exact commits, which don't move on their own.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
+
+  # Minor and patch updates come as one pull request; a major one gets its own, as it may need work.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      npm:
+        update-types: [minor, patch]
+
+  - package-ecosystem: nuget
+    directory: /server
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      nuget:
+        update-types: [minor, patch]
