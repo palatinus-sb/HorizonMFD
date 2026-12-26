@@ -15,6 +15,8 @@ public sealed class GameMonitor : BackgroundService
     private readonly string _channelSetting;
     private readonly ILogger<GameMonitor>? _logger;
     private readonly object _lock = new();
+    /// <summary>Held for a whole scan: the poll and a setup fix may ask at the same time.</summary>
+    private readonly Lock _refreshing = new();
     private readonly SemaphoreSlim _rescan = new(0, 1);
     private FileSystemWatcher? _watcher;
     private GameState _current = GameState.Empty;
@@ -39,7 +41,7 @@ public sealed class GameMonitor : BackgroundService
     /// <summary>Runs one scan synchronously so the first state is known before other services start.</summary>
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        Refresh(rescanInstalls: true);
+        TryRefresh(rescanInstalls: true);
         return base.StartAsync(cancellationToken);
     }
 
@@ -55,20 +57,32 @@ public sealed class GameMonitor : BackgroundService
             {
                 break;
             }
-            var rescan = Interlocked.Exchange(ref _rescanRequested, 0) == 1;
-            try
-            {
-                Refresh(rescan);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "[game] scan failed");
-            }
+            TryRefresh(Interlocked.Exchange(ref _rescanRequested, 0) == 1);
+        }
+    }
+
+    /// <summary>A scan that may fail: the app works without the game, and the next poll tries again.</summary>
+    private void TryRefresh(bool rescanInstalls)
+    {
+        try
+        {
+            Refresh(rescanInstalls);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "[game] scan failed");
+            // Not released: the next poll picks it up, instead of failing again at once.
+            if (rescanInstalls) Interlocked.Exchange(ref _rescanRequested, 1);
         }
     }
 
     /// <summary>Scans once. Installs are re-read when asked, or when the running game changed.</summary>
     public void Refresh(bool rescanInstalls)
+    {
+        lock (_refreshing) RefreshLocked(rescanInstalls);
+    }
+
+    private void RefreshLocked(bool rescanInstalls)
     {
         var previous = Current;
         var runningList = _locator.FindRunning();
@@ -76,7 +90,7 @@ public sealed class GameMonitor : BackgroundService
 
         var runningChanged = running?.Pid != previous.Running?.Pid;
         var installs = rescanInstalls || runningChanged
-            ?_locator.FindInstalls(runningList.Select(r => GamePaths.RootFromExe(r.ExePath)).OfType<string>())
+            ? _locator.FindInstalls(runningList.Select(r => GamePaths.RootFromExe(r.ExePath)).OfType<string>())
             : previous.Installs;
 
         var active = PickActive(installs, running);

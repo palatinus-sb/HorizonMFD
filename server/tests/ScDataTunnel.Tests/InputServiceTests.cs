@@ -443,6 +443,16 @@ public sealed class InputServiceTests
         _focus.Focus(1);
         Assert.Equal(2, changes); // unchanged: no event
     }
+
+    [Fact]
+    public async Task A_sequence_that_starts_with_a_delay_checks_focus_after_it()
+    {
+        var service = Service();
+        service.Press(Owner, "p1", new SequenceAction([new SequenceStep(Keys("1"), 200)]));
+        _focus.Focus(1);
+        await Eventually(() => service.ActivePresses == 0, 2000);
+        Assert.Empty(_sink.Events);
+    }
 }
 
 public sealed class WindowsFocusProbeTests

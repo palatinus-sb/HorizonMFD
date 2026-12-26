@@ -24,6 +24,8 @@ interface Restored {
   images: number;
   /** Settings the backup changed that decide who can reach the app and where key presses go. */
   securityChanges: SettingName[];
+  /** The backup made of what was there before. */
+  previous: string;
 }
 
 type Message = { ok: boolean; text: string };
@@ -78,11 +80,13 @@ export function BackupsPanel({ onRestored }: Props) {
     setBusy(true);
     const result = await settle(() => request<Restored>(`/settings/backups/${encodeURIComponent(backup.name)}/restore`, "POST"));
     setBusy(false);
+    // A restore backs up what was there first, also when it then fails.
+    await load();
     if (!result.ok) {
       notify({ ok: false, text: result.error });
       return;
     }
-    const { layouts, images, securityChanges } = result.value;
+    const { layouts, images, securityChanges, previous } = result.value;
     if (securityChanges.length > 0) {
       notification.warning({
         title: "The backup changed security settings",
@@ -90,14 +94,14 @@ export function BackupsPanel({ onRestored }: Props) {
         duration: 0,
       });
     }
-    notify({ ok: true, text: `Restored ${backup.name}: ${layouts} layout${layouts === 1 ? "" : "s"} and ${images} image${images === 1 ? "" : "s"}.` });
+    notify({ ok: true, text: `Restored ${backup.name}: ${layouts} layout${layouts === 1 ? "" : "s"} and ${images} image${images === 1 ? "" : "s"}. What was there before is in ${previous}.` });
     onRestored();
   };
 
   const askRestore = (backup: Backup) => {
     modal.confirm({
       title: "Restore this backup?",
-      content: `All current layouts, images and settings are replaced with the ones from ${new Date(backup.createdAt).toLocaleString()}. Layouts made since then are deleted. Back up now first to keep them.`,
+      content: `All current layouts, images and settings are replaced with the ones from ${new Date(backup.createdAt).toLocaleString()}. Layouts made since then are deleted. What you have now is backed up first, so you can go back.`,
       okText: "Restore",
       okButtonProps: { danger: true },
       onOk: () => void restore(backup),
@@ -128,8 +132,8 @@ export function BackupsPanel({ onRestored }: Props) {
           {info?.canOpenFolder && <Button onClick={openFolder}>Open folder</Button>}
         </Flex>
         <Typography.Text type="secondary">
-          A backup holds the layouts, their images and the settings. Paired devices aren't included; pair them again after moving to another PC. Backups are only made when you
-          ask, and uninstalling keeps them.
+          A backup holds the layouts, their images and the settings. Paired devices aren't included; pair them again after moving to another PC. Backups are made when you
+          ask and before a restore, and uninstalling keeps them.
         </Typography.Text>
         {info && (
           <Table<Backup>

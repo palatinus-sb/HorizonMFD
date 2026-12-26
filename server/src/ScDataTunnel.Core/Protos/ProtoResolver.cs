@@ -265,33 +265,38 @@ public sealed class ProtoResolver : BackgroundService
     public async Task ReextractAsync(CancellationToken ct)
     {
         Volatile.Write(ref _status, Status with { Extracting = true, LastError = null });
-        string? error;
+        // What it says when something below throws.
+        var error = "Extraction didn't finish (see the log).";
+        try
+        {
+            error = await TryReextractAsync(ct);
+        }
+        finally
+        {
+            Volatile.Write(ref _status, new ProtoExtractionStatus(false, error, error is null ? _time.GetUtcNow() : Status.LastExtractedAt));
+        }
+    }
+
+    /// <summary>Returns null when done, else why not.</summary>
+    private async Task<string?> TryReextractAsync(CancellationToken ct)
+    {
         var install = _game.Current.Active;
-        if (install is null)
+        if (install is null) return "No Star Citizen install found. Set the game folder above, or start the game once.";
+        if (_game.Current.PatchedSinceLaunch)
         {
-            error = "No Star Citizen install found. Set the game folder above, or start the game once.";
+            return "The game was patched while running, so the exe on disk isn't the one running. Restart the game first.";
         }
-        else if (_game.Current.PatchedSinceLaunch)
+        if (_modeFor(install.Channel) is var mode and (ProtoSourceMode.Reflection or ProtoSourceMode.Bundled))
         {
-            error = "The game was patched while running, so the exe on disk isn't the one running. Restart the game first.";
+            var what = mode == ProtoSourceMode.Reflection ? "the running game's protos" : "the bundled protos";
+            return $"{install.Channel} is set to use {what} (Settings → Telemetry source), so the exe isn't scanned.";
         }
-        else if (_modeFor(install.Channel) is ProtoSourceMode.Reflection or ProtoSourceMode.Bundled)
-        {
-            var what = _modeFor(install.Channel) == ProtoSourceMode.Reflection ? "the running game's protos" : "the bundled protos";
-            error = $"{install.Channel} is set to use {what} (Settings → Telemetry source), so the exe isn't scanned.";
-        }
-        else if (!File.Exists(install.ExePath))
-        {
-            error = $"The game exe is missing ({install.ExePath}).";
-        }
-        else
-        {
-            var key = new BuildRef(install.Channel, install.BuildKey(), ExeStamp.Of(install.ExePath));
-            var build = new ProtoBuild(install.Channel, key.BuildKey, install.Manifest?.Branch, install.Manifest?.Changelist);
-            _logger?.LogInformation("[proto] re-extracting from {Exe} (asked for)", install.ExePath);
-            error = await ExtractAsync(install, key, build, ct);
-        }
-        Volatile.Write(ref _status, new ProtoExtractionStatus(false, error, error is null ? _time.GetUtcNow() : Status.LastExtractedAt));
+        if (!File.Exists(install.ExePath)) return $"The game exe is missing ({install.ExePath}).";
+
+        var key = new BuildRef(install.Channel, install.BuildKey(), ExeStamp.Of(install.ExePath));
+        var build = new ProtoBuild(install.Channel, key.BuildKey, install.Manifest?.Branch, install.Manifest?.Changelist);
+        _logger?.LogInformation("[proto] re-extracting from {Exe} (asked for)", install.ExePath);
+        return await ExtractAsync(install, key, build, ct);
     }
 
     /// <summary>Scans the exe, caches the set and uses it. Returns null when done, else why not.</summary>

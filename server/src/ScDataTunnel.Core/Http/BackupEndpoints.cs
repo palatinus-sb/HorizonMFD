@@ -49,13 +49,14 @@ internal static class BackupEndpoints
         app.MapPost(ListPath + "/{name}/restore", (HttpContext ctx, string name) =>
         {
             var result = backups.Restore(name);
-            if (result.Error is { } error) return Json.Write(ctx, result.NotFound ? 404 : 400, new { error });
+            if (result.Error is { } error) return Json.Write(ctx, result.NotFound ? 404 : result.Failed ? 500 : 400, new { error });
             return Json.Write(ctx, 200, new
             {
                 restartRequired = result.RestartRequired,
                 layouts = result.Layouts,
                 images = result.Images,
                 securityChanges = result.SecurityChanges ?? [],
+                previous = result.Previous,
             });
         });
     }

@@ -237,7 +237,7 @@ public sealed class InputService : IHostedService, IDisposable
                     {
                         var (keys, delay) = seq.Steps[i];
                         if (delay > 0) await Delay(delay, ct);
-                        if (i > 0 && Guard() is { } stop)
+                        if ((i > 0 || delay > 0) && Guard() is { } stop)
                         {
                             _logger?.LogInformation("[input] sequence {PressId} stopped at step {Step}: {Reason}", press.Id, i + 1, stop);
                             break;

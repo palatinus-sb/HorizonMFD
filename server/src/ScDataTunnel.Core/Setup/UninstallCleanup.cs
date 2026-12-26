@@ -78,6 +78,7 @@ public sealed class UninstallCleanup(ISetupEnvironment environment, string appDa
             var after = UserCfgFile.Remove(before);
             if (after == before) continue;
             UserCfgFile.Write(dir, after);
+            UserCfgFile.DropBackup(dir);
             changed.Add(dir);
         }
         return changed;

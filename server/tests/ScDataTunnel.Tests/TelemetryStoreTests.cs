@@ -243,4 +243,15 @@ public class TelemetryStoreTests
         var array = System.Text.Json.JsonDocument.Parse("""[{"a":1},{"a":2}]""").RootElement;
         Assert.Equal(2, TelemetryStore.ToEventList(array).Count());
     }
+
+    [Fact]
+    public void Changes_waiting_for_a_slow_client_are_limited_to_the_newest_events()
+    {
+        var pending = new PendingChanges(maxEvents: 3);
+        for (var i = 1; i <= 5; i++) pending.Add(new StoreChange(["actor", "turret"], [new BufferedEvent(i, default, default)]));
+        var (sections, events) = pending.Take();
+        Assert.Equal(["actor", "turret"], sections.Order());
+        Assert.Equal([3, 4, 5], events.Select(e => e.Seq));
+        Assert.Empty(pending.Take().Events);
+    }
 }

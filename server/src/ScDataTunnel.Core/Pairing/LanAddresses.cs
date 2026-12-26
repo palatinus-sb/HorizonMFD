@@ -71,7 +71,16 @@ public sealed class LanAddresses(AppSettings settings, Func<IEnumerable<NetworkA
             {
                 continue;
             }
-            var props = adapter.GetIPProperties();
+            IPInterfaceProperties props;
+            try
+            {
+                props = adapter.GetIPProperties();
+            }
+            catch (NetworkInformationException)
+            {
+                // Gone since the list was read (a VPN or dock disconnecting).
+                continue;
+            }
             var hasGateway = props.GatewayAddresses.Any(g =>
                 g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
             result.AddRange(props.UnicastAddresses.Select(u => new NetworkAddress(u.Address, hasGateway)));

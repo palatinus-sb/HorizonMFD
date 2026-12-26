@@ -213,4 +213,55 @@ public sealed class BackupTests : IAsyncLifetime
         }
         return name;
     }
+
+    [Fact]
+    public async Task What_was_there_is_backed_up_before_a_restore()
+    {
+        PutLayout("alpha", "Alpha");
+        var backup = Backups.Create();
+        PutLayout("alpha", "Alpha changed");
+
+        var body = await Json(await Post($"/settings/backups/{backup.Name}/restore"));
+        var before = body["previous"]!.GetValue<string>();
+        Assert.Contains("\"Alpha\"", _t.Layouts.Get("alpha")!.Json);
+        Assert.Null(Backups.Restore(before).Error);
+        Assert.Contains("Alpha changed", _t.Layouts.Get("alpha")!.Json);
+    }
+
+    [Fact]
+    public async Task A_file_that_cannot_be_written_is_reported_and_loses_nothing()
+    {
+        PutLayout("alpha", "Alpha");
+        PutLayout("beta", "Beta");
+        var backup = Backups.Create();
+        PutLayout("beta", "Beta changed");
+        PutLayout("gamma", "Gamma");
+
+        JsonNode body;
+        // Readable, so it can be backed up, but not replaceable.
+        using (new FileStream(Path.Combine(_t.Layouts.Directory, "beta.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var response = await Post($"/settings/backups/{backup.Name}/restore");
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            body = await Json(response);
+        }
+        var previous = Backups.List().Single(b => b.Name != backup.Name).Name;
+        Assert.Contains(previous, body["error"]!.GetValue<string>());
+        Assert.Contains("layout beta", body["error"]!.GetValue<string>());
+        // Others are only deleted once everything from the backup is in place.
+        Assert.NotNull(_t.Layouts.Get("gamma"));
+        Assert.Null(Backups.Restore(previous).Error);
+        Assert.Contains("Beta changed", _t.Layouts.Get("beta")!.Json);
+    }
+
+    [Fact]
+    public void A_backup_that_fails_leaves_no_half_written_file()
+    {
+        PutLayout("alpha", "Alpha");
+        using (FileFaults.Lock(Path.Combine(_t.Layouts.Directory, "alpha.json")))
+        {
+            Assert.ThrowsAny<IOException>(() => Backups.Create());
+        }
+        Assert.Empty(Directory.GetFiles(Backups.Directory));
+    }
 }

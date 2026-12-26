@@ -95,6 +95,8 @@ describe("ids", () => {
     expect(slugify("My iPad – landscape!")).toBe("my-ipad-landscape");
     expect(slugify("Ünïcödé")).toBe("unicode");
     expect(slugify("***")).toBe("layout");
+    expect(slugify("COM1")).toBe("com1-layout");
+    expect(slugify("Console")).toBe("console");
     expect(slugify("x".repeat(100))).toHaveLength(56);
     expect(uniqueId("pad", ["pad", "pad-2"])).toBe("pad-3");
     expect(uniqueId("pad", [])).toBe("pad");

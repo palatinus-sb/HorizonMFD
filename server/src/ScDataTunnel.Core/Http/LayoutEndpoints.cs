@@ -29,9 +29,9 @@ public static class LayoutEndpoints
     {
         var store = app.ServiceProvider.GetRequiredService<LayoutStore>();
 
-        app.MapGet(LayoutsPath, ctx => Json.Write(ctx, 200, new { layouts = store.List() }));
+        app.MapGet(LayoutsPath, ctx => StoreErrors.Catch(ctx, "list the layouts", () => Json.Write(ctx, 200, new { layouts = store.List() })));
 
-        app.MapGet(LayoutsPath + "/{id}", (HttpContext ctx, string id) =>
+        app.MapGet(LayoutsPath + "/{id}", (HttpContext ctx, string id) => StoreErrors.Catch(ctx, $"read layout \"{id}\"", () =>
         {
             if (store.Get(id) is not { } layout) return Json.Write(ctx, 404, new { error = $"Unknown layout \"{id}\"" });
             ctx.Response.Headers.ETag = layout.ETag;
@@ -45,7 +45,7 @@ public static class LayoutEndpoints
             ctx.Response.StatusCode = 200;
             ctx.Response.ContentType = "application/json; charset=utf-8";
             return ctx.Response.WriteAsync(layout.Json, ctx.RequestAborted);
-        });
+        }));
 
         app.MapPut(LayoutsPath + "/{id}", async (HttpContext ctx, string id) =>
         {
@@ -83,7 +83,21 @@ public static class LayoutEndpoints
                 return;
             }
 
-            var result = store.Put(id, body, PreconditionOf(ctx.Request));
+            LayoutPutResult result;
+            try
+            {
+                if (!LayoutStore.IsAllowedForNew(id) && store.Get(id) is null)
+                {
+                    await Json.Write(ctx, 400, new { error = $"Windows doesn't allow files named \"{id}\". Use another name." });
+                    return;
+                }
+                result = store.Put(id, body, PreconditionOf(ctx.Request));
+            }
+            catch (Exception ex) when (StoreErrors.IsStoreError(ex))
+            {
+                await StoreErrors.Write(ctx, $"save layout \"{id}\"", ex);
+                return;
+            }
             if (result.Conflict)
             {
                 await Json.Write(ctx, StatusCodes.Status412PreconditionFailed, new { error = result.Error, etag = result.ETag });
@@ -98,12 +112,12 @@ public static class LayoutEndpoints
             await Json.Write(ctx, 200, result.Saved!);
         });
 
-        app.MapDelete(LayoutsPath + "/{id}", (HttpContext ctx, string id) =>
+        app.MapDelete(LayoutsPath + "/{id}", (HttpContext ctx, string id) => StoreErrors.Catch(ctx, $"delete layout \"{id}\"", () =>
         {
             if (!store.Delete(id)) return Json.Write(ctx, 404, new { error = $"Unknown layout \"{id}\"" });
             ctx.Response.StatusCode = StatusCodes.Status204NoContent;
             return Task.CompletedTask;
-        });
+        }));
 
         // Client routes of the web app. Routing ignores a trailing slash.
         foreach (var page in new[] { ViewPage, EditPage })

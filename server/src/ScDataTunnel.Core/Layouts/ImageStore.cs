@@ -176,7 +176,8 @@ public sealed partial class ImageStore
         var stem = Path.GetFileNameWithoutExtension(Path.GetFileName((fileName ?? "").Replace('\\', '/'))).ToLowerInvariant();
         stem = NotSlug().Replace(stem, "-").Trim('-');
         if (stem.Length > MaxStemLength) stem = stem[..MaxStemLength].TrimEnd('-');
-        return stem.Length == 0 ? "image" : stem;
+        if (stem.Length == 0) return "image";
+        return ReservedNames.Contains(stem) ? stem + "-image" : stem;
     }
 
     /// <summary>The file extension for the image's type, from its first bytes; null when it isn't one we take.</summary>

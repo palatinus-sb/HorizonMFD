@@ -156,9 +156,9 @@ public sealed class SettingsStoreTests
     [Fact]
     public void Reports_the_environment_overrides()
     {
-        var env = new Dictionary<string, string> { ["HTTP_PORT"] = "4000" };
+        var env = new Dictionary<string, string> { ["STARMFD_HTTP_PORT"] = "4000" };
         var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: n => env.GetValueOrDefault(n));
-        Assert.Equal(new Dictionary<string, string> { ["httpPort"] = "HTTP_PORT" }, store.EnvironmentOverrides);
+        Assert.Equal(new Dictionary<string, string> { ["httpPort"] = "STARMFD_HTTP_PORT" }, store.EnvironmentOverrides);
         // The file gets the edit; what the app would run on still has the variable's value.
         store.Save(Edit() with { HttpPort = 5000 });
         Assert.Equal(5000, store.ReadFile().HttpPort);

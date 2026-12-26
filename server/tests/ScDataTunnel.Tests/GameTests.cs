@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using ScDataTunnel.Core.Game;
 using ScDataTunnel.Core.Grpc;
 
@@ -10,7 +11,16 @@ internal sealed class FakeLocator : IGameLocator
     public List<GameInstall> Installs { get; set; } = [];
     public int InstallScans;
 
-    public IReadOnlyList<RunningGame> FindRunning() => Running.ToArray();
+    /// <summary>Every scan throws, as when a folder can't be read.</summary>
+    public volatile bool Fail;
+    public Action? OnScan { get; set; }
+
+    public IReadOnlyList<RunningGame> FindRunning()
+    {
+        OnScan?.Invoke();
+        if (Fail) throw new UnauthorizedAccessException("no access");
+        return Running.ToArray();
+    }
 
     public IReadOnlyList<GameInstall> FindInstalls(IEnumerable<string> extraRoots)
     {
@@ -220,6 +230,25 @@ public class GamePathsTests
         Assert.False(status.Running);
         Assert.Null(GameStatus.From(GameState.Empty).Describe());
     }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("1")]
+    [InlineData("null")]
+    [InlineData("{ broken")]
+    [InlineData("""{ "Data": { "Branch": "\ud800" } }""")]
+    public void A_manifest_that_is_not_one_is_ignored(string json) => Assert.Null(BuildManifest.Parse(json));
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void A_manifest_it_may_not_read_is_ignored()
+    {
+        var dir = TempDir.Create();
+        var path = Path.Combine(dir, BuildManifest.FileName);
+        File.WriteAllText(path, """{ "Data": { "Branch": "b" } }""");
+        using (FileFaults.DenyRead(path)) Assert.Null(BuildManifest.TryRead(dir));
+        Assert.NotNull(BuildManifest.TryRead(dir));
+    }
 }
 
 public class GameMonitorTests
@@ -351,5 +380,49 @@ public class GameMonitorTests
         if (logs.Length == 0) Assert.Skip("no Game.log found");
         Assert.All(logs, l => Assert.NotNull(l.Header?.Changelist));
         TestContext.Current.SendDiagnosticMessage(string.Join("; ", logs.Select(l => $"{l.Channel} {l.Header}")));
+    }
+
+    [Fact]
+    public async Task A_failed_first_scan_does_not_stop_the_app_and_is_retried()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var locator = new FakeLocator { Installs = [FakeLocator.Install("LIVE")], Fail = true };
+        using var monitor = new GameMonitor(locator, "auto");
+        var found = new TaskCompletionSource();
+        monitor.Changed += _ => found.TrySetResult();
+        await monitor.StartAsync(ct);
+        locator.Fail = false;
+        await found.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+        await monitor.StopAsync(ct);
+        Assert.Equal("LIVE", monitor.Current.Active?.Channel);
+    }
+
+    [Fact]
+    public async Task Scans_run_one_at_a_time()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var running = 0;
+        var most = 0;
+        var locator = new FakeLocator
+        {
+            OnScan = () =>
+            {
+                var now = Interlocked.Increment(ref running);
+                InterlockedMax(ref most, now);
+                Thread.Sleep(50);
+                Interlocked.Decrement(ref running);
+            },
+        };
+        using var monitor = new GameMonitor(locator, "auto");
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Task.Run(() => monitor.Refresh(rescanInstalls: true), ct)));
+        Assert.Equal(1, most);
+    }
+
+    private static void InterlockedMax(ref int target, int value)
+    {
+        int seen;
+        while ((seen = Volatile.Read(ref target)) < value && Interlocked.CompareExchange(ref target, value, seen) != seen)
+        {
+        }
     }
 }

@@ -11,22 +11,26 @@ namespace ScDataTunnel.Core.Backup;
 
 public sealed record BackupInfo(string Name, long Size, DateTimeOffset CreatedAt);
 
-/// <param name="Error">Why nothing was restored; null when restored.</param>
+/// <param name="Error">Why it wasn't restored, or only in part; null when restored.</param>
 /// <param name="RestartRequired">Restored settings that apply after a restart.</param>
 /// <param name="NotFound">There is no backup of that name.</param>
 /// <param name="SecurityChanges">Restored settings worth telling the user about (<see cref="SettingsRestoreResult.SecurityChanges"/>).</param>
+/// <param name="Failed">The backup is fine, but a file couldn't be written.</param>
+/// <param name="Previous">The backup made of what was there before; null when nothing was changed.</param>
 public sealed record BackupRestoreResult(
     string? Error,
     IReadOnlyList<string> RestartRequired,
     int Layouts = 0,
     int Images = 0,
     bool NotFound = false,
-    IReadOnlyList<string>? SecurityChanges = null);
+    IReadOnlyList<string>? SecurityChanges = null,
+    bool Failed = false,
+    string? Previous = null);
 
 /// <summary>
-/// Manual backups (settings page): a zip of the layouts, their images and <c>settings.json</c>, in
+/// Backups (settings page): a zip of the layouts, their images and <c>settings.json</c>, in
 /// <c>Documents\StarMFD\backups</c>. Paired devices are left out, since their tokens belong to
-/// this install. Backups are only made when asked for, and nothing here deletes them.
+/// this install. Backups are made when asked for and before a restore, and nothing here deletes them.
 /// </summary>
 public sealed partial class BackupService(string backupDir, LayoutStore layouts, ImageStore images, SettingsStore settings)
 {
@@ -63,7 +67,7 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
     }
 
     /// <summary>Writes a backup named with the local date and time.</summary>
-    /// <exception cref="IOException">The folder or file can't be written.</exception>
+    /// <exception cref="IOException">The folder or file can't be written, or something to back up can't be read.</exception>
     public BackupInfo Create(DateTimeOffset? now = null)
     {
         var time = now ?? DateTimeOffset.Now;
@@ -75,46 +79,59 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
             for (var n = 2; File.Exists(Path.Combine(backupDir, name)); n++) name = $"{stem}-{n}.zip";
             var path = Path.Combine(backupDir, name);
             var temp = path + ".tmp";
-
-            var layoutCount = 0;
-            var imageCount = 0;
-            using (var file = File.Create(temp))
-            using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+            try
             {
-                // Every layout file with a valid id, as it is on disk (List() would skip broken ones).
-                foreach (var id in LayoutIds())
-                {
-                    if (layouts.Get(id) is not { } doc) continue;
-                    WriteEntry(zip, $"{LayoutsPrefix}{id}.json", Encoding.UTF8.GetBytes(doc.Json));
-                    layoutCount++;
-                }
-                foreach (var image in images.List())
-                {
-                    if (images.Get(image.Name) is not { } bytes) continue;
-                    WriteEntry(zip, ImagesPrefix + image.Name, bytes.Bytes);
-                    imageCount++;
-                }
-                if (File.Exists(settings.FilePath)) WriteEntry(zip, SettingsEntry, File.ReadAllBytes(settings.FilePath));
-                var manifest = new JsonObject
-                {
-                    ["format"] = FormatVersion,
-                    ["app"] = AppPaths.AppName,
-                    ["appVersion"] = typeof(BackupService).Assembly.GetName().Version?.ToString(),
-                    ["createdAt"] = time.ToString("O", CultureInfo.InvariantCulture),
-                    ["layouts"] = layoutCount,
-                    ["images"] = imageCount,
-                };
-                WriteEntry(zip, ManifestEntry, Encoding.UTF8.GetBytes(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
+                Write(temp, time);
+                File.Move(temp, path);
             }
-            File.Move(temp, path);
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
             var info = new FileInfo(path);
             return new BackupInfo(name, info.Length, info.LastWriteTimeUtc);
         }
     }
 
+    private void Write(string path, DateTimeOffset time)
+    {
+        var layoutCount = 0;
+        var imageCount = 0;
+        using (var file = File.Create(path))
+        using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+        {
+            // Every layout file with a valid id, as it is on disk (List() would skip broken ones).
+            foreach (var id in LayoutIds())
+            {
+                if (layouts.Get(id) is not { } doc) continue;
+                WriteEntry(zip, $"{LayoutsPrefix}{id}.json", Encoding.UTF8.GetBytes(doc.Json));
+                layoutCount++;
+            }
+            foreach (var image in images.List())
+            {
+                if (images.Get(image.Name) is not { } bytes) continue;
+                WriteEntry(zip, ImagesPrefix + image.Name, bytes.Bytes);
+                imageCount++;
+            }
+            if (File.Exists(settings.FilePath)) WriteEntry(zip, SettingsEntry, File.ReadAllBytes(settings.FilePath));
+            var manifest = new JsonObject
+            {
+                ["format"] = FormatVersion,
+                ["app"] = AppPaths.AppName,
+                ["appVersion"] = typeof(BackupService).Assembly.GetName().Version?.ToString(),
+                ["createdAt"] = time.ToString("O", CultureInfo.InvariantCulture),
+                ["layouts"] = layoutCount,
+                ["images"] = imageCount,
+            };
+            WriteEntry(zip, ManifestEntry, Encoding.UTF8.GetBytes(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
+        }
+    }
+
     /// <summary>
     /// Replaces the layouts, images and settings with a backup's. Everything is checked first: if
-    /// anything in the backup is wrong, nothing changes.
+    /// anything in the backup is wrong, nothing changes. What is there now is backed up before it is
+    /// replaced, and deleted last, so a file that can't be written loses nothing.
     /// </summary>
     public BackupRestoreResult Restore(string name)
     {
@@ -133,19 +150,56 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
 
         lock (_lock)
         {
-            // Layouts: the backup's replace all others. The store reports each change, so viewers reload.
-            foreach (var id in LayoutIds().Where(id => !contents.Layouts.ContainsKey(id)).ToList()) layouts.Delete(id);
-            foreach (var (id, node) in contents.Layouts)
+            string previous;
+            try
             {
-                if (layouts.Put(id, node, out _) is { } error) return new($"Restoring {id} failed: {error}", []);
+                previous = Create().Name;
             }
-            foreach (var image in images.List().Where(i => !contents.Images.ContainsKey(i.Name)).ToList()) images.Delete(image.Name);
-            foreach (var (imageName, bytes) in contents.Images)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                if (images.Put(imageName, bytes) is { } error) return new($"Restoring {imageName} failed: {error}", []);
+                return new($"Not restored, because what is there now could not be backed up first: {ex.Message}", [], Failed: true);
             }
-            var restored = contents.Settings is { } json ? settings.Restore(json) : new SettingsRestoreResult(settings.RestartPending, []);
-            return new(null, restored.RestartRequired, contents.Layouts.Count, contents.Images.Count, SecurityChanges: restored.SecurityChanges);
+
+            try
+            {
+                var restored = Replace(contents);
+                return new(null, restored.RestartRequired, contents.Layouts.Count, contents.Images.Count, SecurityChanges: restored.SecurityChanges, Previous: previous);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                return new($"Only partly restored: {ex.Message} Restore {previous} to go back to what was there before.", [], Failed: true, Previous: previous);
+            }
+        }
+    }
+
+    /// <summary>Puts a backup's contents in place, then deletes what isn't in it. Returns what the restored settings changed.</summary>
+    private SettingsRestoreResult Replace(Contents contents)
+    {
+        // The store reports each change, so viewers reload.
+        foreach (var (id, node) in contents.Layouts)
+        {
+            if (Named($"layout {id}", () => layouts.Put(id, node, out _)) is { } error) throw new InvalidOperationException($"Layout {id}: {error}.");
+        }
+        foreach (var (imageName, bytes) in contents.Images)
+        {
+            if (Named($"image {imageName}", () => images.Put(imageName, bytes)) is { } error) throw new InvalidOperationException($"{error}.");
+        }
+        var restored = contents.Settings is { } json ? settings.Restore(json) : new SettingsRestoreResult(settings.RestartPending, []);
+        foreach (var id in LayoutIds().Where(id => !contents.Layouts.ContainsKey(id)).ToList()) layouts.Delete(id);
+        foreach (var image in images.List().Where(i => !contents.Images.ContainsKey(i.Name)).ToList()) images.Delete(image.Name);
+        return restored;
+    }
+
+    /// <summary>Names the file in an IO error: "Access to the path is denied" alone doesn't help.</summary>
+    private static string? Named(string what, Func<string?> put)
+    {
+        try
+        {
+            return put();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Could not write {what}. {ex.Message}", ex);
         }
     }
 

@@ -221,7 +221,7 @@ public sealed partial class SettingsStore
         warnings = [];
         var errors = new Dictionary<string, string>();
         var grpc = edit.GrpcAddress?.Trim() ?? "";
-        if (!string.Equals(grpc, AppSettings.Auto, StringComparison.OrdinalIgnoreCase) && !IsHostAndPort(grpc))
+        if (!SettingsLoader.IsGameAddress(grpc))
         {
             errors["grpcAddress"] = "Use auto, or host:port such as 127.0.0.1:2942";
         }
@@ -276,7 +276,7 @@ public sealed partial class SettingsStore
         return channels.All(c => ProtoSourceModes.For(a, c) == ProtoSourceModes.For(b, c));
     }
 
-    private static bool IsHostAndPort(string value)
+    internal static bool IsHostAndPort(string value)
     {
         var colon = value.LastIndexOf(':');
         if (colon <= 0 || colon == value.Length - 1) return false;

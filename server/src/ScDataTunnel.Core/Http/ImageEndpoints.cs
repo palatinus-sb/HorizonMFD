@@ -31,9 +31,9 @@ public static class ImageEndpoints
     {
         var store = app.ServiceProvider.GetRequiredService<ImageStore>();
 
-        app.MapGet(ImagesPath, ctx => Json.Write(ctx, 200, new { images = store.List() }));
+        app.MapGet(ImagesPath, ctx => StoreErrors.Catch(ctx, "list the images", () => Json.Write(ctx, 200, new { images = store.List() })));
 
-        app.MapGet(ImagesPath + "/{name}", (HttpContext ctx, string name) =>
+        app.MapGet(ImagesPath + "/{name}", (HttpContext ctx, string name) => StoreErrors.Catch(ctx, $"read image \"{name}\"", () =>
         {
             if (store.Get(name) is not { } image) return Json.Write(ctx, 404, new { error = $"Unknown image \"{name}\"" });
             var headers = ctx.Response.Headers;
@@ -51,7 +51,7 @@ public static class ImageEndpoints
             ctx.Response.ContentType = image.ContentType;
             ctx.Response.ContentLength = image.Bytes.Length;
             return ctx.Response.Body.WriteAsync(image.Bytes, ctx.RequestAborted).AsTask();
-        });
+        }));
 
         app.MapPost(ImagesPath, async (HttpContext ctx) =>
         {
@@ -78,9 +78,9 @@ public static class ImageEndpoints
             {
                 result = store.Add(ctx.Request.Query["name"].ToString(), body.ToArray());
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (StoreErrors.IsStoreError(ex))
             {
-                await Json.Write(ctx, 500, new { error = $"Could not save the image: {ex.Message}" });
+                await StoreErrors.Write(ctx, "save the image", ex);
                 return;
             }
             if (result.Error is { } error)
@@ -91,12 +91,12 @@ public static class ImageEndpoints
             await Json.Write(ctx, StatusCodes.Status201Created, result.Saved!);
         });
 
-        app.MapDelete(ImagesPath + "/{name}", (HttpContext ctx, string name) =>
+        app.MapDelete(ImagesPath + "/{name}", (HttpContext ctx, string name) => StoreErrors.Catch(ctx, $"delete image \"{name}\"", () =>
         {
             if (!store.Delete(name)) return Json.Write(ctx, 404, new { error = $"Unknown image \"{name}\"" });
             ctx.Response.StatusCode = StatusCodes.Status204NoContent;
             return Task.CompletedTask;
-        });
+        }));
         return app;
     }
 }

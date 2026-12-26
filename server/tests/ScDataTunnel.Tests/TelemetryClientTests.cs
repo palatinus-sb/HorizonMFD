@@ -196,4 +196,23 @@ public sealed class TelemetryClientTests
     [InlineData("http://localhost:50051", "http://localhost:50051/")]
     public void Addresses_accept_host_port_or_url(string address, string expected) =>
         Assert.Equal(expected, TelemetryClient.ToUri(address).ToString());
+
+    [Fact]
+    public async Task An_address_it_cannot_use_is_reported_and_the_next_one_works()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var server = await FakeGameServer.StartAsync(hold: true);
+        var target = new TelemetryTarget("auto");
+        target.Set("::1:2942");
+        var store = new TelemetryStore(Frames.Protos.SectionNames, "", "bundled", 100);
+        var failed = new TaskCompletionSource<string?>();
+        store.ConnectionChanged += s => { if (!s.Connected) failed.TrySetResult(s.LastError); };
+
+        using var client = NewClient(target, store);
+        await client.StartAsync(ct);
+        Assert.NotEmpty((await failed.Task.WaitAsync(TimeSpan.FromSeconds(10), ct))!);
+        target.Set(server.Address);
+        await WaitUntil(() => store.Status.FramesReceived > 0, ct);
+        await client.StopAsync(ct);
+    }
 }

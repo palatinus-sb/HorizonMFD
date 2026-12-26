@@ -93,7 +93,7 @@ public sealed class TelemetryClient : BackgroundService
                 if (address != channelAddress)
                 {
                     channel?.Dispose();
-                    channel = GrpcChannel.ForAddress(ToUri(address));
+                    channel = null;
                     channelAddress = address;
                     _store.SetGrpcAddress(address);
                     backoff = _initialBackoff;
@@ -109,7 +109,9 @@ public sealed class TelemetryClient : BackgroundService
                 string reason;
                 try
                 {
-                    using var call = channel!.CreateCallInvoker().AsyncServerStreamingCall(
+                    // In here, so an address that can't be used is reported like one that doesn't answer.
+                    channel ??= GrpcChannel.ForAddress(ToUri(address));
+                    using var call = channel.CreateCallInvoker().AsyncServerStreamingCall(
                         TelemetryStreamMethod, null, new CallOptions(_target.AuthHeaders(), cancellationToken: attempt.Token), []);
                     await foreach (var frame in call.ResponseStream.ReadAllAsync(attempt.Token))
                     {

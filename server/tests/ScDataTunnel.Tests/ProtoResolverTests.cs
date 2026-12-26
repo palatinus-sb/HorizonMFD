@@ -379,4 +379,14 @@ public class ProtoResolverTests
         Assert.Equal("reflection", h.Active.Current.Name);
         Assert.Equal(0, h.Extractions);
     }
+
+    [Fact]
+    public async Task Reextract_that_is_cut_short_does_not_stay_running()
+    {
+        var h = new Harness(TempExe(TimeSpan.FromHours(1)));
+        h.Extract = () => throw new OperationCanceledException();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => h.Resolver.ReextractAsync(TestContext.Current.CancellationToken));
+        Assert.False(h.Resolver.Status.Extracting);
+        Assert.NotNull(h.Resolver.Status.LastError);
+    }
 }

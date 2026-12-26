@@ -117,7 +117,7 @@ public class SettingsTests
     [Fact]
     public void Environment_variables_override_the_file()
     {
-        var env = new Dictionary<string, string?> { ["GRPC_ADDRESS"] = "127.0.0.1:50051", ["HTTP_PORT"] = "8080", ["HTTP_HOST"] = "" };
+        var env = new Dictionary<string, string?> { ["STARMFD_GRPC_ADDRESS"] = "127.0.0.1:50051", ["STARMFD_HTTP_PORT"] = "8080", ["STARMFD_HTTP_HOST"] = "" };
         var settings = SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault);
         Assert.Equal("127.0.0.1:50051", settings.GrpcAddress);
         Assert.Equal(8080, settings.HttpPort);
@@ -159,9 +159,9 @@ public class SettingsTests
     [Fact]
     public void Invalid_numbers_are_rejected()
     {
-        var env = new Dictionary<string, string?> { ["EVENTS_BUFFER"] = "-1" };
+        var env = new Dictionary<string, string?> { ["STARMFD_EVENTS_BUFFER"] = "-1" };
         var ex = Assert.Throws<InvalidOperationException>(() => SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault));
-        Assert.Contains("EVENTS_BUFFER", ex.Message);
+        Assert.Contains("STARMFD_EVENTS_BUFFER", ex.Message);
     }
 
     [Theory]
@@ -171,10 +171,50 @@ public class SettingsTests
     [InlineData("", true)]
     public void Update_checks_can_be_turned_off_from_the_environment(string value, bool expected)
     {
-        var env = new Dictionary<string, string?> { ["CHECK_FOR_UPDATES"] = value };
+        var env = new Dictionary<string, string?> { ["STARMFD_CHECK_FOR_UPDATES"] = value };
         Assert.Equal(expected, SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault).CheckForUpdates);
         Assert.Throws<InvalidOperationException>(() =>
-            SettingsLoader.ApplyEnvironment(new AppSettings(), new Dictionary<string, string?> { ["CHECK_FOR_UPDATES"] = "maybe" }.GetValueOrDefault));
+            SettingsLoader.ApplyEnvironment(new AppSettings(), new Dictionary<string, string?> { ["STARMFD_CHECK_FOR_UPDATES"] = "maybe" }.GetValueOrDefault));
+    }
+
+    [Theory]
+    [InlineData("not an address")]
+    [InlineData("127.0.0.1")]
+    [InlineData("127.0.0.1:99999")]
+    [InlineData("::1:2942")]
+    [InlineData("http://")]
+    [InlineData("ftp://127.0.0.1:21")]
+    public void A_bad_game_address_is_named_instead_of_failing_later(string address)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => SettingsLoader.Validate(new AppSettings { GrpcAddress = address }, "settings.json"));
+        Assert.Contains("grpcAddress", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("auto")]
+    [InlineData("AUTO")]
+    [InlineData("127.0.0.1:2942")]
+    [InlineData("gaming-pc:2942")]
+    [InlineData("[::1]:2942")]
+    [InlineData("http://127.0.0.1:2942")]
+    [InlineData("https://gaming-pc")]
+    public void Good_game_addresses_are_accepted(string address) =>
+        Assert.Equal(address, SettingsLoader.Validate(new AppSettings { GrpcAddress = address }, "settings.json").GrpcAddress);
+
+    [Fact]
+    public void Generic_variable_names_are_not_ours()
+    {
+        var env = new Dictionary<string, string?> { ["HTTP_PORT"] = "8080", ["HTTP_HOST"] = "10.0.0.1", ["EVENTS_BUFFER"] = "-1", ["CHECK_FOR_UPDATES"] = "maybe" };
+        Assert.Equal(new AppSettings().HttpPort, SettingsLoader.ApplyEnvironment(new AppSettings(), env.GetValueOrDefault).HttpPort);
+    }
+
+    [Fact]
+    public void A_version_written_twice_does_not_rerun_the_upgrades()
+    {
+        var dir = NewDir();
+        File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), $$"""{ "httpHost": "127.0.0.1", "settingsVersion": 1, "settingsVersion": {{AppSettings.CurrentVersion}} }""");
+        // An upgrade would open it to the network.
+        Assert.Equal("127.0.0.1", SettingsLoader.Load(dir, NoEnv).HttpHost);
     }
 }
 

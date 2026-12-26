@@ -142,6 +142,9 @@ export function fitBox(viewport: Size, target: LayoutTarget | undefined): Box {
   return { left: Math.round((viewport.width - width) / 2), top: Math.round((viewport.height - height) / 2), width, height };
 }
 
+/** Names that mean a device on older Windows versions, so no file can have them (server: ReservedNames.cs). */
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/;
+
 /** A URL-safe id from a name: "My iPad layout" → "my-ipad-layout". */
 export function slugify(name: string): string {
   const slug = name
@@ -152,7 +155,8 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 56)
     .replace(/-+$/, "");
-  return slug || "layout";
+  if (!slug) return "layout";
+  return RESERVED.test(slug) ? `${slug}-layout` : slug;
 }
 
 /** The first of `base`, `base-2`, `base-3`, … that isn't taken. */

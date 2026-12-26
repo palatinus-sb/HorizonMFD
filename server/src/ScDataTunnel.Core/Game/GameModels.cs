@@ -13,12 +13,18 @@ public sealed record BuildManifest(string? Branch, string? BuildId, string? Chan
         try
         {
             using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true });
-            if (!doc.RootElement.TryGetProperty("Data", out var data) || data.ValueKind != JsonValueKind.Object) return null;
+            if (doc.RootElement.ValueKind != JsonValueKind.Object
+                || !doc.RootElement.TryGetProperty("Data", out var data)
+                || data.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
             string? Get(string name) =>
                 data.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s ? s : null;
             return new BuildManifest(Get("Branch"), Get("BuildId"), Get("RequestedP4ChangeNum"), Get("Version"), Get("Tag"));
         }
-        catch (JsonException)
+        // InvalidOperationException: text that isn't valid Unicode.
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
             return null;
         }
@@ -31,7 +37,7 @@ public sealed record BuildManifest(string? Branch, string? BuildId, string? Chan
         {
             return File.Exists(path) ? Parse(ReadShared(path)) : null;
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }

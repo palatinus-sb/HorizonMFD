@@ -256,12 +256,37 @@ public class UserCfgFileTests
         Assert.Equal("a = 1\r\n", UserCfgFile.Read(dir));
         UserCfgFile.Write(dir, "b = 2\r\n");
         Assert.Equal("b = 2\r\n", File.ReadAllText(Path.Combine(dir, "USER.cfg")));
-        Assert.Single(Directory.GetFiles(dir));
+        Assert.Equal(["USER.cfg", "USER.cfg" + UserCfgFile.BackupSuffix], Directory.GetFiles(dir).Select(Path.GetFileName).Order());
 
         var empty = TempDir.Create();
         Assert.Equal("", UserCfgFile.Read(empty));
         UserCfgFile.Write(empty, "c = 3\r\n");
         Assert.True(File.Exists(Path.Combine(empty, "user.cfg")));
+    }
+
+    [Fact]
+    public void Remove_keeps_a_line_the_user_wrote_after_our_marker()
+    {
+        Assert.Equal("r_DisplayInfo = 2\r\nb = 1\r\n",
+            UserCfgFile.Remove($"{UserCfgFile.Marker}\r\nr_DisplayInfo = 2\r\n{UserCfgFile.LegacyMarker}\r\ngrpc.client.server.port = 2942\r\nb = 1\r\n"));
+    }
+
+    [Fact]
+    public void Keeps_a_copy_of_the_file_before_the_first_change()
+    {
+        var dir = TempDir.Create();
+        var path = Path.Combine(dir, "USER.cfg");
+        File.WriteAllText(path, "a = 1");
+        UserCfgFile.Write(dir, UserCfgFile.Apply("a = 1", 2942, null));
+        UserCfgFile.Write(dir, "b = 2\r\n");
+        Assert.Equal("a = 1", File.ReadAllText(path + UserCfgFile.BackupSuffix));
+
+        // Different from the copy: kept. The same again: not needed any more.
+        UserCfgFile.DropBackup(dir);
+        Assert.True(File.Exists(path + UserCfgFile.BackupSuffix));
+        UserCfgFile.Write(dir, "a = 1\r\n");
+        UserCfgFile.DropBackup(dir);
+        Assert.Equal([path], Directory.GetFiles(dir));
     }
 }
 
@@ -635,6 +660,7 @@ public class SetupFixerTests
         Assert.False(_env.Vars.ContainsKey(SetupChecker.EnvVar));
         Assert.Equal("r_DisplayInfo = 2\r\n", File.ReadAllText(Path.Combine(_live, "user.cfg")));
         Assert.Equal("", File.ReadAllText(Path.Combine(_ptu, "user.cfg")));
+        Assert.Single(Directory.GetFiles(_live));
     }
 
     [Fact]

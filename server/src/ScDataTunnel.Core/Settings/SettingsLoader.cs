@@ -5,10 +5,8 @@ namespace ScDataTunnel.Core.Settings;
 
 /// <summary>
 /// Loads <see cref="AppSettings"/> from <c>settings.json</c> in the app data folder, creating it with
-/// defaults when missing. Environment variables (<c>GRPC_ADDRESS</c>, <c>GAME_CHANNEL</c>,
-/// <c>GAME_DIR</c>, <c>HTTP_HOST</c>, <c>HTTP_PORT</c>, <c>EVENTS_BUFFER</c>, <c>WEB_DIR</c>,
-/// <c>CHECK_FOR_UPDATES</c>)
-/// override the file, for development.
+/// defaults when missing. Environment variables (<see cref="EnvironmentVariables"/>) override the
+/// file, for development.
 /// </summary>
 public static class SettingsLoader
 {
@@ -54,16 +52,20 @@ public static class SettingsLoader
     {
         try
         {
-            var node = System.Text.Json.Nodes.JsonNode.Parse(json, null, new JsonDocumentOptions
+            // Not a JsonNode: that throws for a property written twice, where the settings take the last one.
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions
             {
                 CommentHandling = JsonCommentHandling.Skip,
                 AllowTrailingCommas = true,
             });
-            return node is System.Text.Json.Nodes.JsonObject obj && obj["settingsVersion"] is { } v && v.GetValueKind() == JsonValueKind.Number
-                ? v.GetValue<int>()
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("settingsVersion", out var v)
+                && v.ValueKind == JsonValueKind.Number
+                && v.TryGetInt32(out var version)
+                ? version
                 : 0;
         }
-        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
+        catch (JsonException)
         {
             return 0;
         }
@@ -92,6 +94,7 @@ public static class SettingsLoader
         {
             if (!ok) throw new InvalidOperationException($"Invalid {name} {value} in {path} (expected {expected}).");
         }
+        Check(IsGameAddress(settings.GrpcAddress), "grpcAddress", settings.GrpcAddress, "auto, host:port or an http(s) address");
         Check(settings.HttpPort is >= 1 and <= 65535, "httpPort", settings.HttpPort, "1-65535");
         Check(settings.EventsBuffer >= 0, "eventsBuffer", settings.EventsBuffer, "0 or more");
         foreach (var (channel, mode) in settings.ProtoSources)
@@ -99,6 +102,16 @@ public static class SettingsLoader
             Check(Protos.ProtoSourceModes.TryParse(mode, out _), $"protoSources.{channel}", mode ?? "null", string.Join(", ", Protos.ProtoSourceModes.Names));
         }
         return settings;
+    }
+
+    /// <summary>An address <see cref="Grpc.TelemetryClient"/> can connect to: <c>auto</c>, <c>host:port</c> or an http(s) URL.</summary>
+    internal static bool IsGameAddress(string value)
+    {
+        if (value.Equals(AppSettings.Auto, StringComparison.OrdinalIgnoreCase)) return true;
+        var isUrl = value.Contains("://", StringComparison.Ordinal);
+        return (isUrl || SettingsStore.IsHostAndPort(value))
+            && Uri.TryCreate(isUrl ? value : "http://" + value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
     }
 
     internal static AppSettings LoadOrCreateFile(string path, Action<string>? onMigrated)
@@ -152,17 +165,20 @@ public static class SettingsLoader
         }
     }
 
-    /// <summary>The settings (by their JSON name) that an environment variable overrides, and that variable.</summary>
+    /// <summary>
+    /// The settings (by their JSON name) that an environment variable overrides, and that variable.
+    /// Prefixed, so a generic <c>HTTP_PORT</c> set for another program changes nothing here.
+    /// </summary>
     public static readonly IReadOnlyDictionary<string, string> EnvironmentVariables = new Dictionary<string, string>
     {
-        ["grpcAddress"] = "GRPC_ADDRESS",
-        ["channel"] = "GAME_CHANNEL",
-        ["gameDir"] = "GAME_DIR",
-        ["httpHost"] = "HTTP_HOST",
-        ["httpPort"] = "HTTP_PORT",
-        ["eventsBuffer"] = "EVENTS_BUFFER",
-        ["webDir"] = "WEB_DIR",
-        ["checkForUpdates"] = "CHECK_FOR_UPDATES",
+        ["grpcAddress"] = "STARMFD_GRPC_ADDRESS",
+        ["channel"] = "STARMFD_GAME_CHANNEL",
+        ["gameDir"] = "STARMFD_GAME_DIR",
+        ["httpHost"] = "STARMFD_HTTP_HOST",
+        ["httpPort"] = "STARMFD_HTTP_PORT",
+        ["eventsBuffer"] = "STARMFD_EVENTS_BUFFER",
+        ["webDir"] = "STARMFD_WEB_DIR",
+        ["checkForUpdates"] = "STARMFD_CHECK_FOR_UPDATES",
     };
 
     /// <summary>The settings an environment variable currently overrides: setting name → variable.</summary>
@@ -178,16 +194,19 @@ public static class SettingsLoader
 
     internal static AppSettings ApplyEnvironment(AppSettings settings, Func<string, string?> getEnv)
     {
+        string? Text(string setting) => NonEmpty(getEnv(EnvironmentVariables[setting]));
+        int? Int(string setting) => IntFromEnv(getEnv, EnvironmentVariables[setting]);
+        bool? Bool(string setting) => BoolFromEnv(getEnv, EnvironmentVariables[setting]);
         return settings with
         {
-            GrpcAddress = NonEmpty(getEnv("GRPC_ADDRESS")) ?? settings.GrpcAddress,
-            Channel = NonEmpty(getEnv("GAME_CHANNEL")) ?? settings.Channel,
-            GameDir = NonEmpty(getEnv("GAME_DIR")) ?? settings.GameDir,
-            HttpHost = NonEmpty(getEnv("HTTP_HOST")) ?? settings.HttpHost,
-            HttpPort = IntFromEnv(getEnv, "HTTP_PORT") ?? settings.HttpPort,
-            EventsBuffer = IntFromEnv(getEnv, "EVENTS_BUFFER") ?? settings.EventsBuffer,
-            WebDir = NonEmpty(getEnv("WEB_DIR")) ?? settings.WebDir,
-            CheckForUpdates = BoolFromEnv(getEnv, "CHECK_FOR_UPDATES") ?? settings.CheckForUpdates,
+            GrpcAddress = Text("grpcAddress") ?? settings.GrpcAddress,
+            Channel = Text("channel") ?? settings.Channel,
+            GameDir = Text("gameDir") ?? settings.GameDir,
+            HttpHost = Text("httpHost") ?? settings.HttpHost,
+            HttpPort = Int("httpPort") ?? settings.HttpPort,
+            EventsBuffer = Int("eventsBuffer") ?? settings.EventsBuffer,
+            WebDir = Text("webDir") ?? settings.WebDir,
+            CheckForUpdates = Bool("checkForUpdates") ?? settings.CheckForUpdates,
         };
     }
 

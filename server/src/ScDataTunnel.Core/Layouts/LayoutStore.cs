@@ -86,6 +86,12 @@ public sealed partial class LayoutStore : IDisposable
 
     public static bool IsValidId(string? id) => id is not null && IdPattern().IsMatch(id);
 
+    /// <summary>
+    /// Whether a new layout may have this id. Layouts that have one of these names already keep
+    /// working (they do on current Windows versions).
+    /// </summary>
+    public static bool IsAllowedForNew(string id) => !ReservedNames.Contains(id);
+
     public IReadOnlyList<LayoutSummary> List()
     {
         EnsureInitialized();
@@ -208,12 +214,29 @@ public sealed partial class LayoutStore : IDisposable
             value.TryGetValue<double>(out var d) ? d : value.TryGetValue<int>(out var i) ? i : value.TryGetValue<long>(out var l) ? l : null;
         static int? Px(JsonNode? node) =>
             node is JsonValue value && Number(value) is { } px && px is > 0 and < 100_000 ? (int)Math.Round(px) : null;
-        return Px(obj["width"]) is { } width && Px(obj["height"]) is { } height ? new LayoutTargetSize(width, height) : null;
+        try
+        {
+            return Px(obj["width"]) is { } width && Px(obj["height"]) is { } height ? new LayoutTargetSize(width, height) : null;
+        }
+        catch (ArgumentException)
+        {
+            // A property written twice, see Validate.
+            return null;
+        }
     }
 
     internal static string? Validate(string id, JsonNode? layout)
     {
         if (layout is not JsonObject obj) return "A layout must be a JSON object";
+        try
+        {
+            // Reading any property of a JsonObject throws when one is written twice.
+            _ = obj.Count;
+        }
+        catch (ArgumentException)
+        {
+            return "The layout has the same property twice";
+        }
         if (obj["id"] is not JsonValue idValue || !idValue.TryGetValue<string>(out var bodyId) || bodyId != id)
         {
             return "The layout's \"id\" must match the address";
@@ -292,7 +315,7 @@ public sealed partial class LayoutStore : IDisposable
             });
     }
 
-    private void Flush(string id)
+    internal void Flush(string id)
     {
         if (_pending.TryRemove(id, out var timer)) timer.Dispose();
         string? etag = null;
@@ -300,9 +323,9 @@ public sealed partial class LayoutStore : IDisposable
         {
             if (File.Exists(PathOf(id))) etag = ETagOf(File.ReadAllBytes(PathOf(id)));
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Still being written: the next event reports it.
+            // Still being written: the next event reports it. This runs on a timer, so nothing may escape.
             return;
         }
         Report(new LayoutChange(id, etag, etag is null));
@@ -331,7 +354,11 @@ public sealed partial class LayoutStore : IDisposable
     {
         lock (_lock)
         {
-            if (_initialized) return;
+            if (_initialized)
+            {
+                if (!System.IO.Directory.Exists(_dir)) RecreateFolder();
+                return;
+            }
             _initialized = true;
             if (System.IO.Directory.Exists(_dir)) return;
             try
@@ -359,5 +386,17 @@ public sealed partial class LayoutStore : IDisposable
                 _log?.LogWarning("Could not set up {Dir}: {Error}", _dir, ex.Message);
             }
         }
+    }
+
+    /// <summary>The folder was deleted while the app runs: an empty one, without the samples.</summary>
+    private void RecreateFolder()
+    {
+        System.IO.Directory.CreateDirectory(_dir);
+        _log?.LogWarning("{Dir} was deleted; made an empty one", _dir);
+        // A watcher doesn't survive its folder.
+        if (_watcher is null) return;
+        _watcher.Dispose();
+        _watcher = null;
+        StartWatching();
     }
 }

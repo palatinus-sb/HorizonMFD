@@ -82,6 +82,13 @@ public sealed class DeviceStore : IDisposable
     /// <summary>"Last seen" only needs minute precision.</summary>
     private static readonly TimeSpan LastSeenResolution = TimeSpan.FromMinutes(1);
 
+    /// <summary>Added to the name of a file with broken content, which is kept.</summary>
+    public const string UnreadableSuffix = ".unreadable";
+
+    /// <summary>How long startup waits for a file another program (a virus scanner, a sync tool) has open.</summary>
+    private const int LoadAttempts = 5;
+    private static readonly TimeSpan LoadRetryDelay = TimeSpan.FromMilliseconds(100);
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     private readonly string _path;
@@ -91,6 +98,8 @@ public sealed class DeviceStore : IDisposable
     private readonly Dictionary<string, PairedDevice> _byHash = new(StringComparer.Ordinal);
     private PairingCode? _code;
     private int _failedAttempts;
+    /// <summary>False while <c>devices.json</c> exists but couldn't be read: it must not be overwritten then.</summary>
+    private bool _loaded;
     private bool _lastSeenDirty;
     private DateTimeOffset _lastSave;
 
@@ -100,7 +109,15 @@ public sealed class DeviceStore : IDisposable
         _time = time ?? TimeProvider.System;
         _log = log;
         _lastSave = _time.GetUtcNow();
-        foreach (var device in Load()) _byHash[device.TokenHash] = device;
+        for (var attempt = 1; !TryLoad(); attempt++)
+        {
+            if (attempt == LoadAttempts)
+            {
+                _log?.LogWarning("Could not read {Path}; paired devices can't connect until it can be read", _path);
+                break;
+            }
+            Thread.Sleep(LoadRetryDelay);
+        }
     }
 
     /// <summary>Raised after a device pairs or is revoked.</summary>
@@ -111,7 +128,11 @@ public sealed class DeviceStore : IDisposable
 
     public IReadOnlyList<PairedDevice> List()
     {
-        lock (_lock) return [.. _byHash.Values.OrderBy(d => d.PairedAt)];
+        lock (_lock)
+        {
+            TryLoad();
+            return [.. _byHash.Values.OrderBy(d => d.PairedAt)];
+        }
     }
 
     /// <summary>The code being shown, or null when none is active.</summary>
@@ -178,6 +199,7 @@ public sealed class DeviceStore : IDisposable
         var hash = Hash(token);
         lock (_lock)
         {
+            TryLoad();
             if (!_byHash.TryGetValue(hash, out var device)) return null;
             var now = _time.GetUtcNow();
             if (now - device.LastSeen >= LastSeenResolution)
@@ -252,19 +274,49 @@ public sealed class DeviceStore : IDisposable
         return text.Length > MaxNameLength ? text[..MaxNameLength].TrimEnd() : text;
     }
 
-    private List<PairedDevice> Load()
+    /// <summary>
+    /// Reads the file, until that worked once. Devices paired in the meantime stay. False when it
+    /// exists but can't be read now.
+    /// </summary>
+    private bool TryLoad()
+    {
+        if (_loaded) return true;
+        try
+        {
+            if (File.Exists(_path))
+            {
+                var file = JsonSerializer.Deserialize<DevicesFile>(File.ReadAllText(_path), JsonOptions);
+                foreach (var device in file?.Devices ?? [])
+                {
+                    if (device is { Id.Length: > 0, TokenHash.Length: > 0 }) _byHash.TryAdd(device.TokenHash, device);
+                }
+            }
+            return _loaded = true;
+        }
+        catch (JsonException ex)
+        {
+            // Not fatal: devices pair again. Keep the broken file's content out of the log.
+            _log?.LogWarning("{Path} is broken ({Error}); starting with no paired devices, and keeping it as {Name}",
+                _path, ex.Message, FileName + UnreadableSuffix);
+            return _loaded = TrySetAside();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log?.LogDebug("Could not read {Path}: {Error}", _path, ex.Message);
+            return false;
+        }
+    }
+
+    private bool TrySetAside()
     {
         try
         {
-            if (!File.Exists(_path)) return [];
-            var file = JsonSerializer.Deserialize<DevicesFile>(File.ReadAllText(_path), JsonOptions);
-            return file?.Devices?.Where(d => d is { Id.Length: > 0, TokenHash.Length: > 0 }).ToList() ?? [];
+            File.Move(_path, _path + UnreadableSuffix, overwrite: true);
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Not fatal: devices pair again. Keep the broken file's content out of the log.
-            _log?.LogWarning("Could not read {Path} ({Error}); starting with no paired devices", _path, ex.Message);
-            return [];
+            return false;
         }
     }
 
@@ -272,6 +324,14 @@ public sealed class DeviceStore : IDisposable
     {
         _lastSave = _time.GetUtcNow();
         _lastSeenDirty = false;
+        // Still not readable: keep it, so its devices aren't lost.
+        if (!TryLoad() && !TrySetAside())
+        {
+            _log?.LogWarning("Could not save {Path}: it can't be read or replaced", _path);
+            _lastSeenDirty = true; // Tried again later, and when the app closes.
+            return;
+        }
+        _loaded = true;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

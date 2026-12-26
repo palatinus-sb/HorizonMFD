@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -277,6 +278,45 @@ public sealed class LayoutStoreTests
         await Task.Delay(800, TestContext.Current.CancellationToken);
         Assert.Single(changes);
     }
+
+    [Fact]
+    [SupportedOSPlatform("windows")]
+    public void An_edit_to_a_file_it_may_not_read_is_not_reported()
+    {
+        using var store = NewStore();
+        store.Put("alpha", SampleLayouts.Minimal("alpha"), out _);
+        var changes = new List<LayoutChange>();
+        store.Changed += changes.Add;
+        using (FileFaults.DenyRead(Path.Combine(store.Directory, "alpha.json")))
+        {
+            // Runs on a timer thread: an exception there would end the process.
+            store.Flush("alpha");
+        }
+        Assert.Empty(changes);
+    }
+
+    [Fact]
+    public void A_folder_deleted_while_running_comes_back_empty()
+    {
+        using var store = NewStore();
+        store.Put("alpha", SampleLayouts.Minimal("alpha"), out _);
+        System.IO.Directory.Delete(store.Directory, recursive: true);
+        Assert.Empty(store.List());
+        Assert.Null(store.Put("beta", SampleLayouts.Minimal("beta"), out _));
+        Assert.Equal(["beta"], store.List().Select(l => l.Id));
+    }
+
+    [Fact]
+    public void A_file_with_a_property_written_twice_does_not_hide_the_others()
+    {
+        using var store = NewStore();
+        foreach (var layout in store.List()) store.Delete(layout.Id);
+        store.Put("alpha", SampleLayouts.Minimal("alpha"), out _);
+        File.WriteAllText(Path.Combine(store.Directory, "twice.json"), """{ "id": "twice", "name": "A", "name": "B", "version": 1, "pages": [] }""");
+        File.WriteAllText(Path.Combine(store.Directory, "target.json"),
+            """{ "id": "target", "name": "T", "version": 1, "pages": [], "target": { "width": 1, "width": 2, "height": 3 } }""");
+        Assert.Equal(["target", "alpha"], store.List().Select(l => l.Id));
+    }
 }
 
 public sealed class LayoutEndpointTests : IAsyncLifetime
@@ -424,5 +464,39 @@ public sealed class LayoutEndpointTests : IAsyncLifetime
         var response = await _t.Http.GetAsync(url, Ct);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("<title>app</title>", await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_locked_file_is_an_error_message_not_a_blank_500()
+    {
+        _t.Layouts.Put("alpha", SampleLayouts.Minimal("alpha"), out _);
+        using var held = FileFaults.Lock(Path.Combine(_t.Layouts.Directory, "alpha.json"));
+
+        async Task Check(HttpResponseMessage response)
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+            Assert.Contains("alpha", JsonNode.Parse(await response.Content.ReadAsStringAsync(Ct))!["error"]!.GetValue<string>());
+        }
+        await Check(await _t.Http.GetAsync("/layouts/alpha", Ct));
+        foreach (var method in new[] { HttpMethod.Put, HttpMethod.Delete })
+        {
+            var request = new HttpRequestMessage(method, "/layouts/alpha");
+            request.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+            if (method == HttpMethod.Put) request.Content = JsonContent.Create(SampleLayouts.Minimal("alpha", "New"));
+            await Check(await _t.Http.SendAsync(request, Ct));
+        }
+    }
+
+    [Fact]
+    public async Task New_layouts_cannot_take_a_device_name()
+    {
+        async Task<HttpResponseMessage> Put(string id)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Put, "/layouts/" + id) { Content = JsonContent.Create(SampleLayouts.Minimal(id)) };
+            request.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+            return await _t.Http.SendAsync(request, Ct);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Put("aux")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Put("aux-layout")).StatusCode);
     }
 }

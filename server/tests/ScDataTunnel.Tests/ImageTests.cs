@@ -41,6 +41,10 @@ public sealed class ImageStoreTests
     [InlineData("C:\\icons\\Quantum_Drive (2).svg", "quantum-drive-2")]
     [InlineData("ÄÖÜ.png", "image")]
     [InlineData(null, "image")]
+    [InlineData("CON.png", "con-image")]
+    [InlineData("com1.png", "com1-image")]
+    [InlineData("com10.png", "com10")]
+    [InlineData("console.png", "console")]
     public void Makes_safe_names(string? fileName, string stem) => Assert.Equal(stem, ImageStore.StemOf(fileName));
 
     [Fact]

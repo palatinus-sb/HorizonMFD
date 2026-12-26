@@ -18,9 +18,7 @@ public sealed class TelemetryBroadcaster(
     ViewerConnections connections,
     ILogger<TelemetryBroadcaster>? log = null) : BackgroundService
 {
-    private readonly Lock _gate = new();
-    private readonly HashSet<string> _pendingSections = new(StringComparer.Ordinal);
-    private readonly List<BufferedEvent> _pendingEvents = [];
+    private readonly PendingChanges _pending = new();
     private readonly SemaphoreSlim _signal = new(0, 1);
     private int _signaled;
     private int _dataDue;
@@ -43,15 +41,7 @@ public sealed class TelemetryBroadcaster(
                     var sinceFlush = DateTimeOffset.UtcNow - lastFlush;
                     if (sinceFlush < SseEndpoint.FlushInterval) await Task.Delay(SseEndpoint.FlushInterval - sinceFlush, ct);
                     Interlocked.Exchange(ref _signaled, 0);
-                    string[] names;
-                    BufferedEvent[] events;
-                    lock (_gate)
-                    {
-                        names = [.. _pendingSections];
-                        events = [.. _pendingEvents];
-                        _pendingSections.Clear();
-                        _pendingEvents.Clear();
-                    }
+                    var (names, events) = _pending.Take();
                     var statusDue = Interlocked.Exchange(ref _statusDue, 0) == 1;
                     if (Interlocked.Exchange(ref _dataDue, 0) == 1)
                     {
@@ -85,11 +75,7 @@ public sealed class TelemetryBroadcaster(
 
     private void OnChange(StoreChange change)
     {
-        lock (_gate)
-        {
-            _pendingSections.UnionWith(change.Sections);
-            _pendingEvents.AddRange(change.Events);
-        }
+        _pending.Add(change);
         Interlocked.Exchange(ref _dataDue, 1);
         if (Interlocked.Exchange(ref _signaled, 1) == 0) _signal.Release();
     }

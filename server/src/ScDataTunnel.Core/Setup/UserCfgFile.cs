@@ -33,6 +33,9 @@ public static partial class UserCfgFile
     public const string PortKey = "grpc.client.server.port";
     public const string TelemetryKey = "server.game.telemetry.enabled";
 
+    /// <summary>Added to the file's name for the copy made before this app first changes it.</summary>
+    public const string BackupSuffix = ".before-starmfd";
+
     public static UserCfgState Check(string text, int? requiredPort)
     {
         int? port = null;
@@ -77,11 +80,14 @@ public static partial class UserCfgFile
         return string.Join(newline, lines) + newline;
     }
 
-    /// <summary>Removes every line this app added (marker plus the line after it).</summary>
+    /// <summary>
+    /// Removes every line this app added: our markers, and the line after each when it sets one of
+    /// our keys. Another line there is one the user wrote.
+    /// </summary>
     public static string Remove(string text)
     {
         var lines = SplitLines(text);
-        var kept = RemoveOurs(lines, key: null);
+        var kept = RemoveOurs(lines, PortKey, TelemetryKey).Where(line => !IsMarker(line)).ToList();
         if (kept.Count == lines.Count) return text;
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         return kept.Count == 0 ? "" : string.Join(newline, kept) + newline;
@@ -106,9 +112,24 @@ public static partial class UserCfgFile
     /// <summary>Contents of the channel's <c>user.cfg</c>; empty when there is none.</summary>
     public static string Read(string channelDir) => Find(channelDir) is { } path ? BuildManifest.ReadShared(path) : "";
 
-    /// <summary>Writes the channel's <c>user.cfg</c> (the existing file, else a new <c>user.cfg</c>).</summary>
-    public static void Write(string channelDir, string text) =>
-        Settings.AtomicFile.WriteAllText(Find(channelDir) ?? Path.Combine(channelDir, "user.cfg"), text);
+    /// <summary>
+    /// Writes the channel's <c>user.cfg</c> (the existing file, else a new <c>user.cfg</c>). The file
+    /// is copied before the first change, since it holds the user's own game settings.
+    /// </summary>
+    public static void Write(string channelDir, string text)
+    {
+        var existing = Find(channelDir);
+        if (existing is not null && !File.Exists(existing + BackupSuffix)) File.Copy(existing, existing + BackupSuffix);
+        Settings.AtomicFile.WriteAllText(existing ?? Path.Combine(channelDir, "user.cfg"), text);
+    }
+
+    /// <summary>Deletes the copy <see cref="Write"/> made once the file says the same again.</summary>
+    public static void DropBackup(string channelDir)
+    {
+        if (Find(channelDir) is not { } path || !File.Exists(path + BackupSuffix)) return;
+        // The last line may have got a newline.
+        if (File.ReadAllText(path).TrimEnd() == File.ReadAllText(path + BackupSuffix).TrimEnd()) File.Delete(path + BackupSuffix);
+    }
 
     private static IEnumerable<(string Key, string Value, bool Ours)> Entries(string text)
     {
@@ -121,23 +142,17 @@ public static partial class UserCfgFile
         }
     }
 
-    /// <summary>Drops marker lines and the line after each, when that line sets <paramref name="key"/> (or any key when null).</summary>
-    private static List<string> RemoveOurs(List<string> lines, string? key)
+    /// <summary>Drops the marker lines whose next line sets one of <paramref name="keys"/>, and that line.</summary>
+    private static List<string> RemoveOurs(List<string> lines, params string[] keys)
     {
         var result = new List<string>(lines.Count);
         for (var i = 0; i < lines.Count; i++)
         {
-            if (IsMarker(lines[i]) && i + 1 < lines.Count)
+            if (IsMarker(lines[i]) && i + 1 < lines.Count
+                && EntryRegex().Match(StripComment(lines[i + 1])) is { Success: true } match
+                && keys.Contains(match.Groups[1].Value, StringComparer.OrdinalIgnoreCase))
             {
-                var match = EntryRegex().Match(StripComment(lines[i + 1]));
-                if (key is null || (match.Success && match.Groups[1].Value.Equals(key, StringComparison.OrdinalIgnoreCase)))
-                {
-                    i++;
-                    continue;
-                }
-            }
-            else if (IsMarker(lines[i]) && key is null)
-            {
+                i++;
                 continue;
             }
             result.Add(lines[i]);

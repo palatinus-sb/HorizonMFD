@@ -198,6 +198,40 @@ public class DeviceStoreTests
     [InlineData(null, "Device")]
     public void Device_names_come_from_the_user_agent(string? userAgent, string expected) =>
         Assert.Equal(expected, DeviceNames.FromUserAgent(userAgent));
+
+    [Fact]
+    public async Task A_file_in_use_at_startup_does_not_cost_the_pairings()
+    {
+        var token = NewStore() is var first ? first.Claim(first.StartPairing().Code, "Phone").Token : null;
+        var path = Path.Combine(_dir, DeviceStore.FileName);
+
+        // Briefly, as while a virus scanner reads it.
+        var held = FileFaults.Lock(path);
+        var release = Task.Run(async () => { await Task.Delay(150); held.Dispose(); }, TestContext.Current.CancellationToken);
+        Assert.NotNull(NewStore().Authenticate(token));
+        await release;
+
+        // Longer than the retries: read later, and a device paired meanwhile is kept as well.
+        DeviceStore late;
+        using (FileFaults.Lock(path)) late = NewStore();
+        var second = late.Claim(late.StartPairing().Code, "Tablet").Token;
+        Assert.NotNull(late.Authenticate(token));
+        var reloaded = NewStore();
+        Assert.NotNull(reloaded.Authenticate(token));
+        Assert.NotNull(reloaded.Authenticate(second));
+    }
+
+    [Fact]
+    public void A_broken_file_is_kept_next_to_the_new_one()
+    {
+        var path = Path.Combine(_dir, DeviceStore.FileName);
+        File.WriteAllText(path, "{ broken");
+        var store = NewStore();
+        Assert.Empty(store.List());
+        store.Claim(store.StartPairing().Code, "Phone");
+        Assert.Equal("{ broken", File.ReadAllText(path + ".unreadable"));
+        Assert.Single(NewStore().List());
+    }
 }
 
 public class DeviceScreenTests

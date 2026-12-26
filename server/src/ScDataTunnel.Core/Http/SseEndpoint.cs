@@ -37,19 +37,13 @@ internal static class SseEndpoint
         response.Headers["X-Accel-Buffering"] = "no";
         ctx.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
 
-        var gate = new object();
-        var pendingSections = new HashSet<string>();
-        var pendingEvents = new List<BufferedEvent>();
+        var pending = new PendingChanges();
         var signal = new SemaphoreSlim(0, 1);
         var signaled = 0;
 
         void OnChange(StoreChange change)
         {
-            lock (gate)
-            {
-                pendingSections.UnionWith(change.Sections);
-                pendingEvents.AddRange(change.Events);
-            }
+            pending.Add(change);
             if (Interlocked.Exchange(ref signaled, 1) == 0) signal.Release();
         }
 
@@ -75,15 +69,7 @@ internal static class SseEndpoint
                     if (sinceFlush < FlushInterval) await Task.Delay(FlushInterval - sinceFlush, ct);
 
                     Interlocked.Exchange(ref signaled, 0);
-                    string[] names;
-                    BufferedEvent[] events;
-                    lock (gate)
-                    {
-                        names = [.. pendingSections];
-                        events = [.. pendingEvents];
-                        pendingSections.Clear();
-                        pendingEvents.Clear();
-                    }
+                    var (names, events) = pending.Take();
                     await Send(response, "update", TelemetryPayloads.Update(store, names, events), ct);
                     lastFlush = DateTimeOffset.UtcNow;
                 }
