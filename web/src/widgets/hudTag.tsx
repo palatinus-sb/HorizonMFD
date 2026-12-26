@@ -1,11 +1,8 @@
 import styled from "@emotion/styled";
-import { themeRef } from "../layout/theme";
 import type { HudTag } from "../layout/types";
-import { PanelSection } from "../editor/controls";
-import { ColorRow, TemplateRow, ValueSection } from "../editor/fields";
 import { Body, fitPx, fitText } from "./parts";
-import { LAMP_COLOR, LampUnlitSection, lampVars, LitSection, resolveLamp, type LampResolved } from "./edgeLamp";
-import { defineKind, LAMP_STATE_LABELS, LAMP_STATES, type EditorProps } from "./kind";
+import { lampVars, resolveLamp, type LampResolved } from "./edgeLamp";
+import { defineKind, LAMP_STATE_LABELS, LAMP_STATES } from "./kind";
 import { boundValue } from "./value";
 
 interface TagResolved extends LampResolved {
@@ -46,28 +43,6 @@ const TagValue = styled.span`
   }
 `;
 
-function HudTagLook({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
-  return (
-    <>
-      <PanelSection>
-        <h3>HUD tag</h3>
-        <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label: label ?? "" }, "label")} placeholder="e.g. ASSIST" ctx={ctx} binding={widget.value} />
-        <ColorRow label="Lit color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
-      </PanelSection>
-      <LampUnlitSection widget={widget} onPatch={onPatch} ctx={ctx} theme={theme} sublabel={false} defaultLabel="Text" defaultColor={themeRef("text")} />
-    </>
-  );
-}
-
-function HudTagData({ widget, ctx, theme, onPatch }: EditorProps<HudTag>) {
-  return (
-    <>
-      <ValueSection title="Value (under the label)" value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} emptyText="No value line" />
-      <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} hint="Optional: the box and value take the lit color." />
-    </>
-  );
-}
-
 /** The game's HUD style: the label in a thin box, the value under it. */
 export const hudTagKind = defineKind<HudTag, TagResolved>({
   kind: "hud-tag",
@@ -91,6 +66,4 @@ export const hudTagKind = defineKind<HudTag, TagResolved>({
       {resolved.value !== undefined && <TagValue>{resolved.value}</TagValue>}
     </TagBody>
   ),
-  LookEditor: HudTagLook,
-  DataEditor: HudTagData,
 });

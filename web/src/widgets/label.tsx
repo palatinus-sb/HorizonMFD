@@ -1,9 +1,7 @@
 import styled from "@emotion/styled";
 import { renderTemplate } from "../layout/template";
 import type { Label } from "../layout/types";
-import { AlignRow, ColorRow, TemplateHint, TemplateRow, VAlignRow, ValueSection } from "../editor/fields";
-import { CheckField, Hint, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { base, defineKind, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText, FLEX_ALIGN, FLEX_VALIGN } from "./parts";
 import { useFitText } from "./useFitText";
 import { boundValue } from "./value";
@@ -14,13 +12,6 @@ import { boundValue } from "./value";
 type Size = NonNullable<Label["size"]>;
 
 const FONT_SIZES: Record<Size, number> = { s: 12, m: 15, l: 20, xl: 28 };
-
-const SIZES: Option<Size>[] = [
-  { value: "s", label: "Small" },
-  { value: "m", label: "Medium" },
-  { value: "l", label: "Large" },
-  { value: "xl", label: "Extra large" },
-];
 
 const Line = styled.div`
   position: absolute;
@@ -70,32 +61,6 @@ function LabelView({ widget, resolved }: RendererProps<Label, LabelResolved>) {
   );
 }
 
-function LabelLook({ widget, ctx, theme, onPatch }: EditorProps<Label>) {
-  return (
-    <PanelSection>
-      <h3>Label</h3>
-      {widget.source ? (
-        <Hint>Shows the value chosen in the Data tab. Remove it there to show a text instead.</Hint>
-      ) : (
-        <>
-          <TemplateRow label="Text" value={widget.text} onChange={(text) => onPatch({ text: text ?? "" }, "text")} placeholder="e.g. FLIGHT" ctx={ctx} />
-          <TemplateHint />
-        </>
-      )}
-      <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />
-      <VAlignRow value={widget.valign} fallback="middle" onChange={(valign) => onPatch({ valign }, "valign")} />
-      <Row label="Size">{(id) => <SelectField id={id} value={widget.size ?? "m"} options={SIZES} onChange={(size) => onPatch({ size: size === "m" ? undefined : size }, "size")} />}</Row>
-      <CheckField checked={widget.wrap ?? false} onChange={(on) => onPatch({ wrap: on || undefined }, "wrap")} label="Wrap text (onto more lines)" />
-      <CheckField checked={widget.fit ?? false} onChange={(on) => onPatch({ fit: on || undefined }, "fit")} label="Shrink to fit (smaller text when it would not fit)" />
-      <ColorRow label="Color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Text" defaultColor="var(--theme-text)" />
-    </PanelSection>
-  );
-}
-
-function LabelData({ widget, ctx, theme, onPatch }: EditorProps<Label>) {
-  return <ValueSection value={widget.source} onChange={(source, field) => onPatch({ source }, field)} ctx={ctx} theme={theme} emptyText="No value: shows the text from the Look tab" />;
-}
-
 /** A text, fixed or from a value: one line, or wrapped; shrunk to fit if asked. */
 export const labelKind = defineKind<Label, LabelResolved>({
   kind: "label",
@@ -113,6 +78,4 @@ export const labelKind = defineKind<Label, LabelResolved>({
     text: w.source ? (boundValue(w.source, ctx)?.text ?? "") : renderTemplate(w.text, ctx),
   }),
   Renderer: LabelView,
-  LookEditor: LabelLook,
-  DataEditor: LabelData,
 });

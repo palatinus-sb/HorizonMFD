@@ -2,22 +2,15 @@ import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
 import { renderTemplate } from "../layout/template";
-import { themeRef } from "../layout/theme";
-import type { Rocker, RockerSwitch, TextAlign, WidgetState } from "../layout/types";
+import type { Rocker, RockerSwitch, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { ActionPanel } from "../editor/ActionPanel";
-import { CheckField, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { AlignRow, ColorRow, PendingField, SteadyField, TemplateRow, StateConditionSection, StateLookSection } from "../editor/fields";
-import { replaceAt } from "../editor/listOps";
-import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, type EditorProps, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
+import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, PROCESSING, STANDBY, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
+import { FLEX_ALIGN } from "./parts";
 
 // The rocker switch: a glowing slot with a rocker in it, a pip
 // that shows the state, and the label engraved under it. A cell holds one or two switches, since
 // one is narrow; each is a control of its own (its own action, states and pending press), told
 // apart by `data-part` on the switch.
-
-const STANDBY = themeRef("standby");
-const PROCESSING = themeRef("processing");
 
 export interface SwitchShown {
   state: WidgetState;
@@ -58,8 +51,6 @@ const pipBlink = keyframes`
 
 /** The slot's width over its height: fixed, so the switch keeps its shape in any cell. */
 const SLOT_ASPECT = 0.48;
-
-const JUSTIFY: Record<TextAlign, string> = { left: "flex-start", center: "center", right: "flex-end" };
 
 /**
  * --room: the width each switch has; --k: a switch's height, the cell's height less the label, or
@@ -164,7 +155,7 @@ const Engraved = styled.span`
 
 function RockerView({ widget, resolved }: RendererProps<Rocker, RockerResolved>) {
   const count = Math.max(1, resolved.switches.length);
-  const align = count === 1 ? JUSTIFY[widget.align ?? "center"] : "space-evenly";
+  const align = count === 1 ? FLEX_ALIGN[widget.align ?? "center"] : "space-evenly";
   const vars = { "--frame": widget.color ?? STANDBY, "--count": count, justifyContent: align } as CSSProperties;
   return (
     <Fit>
@@ -181,114 +172,6 @@ function RockerView({ widget, resolved }: RendererProps<Rocker, RockerResolved>)
         ))}
       </Row2>
     </Fit>
-  );
-}
-
-const COUNTS: Option<"1" | "2">[] = [
-  { value: "1", label: "One switch" },
-  { value: "2", label: "Two switches" },
-];
-
-const switchName = (index: number, count: number) => (count === 1 ? "Switch" : index === 0 ? "Left switch" : "Right switch");
-
-function RockerLook({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
-  const count = widget.switches.length;
-  const setSwitch = (index: number, s: RockerSwitch, field: string) => onPatch({ switches: replaceAt(widget.switches, index, s) }, `switches.${index}.${field}`);
-  const onCount = (value: "1" | "2") => {
-    const n = Number(value);
-    if (n === count) return;
-    onPatch({ switches: n === 1 ? widget.switches.slice(0, 1) : [...widget.switches, { label: "SW2" }] }, "switches.count");
-  };
-  return (
-    <>
-      <PanelSection>
-        <h3>Rocker switch</h3>
-        <Row label="Switches">{(id) => <SelectField id={id} value={String(count) as "1" | "2"} options={COUNTS} onChange={onCount} />}</Row>
-        {count === 1 && <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />}
-        <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-        <ColorRow label="On" value={widget.onColor} onChange={(onColor) => onPatch({ onColor }, "onColor")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-      </PanelSection>
-      {widget.switches.map((s, i) => {
-        const name = switchName(i, count);
-        const set = (patch: Partial<RockerSwitch>, field: string) => setSwitch(i, { ...s, ...patch }, field);
-        return (
-          <div key={i}>
-            <PanelSection>
-              <h3>{name}</h3>
-              <TemplateRow label="Label" value={s.label} onChange={(label) => set({ label: label ?? "" }, "label")} placeholder="e.g. ENG" ctx={ctx} maxLength={8} />
-              <CheckField checked={s.armed ?? false} onChange={(armed) => set({ armed: armed || undefined }, "armed")} label="Pip lit in the frame color in standby" />
-            </PanelSection>
-            <StateLookSection
-              owner={name}
-              name="active"
-              state={s.active}
-              defaultLabel="On"
-              defaultColor={widget.onColor ?? STANDBY}
-              ctx={ctx}
-              theme={theme}
-              onChange={(active, field) => set({ active }, `active.${field}`)}
-              sublabel={false}
-            />
-            <StateLookSection
-              owner={name}
-              name="processing"
-              state={s.processing}
-              defaultLabel="Processing"
-              defaultColor={PROCESSING}
-              ctx={ctx}
-              theme={theme}
-              onChange={(processing, field) => set({ processing }, `processing.${field}`)}
-              sublabel={false}
-            />
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-/** Each switch's conditions and pending time. */
-function RockerData({ widget, ctx, onPatch }: EditorProps<Rocker>) {
-  const count = widget.switches.length;
-  return (
-    <>
-      {widget.switches.map((s, i) => {
-        const name = count > 1 ? switchName(i, count) : undefined;
-        const set = (patch: Partial<RockerSwitch>, field: string) => onPatch({ switches: replaceAt(widget.switches, i, { ...s, ...patch }) }, `switches.${i}.${field}`);
-        return (
-          <div key={i}>
-            <StateConditionSection owner={name} name="active" hint="Lights the pip and flips the rocker, e.g. the engines on." state={s.active} ctx={ctx} onChange={(active, field) => set({ active }, `active.${field}`)} />
-            <StateConditionSection owner={name} name="processing" hint="Checked first; blinks the pip (unless steady)." state={s.processing} ctx={ctx} onChange={(processing, field) => set({ processing }, `processing.${field}`)} />
-            <PendingField value={s.pendingTimeoutMs} onChange={(pendingTimeoutMs) => set({ pendingTimeoutMs }, "pendingTimeoutMs")} />
-            <PanelSection>
-              <SteadyField value={s.steadyProcessing} onChange={(steadyProcessing) => set({ steadyProcessing }, "steadyProcessing")} />
-            </PanelSection>
-          </div>
-        );
-      })}
-    </>
-  );
-}
-
-/** Each switch's action, in the Action tab. */
-function RockerActions({ widget, onPatch }: EditorProps<Rocker>) {
-  const count = widget.switches.length;
-  return (
-    <>
-      {widget.switches.map((s, i) => (
-        <div key={i}>
-          {count > 1 && (
-            <PanelSection>
-              <h3>{switchName(i, count)}</h3>
-            </PanelSection>
-          )}
-          <ActionPanel
-            action={s.action}
-            onPatch={({ action }, field) => onPatch({ switches: replaceAt(widget.switches, i, { ...s, action }) }, `switches.${i}.${field}`)}
-          />
-        </div>
-      ))}
-    </>
   );
 }
 
@@ -310,9 +193,6 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
     return { ...base(state, o), switches };
   },
   Renderer: RockerView,
-  LookEditor: RockerLook,
-  DataEditor: RockerData,
-  ActionEditor: RockerActions,
   states: CONTROL_STATES,
   control: true,
   actionOf: (w, part) => w.switches[part]?.action,

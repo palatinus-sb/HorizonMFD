@@ -1,19 +1,14 @@
 import styled from "@emotion/styled";
-import { iconGlyph, iconImage } from "../layout/icons";
+import { iconGlyph, iconImages } from "../layout/icons";
 import { severityOf, type Severity } from "../layout/severity";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
-import type { DataBinding, Vital, VitalIndicator } from "../layout/types";
+import type { Vital, VitalIndicator } from "../layout/types";
 import { toNumber } from "../layout/values";
-import { CheckField, Hint, PanelSection, Row, SelectField, type Option } from "../editor/controls";
-import { ColorRow, TemplateRow, ValueSection } from "../editor/fields";
-import { fieldAt } from "../editor/schema";
-import { useSchema } from "../editor/useServerData";
-import { IconField } from "../editor/IconField";
 import { hasLevel } from "./glyphs";
-import { Art, forcedSeverity, hasIcon, upgradeGlyph, SEVERITY_DEFAULTS, SEVERITY_STATE, SEVERITY_STATE_LABELS, SEVERITY_STATES, ThresholdSection } from "./indicator";
-import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
-import { fitPx, fitText } from "./parts";
+import { forcedSeverity, upgradeGlyph, SEVERITY_DEFAULTS, SEVERITY_STATE, SEVERITY_STATE_LABELS, SEVERITY_STATES } from "./indicator";
+import { base, defineKind, type RendererProps, type Resolved } from "./kind";
+import { Art, fitPx, fitText, hasIcon } from "./parts";
 import { Rings } from "./ring";
 import { useThrottled } from "./useThrottled";
 import { boundValue } from "./value";
@@ -198,80 +193,13 @@ function VitalView({ widget, resolved }: RendererProps<Vital, VitalResolved>) {
 }
 
 /** The indicator it draws: the gauge in the icon only while the icon has one, else none. */
-function indicatorOf(w: Vital): VitalIndicator | undefined {
+export function indicatorOf(w: Vital): VitalIndicator | undefined {
   return w.indicator === "glyph" && !hasLevel(iconGlyph(w.icon)) ? undefined : w.indicator;
 }
 
 /** The indicator on the tile: none without a range to fill (a yes/no value). */
 function drawnIndicator(w: Vital): VitalIndicator | undefined {
   return w.value?.range ? indicatorOf(w) : undefined;
-}
-
-/** Whether the value is a yes/no field, which has no range. */
-function useIsBoolean(value: DataBinding | undefined): boolean {
-  const { data: schema } = useSchema();
-  return value !== undefined && schema !== null && fieldAt(schema, value.section, value.path)?.kind === "boolean";
-}
-
-type IndicatorChoice = VitalIndicator | "none";
-
-const INDICATORS: Option<IndicatorChoice>[] = [
-  { value: "none", label: "None" },
-  { value: "arc", label: "Semi-circle (gauge)" },
-  { value: "circle", label: "Full circle" },
-  { value: "bar", label: "Bar on the right" },
-  { value: "glyph", label: "Thermometer in the icon" },
-];
-
-function VitalLook({ widget, ctx, theme, onPatch }: EditorProps<Vital>) {
-  // The icon's own gauge only for icons that have one (the thermometers).
-  const options = hasLevel(iconGlyph(widget.icon)) ? INDICATORS : INDICATORS.filter((o) => o.value !== "glyph");
-  const isBoolean = useIsBoolean(widget.value);
-  const onIndicator = (choice: IndicatorChoice) => {
-    const indicator = choice === "none" ? undefined : choice;
-    // It needs a range to fill: a number without one gets the range the Data tab shows for it.
-    const { value } = widget;
-    onPatch(indicator && value && !value.range && !isBoolean ? { indicator, value: { ...value, range: { min: 0, max: 100 } } } : { indicator }, "indicator");
-  };
-  return (
-    <>
-      <PanelSection>
-        <h3>Vital</h3>
-        <Row label="Indicator">{(id) => <SelectField id={id} value={indicatorOf(widget) ?? "none"} options={options} onChange={onIndicator} />}</Row>
-        <Hint>{isBoolean ? "A yes/no value has no range, so no indicator shows." : "Shows where the value sits in its range (Data tab)."}</Hint>
-        <CheckField checked={widget.valueInside ?? false} onChange={(on) => onPatch({ valueInside: on || undefined }, "valueInside")} label="Value inside the icon (e.g. a badge's number)" />
-        <TemplateRow label="Value line" value={widget.label} onChange={(label) => onPatch({ label }, "label")} placeholder="{value}" ctx={ctx} binding={widget.value} />
-        <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="optional, e.g. HEALTH" ctx={ctx} binding={widget.value} />
-        <CheckField checked={widget.showSublabel !== false} onChange={(on) => onPatch({ showSublabel: on ? undefined : false }, "showSublabel")} label="Show the second line" />
-        <CheckField checked={widget.plate ?? false} onChange={(on) => onPatch({ plate: on || undefined }, "plate")} label="Background plate" />
-        <Hint>Critical fills the tile red either way.</Hint>
-      </PanelSection>
-      <PanelSection>
-        <h3>Colors</h3>
-        <ColorRow label="Normal" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Text" defaultColor={themeRef("text")} />
-        <ColorRow label="Caution" value={widget.cautionColor} onChange={(cautionColor) => onPatch({ cautionColor }, "cautionColor")} theme={theme} defaultLabel="Processing" defaultColor={SEVERITY_DEFAULTS.caution} />
-        <ColorRow label="Warning" value={widget.warningColor} onChange={(warningColor) => onPatch({ warningColor }, "warningColor")} theme={theme} defaultLabel="Not sent" defaultColor={SEVERITY_DEFAULTS.warning} />
-        <ColorRow label="Critical fill" value={widget.criticalColor} onChange={(criticalColor) => onPatch({ criticalColor }, "criticalColor")} theme={theme} defaultLabel="Warning color" defaultColor={widget.warningColor ?? SEVERITY_DEFAULTS.warning} />
-      </PanelSection>
-      <PanelSection>
-        <h3>Icon</h3>
-        <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
-      </PanelSection>
-    </>
-  );
-}
-
-function VitalData({ widget, ctx, theme, onPatch }: EditorProps<Vital>) {
-  const isBoolean = useIsBoolean(widget.value);
-  const hint = isBoolean
-    ? "This field is yes or no: yes counts as 1 and no as 0, so “Warning below 1” warns on no and “Warning above 0” on yes."
-    : "In the game's units, before scale (like the range). The worst level is checked first; empty limits are off.";
-  return (
-    <>
-      <ValueSection value={widget.value} onChange={(value, field) => onPatch({ value }, field)} ctx={ctx} theme={theme} ranged booleans zoned={false} />
-      <ThresholdSection value={widget} onPatch={(patch, field) => onPatch(patch, field)} hint={hint} />
-    </>
-  );
 }
 
 /** Older shapes: the separate glyph field (upgradeGlyph), and `ring: true` before the indicator styles (the arc). */
@@ -317,11 +245,6 @@ export const vitalKind = defineKind<Vital, VitalResolved>({
   states: SEVERITY_STATES,
   stateLabels: SEVERITY_STATE_LABELS,
   Renderer: VitalView,
-  LookEditor: VitalLook,
-  DataEditor: VitalData,
-  images: (w) => {
-    const image = iconImage(w.icon);
-    return image ? [image] : [];
-  },
+  images: iconImages,
   upgrade,
 });

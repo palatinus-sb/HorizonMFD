@@ -5,6 +5,13 @@ import tseslint from "typescript-eslint";
 // typescript-eslint can't use TypeScript 7 yet, so "typescript" in package.json is Microsoft's
 // TypeScript 6 package for tools like it, and `tsc` comes from "@typescript/native" (7).
 export default defineConfig(globalIgnores(["dist/", "server/", "docs/"]), {
+  // Phones that only show layouts don't download the editor: only App.tsx loads it, with import(), when it's opened.
+  files: ["web/src/**/*.{ts,tsx}"],
+  ignores: ["web/src/editor/**"],
+  rules: {
+    "no-restricted-imports": ["error", { patterns: [{ regex: "/editor(/|$)", message: "Phones would download the editor with this. Move what's shared to layout/, widgets/ or components/." }] }],
+  },
+}, {
   files: ["web/src/**/*.{ts,tsx}"],
   extends: [tseslint.configs.recommended, reactHooks.configs.flat["recommended-latest"]],
   languageOptions: { parserOptions: { project: "./web/tsconfig.json", tsconfigRootDir: import.meta.dirname } },

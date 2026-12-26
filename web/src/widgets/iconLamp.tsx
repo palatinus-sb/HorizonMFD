@@ -1,13 +1,9 @@
 import styled from "@emotion/styled";
-import { iconImage } from "../layout/icons";
-import { themeRef } from "../layout/theme";
+import { iconImages } from "../layout/icons";
 import type { IconLamp } from "../layout/types";
-import { PanelSection } from "../editor/controls";
-import { ColorRow, TemplateRow } from "../editor/fields";
-import { IconField } from "../editor/IconField";
 import { Body, Icon, Main, Sub } from "./parts";
-import { glow, LAMP_COLOR, LampUnlitSection, lampVars, LitSection, resolveLamp, type LampResolved } from "./edgeLamp";
-import { defineKind, LAMP_STATE_LABELS, LAMP_STATES, type EditorProps } from "./kind";
+import { glow, lampVars, resolveLamp, type LampResolved } from "./edgeLamp";
+import { defineKind, LAMP_STATE_LABELS, LAMP_STATES } from "./kind";
 
 const IconBody = styled(Body)`
   & img {
@@ -43,25 +39,6 @@ const IconBody = styled(Body)`
   }
 `;
 
-function IconLampLook({ widget, ctx, theme, onPatch }: EditorProps<IconLamp>) {
-  return (
-    <>
-      <PanelSection>
-        <h3>Icon lamp</h3>
-        <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
-        <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label }, "label")} placeholder="optional" ctx={ctx} />
-        <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="optional" ctx={ctx} />
-        <ColorRow label="Lit color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={LAMP_COLOR} />
-      </PanelSection>
-      <LampUnlitSection widget={widget} onPatch={onPatch} ctx={ctx} theme={theme} defaultLabel="Dim text" defaultColor={themeRef("muted")} />
-    </>
-  );
-}
-
-function IconLampData({ widget, ctx, onPatch }: EditorProps<IconLamp>) {
-  return <LitSection value={widget.lit} onChange={(lit) => onPatch({ lit }, "lit")} ctx={ctx} />;
-}
-
 /** An icon: grey and dim when off, in full color with a glow when lit. */
 export const iconLampKind = defineKind<IconLamp, LampResolved>({
   kind: "icon-lamp",
@@ -82,10 +59,5 @@ export const iconLampKind = defineKind<IconLamp, LampResolved>({
       {resolved.sublabel && <Sub>{resolved.sublabel}</Sub>}
     </IconBody>
   ),
-  LookEditor: IconLampLook,
-  DataEditor: IconLampData,
-  images: (w) => {
-    const image = iconImage(w.icon);
-    return image ? [image] : [];
-  },
+  images: iconImages,
 });

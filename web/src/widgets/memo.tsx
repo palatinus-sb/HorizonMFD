@@ -4,11 +4,8 @@ import { MONO_FAMILY } from "../layout/fonts";
 import { renderTemplate } from "../layout/template";
 import type { Memo } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { Hint, PanelSection } from "../editor/controls";
-import { MemoConditionsFields, MemoLinesFields } from "../editor/MemoLinesFields";
-import { AlignRow, VAlignRow } from "../editor/fields";
 import { LAMP_COLOR } from "./edgeLamp";
-import { base, defineKind, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { base, defineKind, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText, FLEX_ALIGN, FLEX_VALIGN } from "./parts";
 
 export interface MemoLineShown {
@@ -55,27 +52,6 @@ const Line = styled.div`
   text-shadow: 0 0 4px color-mix(in srgb, currentColor 50%, transparent);
 `;
 
-function MemoData({ widget, ctx, theme, onPatch }: EditorProps<Memo>) {
-  return <MemoConditionsFields lines={widget.lines} defaultColor={LAMP_COLOR} ctx={ctx} theme={theme} onChange={(lines, field) => onPatch({ lines }, `lines.${field}`)} />;
-}
-
-function MemoLook({ widget, ctx, theme, onPatch }: EditorProps<Memo>) {
-  return (
-    <>
-      <PanelSection>
-        <h3>Memo lines</h3>
-        <Hint>Each line shows while its own condition (Data tab) matches; lines without one always show. Lines that don't show take no space.</Hint>
-      </PanelSection>
-      <MemoLinesFields lines={widget.lines} defaultColor={LAMP_COLOR} ctx={ctx} theme={theme} onChange={(lines, field) => onPatch({ lines }, `lines.${field}`)} />
-      <PanelSection>
-        <h3>Text</h3>
-        <AlignRow value={widget.align} fallback="left" onChange={(align) => onPatch({ align }, "align")} />
-        <VAlignRow value={widget.valign} fallback="middle" onChange={(valign) => onPatch({ valign }, "valign")} />
-      </PanelSection>
-    </>
-  );
-}
-
 function MemoView({ widget, resolved }: RendererProps<Memo, MemoResolved>) {
   const align = widget.align ?? "left";
   return (
@@ -103,6 +79,4 @@ export const memoKind = defineKind<Memo, MemoResolved>({
   name: (w) => w.lines[0]?.text,
   resolve: (w, ctx, o) => ({ ...base("idle", o), lines: memoLines(w, ctx) }),
   Renderer: MemoView,
-  LookEditor: MemoLook,
-  DataEditor: MemoData,
 });

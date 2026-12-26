@@ -16,13 +16,10 @@ const vehicle = (data: Record<string, unknown>, now = NOW): ValueContext => ctxW
 const resolve = (w: Widget, ctx: ValueContext, o = {}) => resolveWidget(w, ctx, o) as any;
 
 describe("the registry", () => {
-  it("gives every kind what the palette, viewer and editor need", () => {
+  it("gives every kind what the palette and viewer need", () => {
     for (const [kind, def] of Object.entries(KINDS)) {
       expect(def.kind).toBe(kind);
       expect(def.Renderer).toBeTypeOf("function");
-      expect(def.LookEditor).toBeTypeOf("function");
-      // Every kind reads something from the game: its value or its conditions.
-      expect(def.DataEditor).toBeTypeOf("function");
       // A new one resolves without telemetry (an LCD's backlight is on without a condition).
       const widget = { id: "w", kind, position, ...def.create() } as Widget;
       expect(kindOf(widget).resolve(widget, vehicle({}), {}).state).toBe(kind === "lcd" ? "active" : "idle");

@@ -1,13 +1,9 @@
 import styled from "@emotion/styled";
-import { iconImage } from "../layout/icons";
+import { iconImages } from "../layout/icons";
 import { renderTemplate } from "../layout/template";
-import { themeRef } from "../layout/theme";
 import type { TouchButton } from "../layout/types";
-import { PanelSection } from "../editor/controls";
-import { ColorRow, PendingField, StateConditionSection, StateLookSection, TemplateHint, TemplateRow } from "../editor/fields";
-import { IconField } from "../editor/IconField";
 import { Body, Icon, Main, Sub } from "./parts";
-import { base, CONTROL_STATES, controlState, defineKind, pendingOn, type EditorProps, type RendererProps, type Resolved } from "./kind";
+import { base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
 
 // The touchscreen button: a rounded, unfilled box with a tinted frame. Held, active and
 // processing light the frame and a second line just inside it, in the state's color.
@@ -17,9 +13,6 @@ export const TOUCH_RADIUS = 8;
 /** px between the outer frame and the inner line. */
 const INNER_INSET = 3;
 const INNER_RADIUS = Math.max(2, TOUCH_RADIUS - TOUCH_BORDER - INNER_INSET);
-
-const STANDBY = themeRef("standby");
-const PROCESSING = themeRef("processing");
 
 interface TouchResolved extends Resolved {
   label: string;
@@ -64,40 +57,6 @@ function TouchView({ resolved }: RendererProps<TouchButton, TouchResolved>) {
   );
 }
 
-function TouchLook({ widget, ctx, theme, onPatch }: EditorProps<TouchButton>) {
-  return (
-    <>
-      <PanelSection>
-        <h3>Touch button</h3>
-        <TemplateRow label="Label" value={widget.label} onChange={(label) => onPatch({ label: label ?? "" }, "label")} placeholder="e.g. GEAR" ctx={ctx} />
-        <TemplateRow label="Second line" value={widget.sublabel} onChange={(sublabel) => onPatch({ sublabel }, "sublabel")} placeholder="e.g. UP" ctx={ctx} />
-        <TemplateHint />
-        <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
-        <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-        <ColorRow label="Held" value={widget.pressedColor} onChange={(pressedColor) => onPatch({ pressedColor }, "pressedColor")} theme={theme} defaultLabel="As the frame" defaultColor={widget.color ?? STANDBY} />
-      </PanelSection>
-      <StateLookSection name="active" state={widget.active} defaultLabel="As standby" defaultColor={widget.color ?? STANDBY} ctx={ctx} theme={theme} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
-      <StateLookSection name="processing" state={widget.processing} defaultLabel="Processing" defaultColor={PROCESSING} ctx={ctx} theme={theme} onChange={(processing, field) => onPatch({ processing }, `processing.${field}`)} />
-    </>
-  );
-}
-
-function TouchData({ widget, ctx, onPatch }: EditorProps<TouchButton>) {
-  return (
-    <>
-      <StateConditionSection name="active" hint="Optional: shows an in-game state, e.g. gear down or lights on." state={widget.active} ctx={ctx} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
-      <StateConditionSection
-        name="processing"
-        hint="Checked first, e.g. the gear moving or the quantum drive spooling."
-        state={widget.processing}
-        ctx={ctx}
-        onChange={(processing, field) => onPatch({ processing }, `processing.${field}`)}
-      />
-      <PendingField value={widget.pendingTimeoutMs} onChange={(pendingTimeoutMs) => onPatch({ pendingTimeoutMs }, "pendingTimeoutMs")} />
-    </>
-  );
-}
-
 /** A touchscreen button that presses keys; it can also show an in-game state (active, processing). */
 export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
   kind: "touch-button",
@@ -124,13 +83,8 @@ export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
     };
   },
   Renderer: TouchView,
-  LookEditor: TouchLook,
-  DataEditor: TouchData,
   states: CONTROL_STATES,
   control: true,
   pending: pendingOn<TouchButton>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
-  images: (w) => {
-    const image = iconImage(w.icon);
-    return image ? [image] : [];
-  },
+  images: iconImages,
 });

@@ -1,10 +1,12 @@
 import type { ComponentType } from "react";
 import { evaluate } from "../layout/conditions";
+import { themeRef } from "../layout/theme";
 import type { Animation, Condition, InputAction, Widget, WidgetOwn, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 
 // What every widget kind provides (one file per kind in this folder, listed in registry.ts), and
-// the state logic the buttons and toggles share.
+// the state logic the buttons and toggles share. Its settings form is in editor/kinds/, so phones,
+// which only show layouts, don't download it.
 
 export type KindGroup = "controls" | "readouts" | "status";
 
@@ -70,14 +72,6 @@ export interface RendererProps<W extends Widget, R extends Resolved> {
   pressed: boolean;
 }
 
-export interface EditorProps<W extends Widget> {
-  widget: W;
-  ctx: ValueContext;
-  theme?: Record<string, string>;
-  /** `field` names what changed, so quick changes to one field are one undo step. */
-  onPatch: (patch: Partial<WidgetOwn<W>>, field: string) => void;
-}
-
 /**
  * A ready-made widget of a kind (a vital tile for health, the crime stat…). A kind with variants is
  * only added by picking one (the editor's variant picker); the widget is a copy, its own from then
@@ -118,10 +112,6 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   name(widget: W): string | undefined;
   resolve(widget: W, ctx: ValueContext, options: ResolveOptions): R;
   Renderer: ComponentType<RendererProps<W, R>>;
-  /** The Look tab: what it shows and how (text, icon, colors, shape, each state's look). */
-  LookEditor: ComponentType<EditorProps<W>>;
-  /** The Data tab: values, formats, ranges, every condition and timing. None: no Data tab. */
-  DataEditor?: ComponentType<EditorProps<W>>;
   /** The states the editor previews; none for kinds that are always idle. */
   states?: readonly WidgetState[];
   /** Names for the states in the editor where the kind means something else by them (a lamp's unlit and lit). */
@@ -146,8 +136,6 @@ export interface KindDef<W extends Widget, R extends Resolved> {
    */
   actionOf?(widget: W, part: number): InputAction | undefined;
   actions?(widget: W): InputAction[];
-  /** The Action tab, for widgets with several actions. */
-  ActionEditor?: ComponentType<EditorProps<W>>;
   /** Brings a saved widget of this kind from an older shape to the current one (normalize.ts). */
   upgrade?(raw: Record<string, unknown>): Record<string, unknown>;
 }
@@ -156,6 +144,10 @@ export interface KindDef<W extends Widget, R extends Resolved> {
 export function defineKind<W extends Widget, R extends Resolved>(def: KindDef<W, R>): KindDef<W, R> {
   return def;
 }
+
+/** A button's colors, idle and while processing, when the widget doesn't set them. */
+export const STANDBY = themeRef("standby");
+export const PROCESSING = themeRef("processing");
 
 /** The states a button with an in-game state previews in the editor. */
 export const CONTROL_STATES: readonly WidgetState[] = ["idle", "pressed", "active", "processing"];

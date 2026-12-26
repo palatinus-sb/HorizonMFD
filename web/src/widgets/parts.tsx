@@ -1,5 +1,5 @@
 import styled from "@emotion/styled";
-import { useState, type SyntheticEvent } from "react";
+import { useState, type ElementType, type SyntheticEvent } from "react";
 import { iconGlyph, iconImage, imageUrl } from "../layout/icons";
 import type { IconRef, TextAlign, VerticalAlign } from "../layout/types";
 import { Glyph, isGlyph } from "./glyphs";
@@ -71,21 +71,46 @@ const IconGlyph = styled.span`
   pointer-events: none;
 `;
 
-/** The icon: a built-in glyph, or an uploaded image (hidden when it can't be loaded, e.g. deleted). */
-export function Icon({ icon }: { icon: IconRef | undefined }) {
+const FillImage = styled.img`
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+`;
+
+interface ArtProps {
+  icon: IconRef | undefined;
+  /** 0–1: fills a glyph that has a gauge in it (glyphs.tsx, hasLevel); others ignore it. */
+  level?: number;
+  /** What draws an uploaded image. */
+  Image?: ElementType;
+}
+
+/** An icon's picture, filling its box: the glyph, or the uploaded image (nothing when it can't be loaded, e.g. deleted). */
+export function Art({ icon, level, Image = FillImage }: ArtProps) {
   const image = iconImage(icon);
   const glyph = iconGlyph(icon);
   const [failed, setFailed] = useState<string | null>(null);
   const onError = (e: SyntheticEvent<HTMLImageElement>) => setFailed(e.currentTarget.dataset.image ?? null);
-  if (isGlyph(glyph)) {
-    return (
-      <IconGlyph data-glyph>
-        <Glyph name={glyph} />
-      </IconGlyph>
-    );
-  }
+  if (isGlyph(glyph)) return <Glyph name={glyph} level={level} />;
   if (!image || failed === image) return null;
-  return <IconImage src={imageUrl(image)} data-image={image} alt="" draggable={false} onError={onError} />;
+  return <Image src={imageUrl(image)} data-image={image} alt="" draggable={false} onError={onError} />;
+}
+
+/** Whether the icon draws anything: a glyph or an uploaded image. */
+export function hasIcon(icon: IconRef | undefined): boolean {
+  return isGlyph(iconGlyph(icon)) || iconImage(icon) !== undefined;
+}
+
+/** The icon above a widget's text lines. */
+export function Icon({ icon }: { icon: IconRef | undefined }) {
+  if (!isGlyph(iconGlyph(icon))) return <Art icon={icon} Image={IconImage} />;
+  return (
+    <IconGlyph data-glyph>
+      <Art icon={icon} />
+    </IconGlyph>
+  );
 }
 
 // ---------- Physical keys ----------

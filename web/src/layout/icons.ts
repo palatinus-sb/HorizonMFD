@@ -14,6 +14,12 @@ export function iconImage(icon: IconRef | undefined | null): string | undefined 
   return undefined;
 }
 
+/** The uploaded images a widget with one icon shows. */
+export function iconImages(widget: { icon?: IconRef }): string[] {
+  const image = iconImage(widget.icon);
+  return image ? [image] : [];
+}
+
 /** The built-in glyph's name, or undefined when the icon is missing, an image, or malformed. Unknown names are the drawing's to skip. */
 export function iconGlyph(icon: IconRef | undefined | null): string | undefined {
   const glyph: unknown = icon && typeof icon === "object" && "glyph" in icon ? icon.glyph : undefined;

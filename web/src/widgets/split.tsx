@@ -5,9 +5,7 @@ import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { Condition, Legend, SplitButton } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { Hint, PanelSection } from "../editor/controls";
-import { LegendDataSection, LegendLookSection } from "../editor/fields";
-import { base, defineKind, litBy, PUSH_STATES, signatureOf, type EditorProps, type PendingPress, type RendererProps, type Resolved } from "./kind";
+import { base, defineKind, litBy, PUSH_STATES, signatureOf, type PendingPress, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
 // The split-legend pushbutton, after the airliner overhead panel: the physical keys' bezel around a
@@ -152,31 +150,6 @@ function SplitView({ widget, resolved, pressed }: RendererProps<SplitButton, Spl
   );
 }
 
-function SplitButtonLook({ widget, ctx, theme, onPatch }: EditorProps<SplitButton>) {
-  return (
-    <>
-      <PanelSection>
-        <h3>Split-legend button</h3>
-        <Hint>Two legends, each a lamp of its own; when each lights or blinks is in the Data tab.</Hint>
-      </PanelSection>
-      <LegendLookSection title="Upper legend" legend={widget.top} defaultLabel="Processing" defaultColor={LEGEND_DEFAULTS.top} ctx={ctx} theme={theme} onChange={(top, field) => onPatch({ top }, `top.${field}`)} />
-      <LegendLookSection title="Lower legend" legend={widget.bottom} defaultLabel="Standby" defaultColor={LEGEND_DEFAULTS.bottom} ctx={ctx} theme={theme} onChange={(bottom, field) => onPatch({ bottom }, `bottom.${field}`)} boxable />
-    </>
-  );
-}
-
-function SplitButtonData({ widget, ctx, onPatch }: EditorProps<SplitButton>) {
-  return (
-    <>
-      <PanelSection>
-        <Hint>Each legend lights while held (if asked), blinks for a while after a press or by a condition, or shines by a condition.</Hint>
-      </PanelSection>
-      <LegendDataSection title="Upper legend" legend={widget.top} ctx={ctx} onChange={(top, field) => onPatch({ top }, `top.${field}`)} />
-      <LegendDataSection title="Lower legend" legend={widget.bottom} ctx={ctx} onChange={(bottom, field) => onPatch({ bottom }, `bottom.${field}`)} />
-    </>
-  );
-}
-
 // ---------- Older shape ----------
 
 interface OldLegend extends Legend {
@@ -237,8 +210,6 @@ export const splitButtonKind = defineKind<SplitButton, SplitResolved>({
     };
   },
   Renderer: SplitView,
-  LookEditor: SplitButtonLook,
-  DataEditor: SplitButtonData,
   states: PUSH_STATES,
   control: true,
   pending: {

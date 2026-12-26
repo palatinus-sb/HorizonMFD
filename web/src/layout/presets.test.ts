@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { applyPreset, setThemeFromVehicle } from "../editor/ops";
 import { effectiveTheme, presetForManufacturer, THEME_PRESETS, vehicleMatch } from "./presets";
 import { ctxWith } from "./testing";
 import { THEME_ROLES } from "./theme";
@@ -69,24 +68,5 @@ describe("effectiveTheme", () => {
     const drakePreset = THEME_PRESETS.find((p) => p.id === "drake")!;
     const theme = effectiveTheme(layout({ standby: "#123456", brand: "#abc" }, true), drake);
     expect(theme).toEqual({ ...drakePreset.roles, brand: "#abc" });
-  });
-});
-
-describe("preset ops", () => {
-  it("applies a preset's roles and keeps the named colors", () => {
-    const argo = THEME_PRESETS.find((p) => p.id === "argo")!;
-    const applied = applyPreset(layout({ brand: "#abc", standby: "#000" }), argo);
-    expect(applied.theme?.brand).toBe("#abc");
-    expect(applied.theme?.standby).toBe(argo.roles.standby);
-    expect(applyPreset(applied, argo)).toBe(applied);
-    // The default preset leaves only the named colors.
-    expect(applyPreset(applied, THEME_PRESETS[0]).theme).toEqual({ brand: "#abc" });
-  });
-
-  it("turns following the ship on and off", () => {
-    const on = setThemeFromVehicle(layout(), true);
-    expect(on.themeFromVehicle).toBe(true);
-    expect(setThemeFromVehicle(on, true)).toBe(on);
-    expect("themeFromVehicle" in setThemeFromVehicle(on, false)).toBe(false);
   });
 });

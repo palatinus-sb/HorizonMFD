@@ -18,6 +18,7 @@ import { MODE_COLORS, type PanelMode } from "./modes";
 import { NamedValuesSection, type NamedValuesEdits } from "./NamedValuesSection";
 import { deleteSelection, duplicateSelected } from "./commands";
 import { deleteGroup, renameWidgetValue, updateWidget } from "./ops";
+import { formOf } from "./kinds/registry";
 import { PagePanel } from "./PagePanel";
 import { PanelHeader, PanelTabs } from "./PanelHeader";
 import { ErrorBoundary } from "../components/ErrorBoundary";
@@ -154,12 +155,11 @@ export function Inspector({ layout, page, ctx }: Props) {
 
   const kind = kindOf(widget);
   const control = isControl(widget);
-  const DataEditor = kind.DataEditor;
+  const form = formOf(widget);
   // Widgets with texts have named values for them (Data tab), even those with nothing else to read.
   const templated = kind.text !== undefined || widget.kind === "lcd";
   // The tab stays as chosen from widget to widget, unless this one doesn't have it.
   const shown: Tab = tab === "action" && !control ? "look" : tab;
-  const LookEditor = kind.LookEditor;
   const theme = effectiveTheme(layout, ctx);
   // Its texts' previews show its own values over the layout's.
   const wctx = withWidgetValues(ctx, widget);
@@ -201,7 +201,7 @@ export function Inspector({ layout, page, ctx }: Props) {
         </ErrorBoundary>
       )}
       <Scroll>
-        {shown === "look" && <LookEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
+        {shown === "look" && <form.Look key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {shown === "look" && kind.text && (
           <PanelSection>
             <h3>Text</h3>
@@ -235,7 +235,7 @@ export function Inspector({ layout, page, ctx }: Props) {
             <Hint>The layout keeps square cells (General: Square buttons). Square keeps this widget square and centered; fill stretches it over its whole area.</Hint>
           </PanelSection>
         )}
-        {shown === "data" && DataEditor && <DataEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
+        {shown === "data" && <form.Data key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {shown === "data" && templated && (
           <NamedValuesSection
             key={`values:${widget.id}`}
@@ -260,9 +260,9 @@ export function Inspector({ layout, page, ctx }: Props) {
             emptyText="Never hidden. Choose a field to hide it when…"
           />
         )}
-        {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
+        {shown === "action" && form.Action && <form.Action key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {/* New controls have no `action` key yet: the panel is where they get one. */}
-        {shown === "action" && !kind.ActionEditor && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
+        {shown === "action" && !form.Action && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
       </Scroll>
     </ModeAside>
   );
