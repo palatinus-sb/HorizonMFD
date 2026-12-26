@@ -52,7 +52,6 @@ const Plate = styled.div`
   border-radius: 6px;
   color: var(--theme-muted);
   text-align: center;
-  text-transform: uppercase;
   letter-spacing: 0.06em;
   line-height: 1.1;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
@@ -138,8 +137,8 @@ export const annunciatorKind = defineKind<Annunciator, AnnunciatorResolved>({
   resolve: (w, ctx, o) => ({
     ...base("idle", o),
     level: annunciatorFor(w.source ? readValue(ctx, w.source).value : undefined),
-    label: renderTemplate(w.label, ctx),
-    sublabel: w.sublabel === undefined ? undefined : renderTemplate(w.sublabel, ctx),
+    label: renderTemplate(w.label, ctx, undefined, true),
+    sublabel: w.sublabel === undefined ? undefined : renderTemplate(w.sublabel, ctx, undefined, true),
   }),
   Renderer: ({ widget, resolved }) => {
     const colors = {

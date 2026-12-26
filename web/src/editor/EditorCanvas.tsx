@@ -1,6 +1,8 @@
 import styled from "@emotion/styled";
+import { EyeInvisibleOutlined } from "@ant-design/icons";
 import { Dropdown } from "antd";
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type MouseEvent, type PointerEvent } from "react";
+import { isWidgetHidden } from "../layout/conditions";
 import { fitBox } from "../layout/fit";
 import { contains, groupOf, isGroupDisabled, widgetsInGroup } from "../layout/groups";
 import type { Resolved } from "../widgets/kind";
@@ -59,6 +61,25 @@ const EditCell = styled(WidgetCell)`
   &[data-dragging="true"] {
     opacity: 0.35;
   }
+  /* Hidden in the viewer right now (hiddenWhen): only its contents fade, not the badge or the handles. */
+  &[data-hidden="true"] > :not([data-hidden-badge], [data-handle]) {
+    opacity: 0.25;
+  }
+`;
+
+/** On a widget the viewer hides right now. */
+const HiddenBadge = styled.span`
+  position: absolute;
+  z-index: 1;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--ant-color-border);
+  border-radius: var(--ant-border-radius-sm);
+  background: var(--ant-color-bg-container);
+  color: var(--ant-color-warning);
+  font-size: 12px;
 `;
 
 const EditGroup = styled(GroupFrame)`
@@ -145,10 +166,12 @@ interface CellProps {
   dim: boolean;
   handles: boolean;
   dragging: boolean;
+  /** The viewer hides it right now (hiddenWhen). */
+  hidden: boolean;
   square: SquareCells | null;
 }
 
-function EditorWidget({ widget, resolved, selected, dim, handles, dragging, square }: CellProps) {
+function EditorWidget({ widget, resolved, selected, dim, handles, dragging, hidden, square }: CellProps) {
   const Renderer = kindOf(widget).Renderer;
   return (
     <EditCell
@@ -161,12 +184,18 @@ function EditorWidget({ widget, resolved, selected, dim, handles, dragging, squa
       data-selected={selected}
       data-dim={dim || undefined}
       data-dragging={dragging || undefined}
+      data-hidden={hidden || undefined}
       style={cellStyle(widget, resolved, square)}
-      aria-label={`${kindOf(widget).label} ${widgetName(widget)}`}
+      aria-label={`${kindOf(widget).label} ${widgetName(widget)}${hidden ? " (hidden now)" : ""}`}
       aria-selected={selected}
       role="option"
     >
       <Renderer widget={widget} resolved={resolved} pressed={false} />
+      {hidden && (
+        <HiddenBadge data-hidden-badge title="Hidden now in the viewer">
+          <EyeInvisibleOutlined />
+        </HiddenBadge>
+      )}
       {handles &&
         HANDLES.map((h) => <HandleDot key={h.key} data-handle={h.key} style={{ left: `${h.left}%`, top: `${h.top}%`, cursor: h.cursor }} aria-hidden />)}
     </EditCell>
@@ -492,6 +521,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
                     dim={dimmed(widget.id)}
                     handles={selected && selectedWidgets.length === 1}
                     dragging={moving.has(widget.id)}
+                    hidden={isWidgetHidden(widget, ctx)}
                     square={square}
                   />
                 );

@@ -219,6 +219,11 @@ export function ConditionSection({ title, hint, value, onChange, ctx, emptyText 
 }
 
 const isNumber = (kind: ValueKind) => kind === "number";
+const isNumberOrBoolean = (kind: ValueKind) => kind === "number" || kind === "boolean";
+
+/** A yes/no value's choices, as ValueFormat.enumLabels names them, and what they show as without a label. */
+const BOOLEAN_VALUES = ["true", "false"];
+const BOOLEAN_NAMES: Record<string, string> = { true: "Yes", false: "No" };
 
 interface ValueSectionProps {
   title?: string;
@@ -228,17 +233,23 @@ interface ValueSectionProps {
   theme?: Record<string, string>;
   /** Bars and gauges: a range and color zones, and only number fields. */
   ranged?: boolean;
+  /** With `ranged`: yes/no fields too, which have no range. */
+  booleans?: boolean;
+  /** With `ranged`: offers color zones. Default true; off for widgets colored another way (a vital's limits). */
+  zoned?: boolean;
   emptyText?: string;
 }
 
 /** The value a widget shows: the field, how it's written and, for bars and gauges, its range and zones. */
-export function ValueSection({ title = "Value", value, onChange, ctx, theme, ranged, emptyText = "Not bound to a field" }: ValueSectionProps) {
+export function ValueSection({ title = "Value", value, onChange, ctx, theme, ranged, booleans, zoned = true, emptyText = "Not bound to a field" }: ValueSectionProps) {
   const { data: schema } = useSchema();
   const kind = value && schema ? fieldAt(schema, value.section, value.path) : undefined;
-  const onRef = (ref: ValueRef | undefined) => {
+  const isBoolean = kind?.kind === "boolean";
+  const onRef = (ref: ValueRef | undefined, node?: FieldNode) => {
     if (!ref) return onChange(undefined, "value");
-    // Keep the format, range and zones when only the field changes.
+    // Keep the format, range and zones when only the field changes; a yes/no field has no range or zones.
     const next: DataBinding = { ...value, ...ref };
+    if (node?.kind === "boolean") return onChange(withPatch(next, { range: undefined, zones: undefined }), "value");
     onChange(ranged && !next.range ? { ...next, range: { min: 0, max: 100 } } : next, "value");
   };
   const patch = (p: Partial<DataBinding>, field: string) => value && onChange(withPatch(value, p), `value.${field}`);
@@ -246,14 +257,14 @@ export function ValueSection({ title = "Value", value, onChange, ctx, theme, ran
     <>
       <PanelSection>
         <h3>{title}</h3>
-        <ValueRefField value={value} onChange={onRef} sections={ctx.sections} accept={ranged ? isNumber : undefined} emptyText={emptyText} />
-        {value && <FormatFields binding={value} enumValues={kind?.enumValues} onPatch={patch} />}
+        <ValueRefField value={value} onChange={onRef} sections={ctx.sections} accept={ranged ? (booleans ? isNumberOrBoolean : isNumber) : undefined} emptyText={emptyText} />
+        {value && <FormatFields binding={value} enumValues={isBoolean ? BOOLEAN_VALUES : kind?.enumValues} onPatch={patch} />}
       </PanelSection>
-      {value && ranged && (
+      {value && ranged && !(booleans && isBoolean) && (
         <PanelSection>
-          <h3>Range and zones</h3>
+          <h3>{zoned ? "Range and zones" : "Range"}</h3>
           {kind && kind.kind !== "number" && <Hint>This field isn't a number.</Hint>}
-          <RangeFields binding={value} ctx={ctx} theme={theme} onPatch={patch} />
+          <RangeFields binding={value} ctx={ctx} theme={theme} onPatch={patch} zoned={zoned} />
         </PanelSection>
       )}
     </>
@@ -290,6 +301,7 @@ export function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
     <>
       <Row label="Decimals">{(id) => <NumberField id={id} value={format.decimals} onChange={onDecimals} min={0} max={6} integer placeholder="as is" />}</Row>
       <Row label="Unit">{(id) => <TextField id={id} value={format.unit} onChange={onUnit} placeholder="e.g. m/s" maxLength={12} />}</Row>
+      <Hint>Written right after the number, as typed. For a gap, start it with a space.</Hint>
       <Row label="Scale">{(id) => <NumberField id={id} value={format.scale} onChange={onScale} placeholder="1 (e.g. 100 for 0–1 → %)" />}</Row>
       <Row label="Show from">{(id) => <NumberField id={id} value={format.showMin} onChange={onShowMin} placeholder="no limit" />}</Row>
       <Row label="Show up to">{(id) => <NumberField id={id} value={format.showMax} onChange={onShowMax} placeholder="no limit" />}</Row>
@@ -302,10 +314,10 @@ export function FormatFields({ binding, enumValues, onPatch }: FormatProps) {
       <Hint>Shown when the value is missing or outside the limits. A single space shows nothing.</Hint>
       {enumValues && enumValues.length > 0 && (
         <>
-          <Hint>Labels for the choices (empty: the name as the game sends it).</Hint>
+          <Hint>{enumValues === BOOLEAN_VALUES ? "Texts for yes and no." : "Labels for the choices (empty: the name as the game sends it)."}</Hint>
           {enumValues.map((v) => (
-            <Row key={v} label={v.replace(/^[A-Z0-9]+(?:_[A-Z0-9]+)*?_(?=[A-Z0-9]+$)/, "")}>
-              {(id) => <Input id={id} type="text" data-value={v} value={format.enumLabels?.[v] ?? ""} onChange={onEnumLabel} placeholder={v} title={v} />}
+            <Row key={v} label={enumValues === BOOLEAN_VALUES ? BOOLEAN_NAMES[v] : v.replace(/^[A-Z0-9]+(?:_[A-Z0-9]+)*?_(?=[A-Z0-9]+$)/, "")}>
+              {(id) => <Input id={id} type="text" data-value={v} value={format.enumLabels?.[v] ?? ""} onChange={onEnumLabel} placeholder={enumValues === BOOLEAN_VALUES ? BOOLEAN_NAMES[v] : v} title={v} />}
             </Row>
           ))}
         </>
@@ -319,9 +331,10 @@ interface RangeProps {
   ctx: ValueContext;
   theme?: Record<string, string>;
   onPatch: (patch: Partial<DataBinding>, field: string) => void;
+  zoned: boolean;
 }
 
-function RangeFields({ binding, ctx, theme, onPatch }: RangeProps) {
+function RangeFields({ binding, ctx, theme, onPatch, zoned }: RangeProps) {
   const range = binding.range ?? { min: 0, max: 100 };
   const maxFromField = typeof range.max === "object";
   const onMin = (min: number | undefined) => onPatch({ range: { ...range, min: min ?? 0 } }, "range.min");
@@ -342,15 +355,19 @@ function RangeFields({ binding, ctx, theme, onPatch }: RangeProps) {
       ) : (
         <Row label="Max">{(id) => <NumberField id={id} value={range.max as number} onChange={onMax} />}</Row>
       )}
-      <Hint>Zones color the widget while the value is in them (raw units, like the range).</Hint>
-      {zones.map((zone, i) => (
-        <ZoneEditor key={i} index={i} zone={zone} zones={zones} theme={theme} onChange={setZones} />
-      ))}
-      <Inline>
-        <PanelButton type="button" onClick={addZone}>
-          Add a zone
-        </PanelButton>
-      </Inline>
+      {zoned && (
+        <>
+          <Hint>Zones color the widget while the value is in them (raw units, like the range).</Hint>
+          {zones.map((zone, i) => (
+            <ZoneEditor key={i} index={i} zone={zone} zones={zones} theme={theme} onChange={setZones} />
+          ))}
+          <Inline>
+            <PanelButton type="button" onClick={addZone}>
+              Add a zone
+            </PanelButton>
+          </Inline>
+        </>
+      )}
     </>
   );
 }

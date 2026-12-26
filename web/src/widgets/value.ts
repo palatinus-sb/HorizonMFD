@@ -14,13 +14,13 @@ export interface BoundValue {
   zoneColor?: string;
 }
 
-/** What a widget's value reads now. Undefined without a binding. */
-export function boundValue(binding: DataBinding | undefined, ctx: ValueContext): BoundValue | undefined {
+/** What a widget's value reads now. Undefined without a binding. `upper`: in capitals, but for the unit (formatValue). */
+export function boundValue(binding: DataBinding | undefined, ctx: ValueContext, upper = false): BoundValue | undefined {
   if (!binding) return undefined;
   const raw = readValue(ctx, binding).value;
   return {
     raw,
-    text: formatValue(raw, binding.format),
+    text: formatValue(raw, binding.format, undefined, upper),
     fraction: binding.range ? fraction(binding, ctx) : undefined,
     zoneColor: zoneColor(binding.zones, toNumber(raw)),
   };

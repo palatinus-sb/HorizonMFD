@@ -49,7 +49,7 @@ function legendPending(legend: Legend, half: Half, pending: PendingPress | undef
  * lights it without blinking.
  */
 export function legendShown(legend: Legend, half: Half, held: boolean, pending: PendingPress | undefined, ctx: ValueContext): LegendShown {
-  const shown = { text: renderTemplate(legend.text, ctx), color: legend.color ?? LEGEND_DEFAULTS[half] };
+  const shown = { text: renderTemplate(legend.text, ctx, undefined, true), color: legend.color ?? LEGEND_DEFAULTS[half] };
   if (held && legend.litWhileHeld) return { ...shown, lit: true, blink: false };
   if (litBy(legend.blinkWhen, ctx)) return { ...shown, lit: true, blink: true };
   if (legendPending(legend, half, pending, ctx)) return { ...shown, lit: true, blink: !legend.pendingSteady };
@@ -94,7 +94,6 @@ const LegendText = styled.span`
   letter-spacing: 0.06em;
   line-height: 1;
   text-align: center;
-  text-transform: uppercase;
   white-space: nowrap;
   transition: color 0.12s, text-shadow 0.12s;
 

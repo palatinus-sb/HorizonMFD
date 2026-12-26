@@ -1,6 +1,7 @@
 import styled from "@emotion/styled";
 import { useRef, type MouseEvent, type PointerEvent } from "react";
 import type { InputDispatcher } from "../hub/InputDispatcher";
+import { isWidgetHidden } from "../layout/conditions";
 import { fitBox, rotateDelta } from "../layout/fit";
 import { groupOf, isGroupDisabled } from "../layout/groups";
 import type { PendingPress } from "../widgets/kind";
@@ -45,7 +46,7 @@ function WidgetView({ widget, ctx, pending, groupDisabled, rejected, square, dis
   const interactive = isControl(widget);
   const { pressed, part, handlers } = usePress(widget, groupDisabled || !interactive, dispatcher, onPress);
   const resolved = resolveWidget(widget, ctx, { pending, groupDisabled, pressed, part });
-  const Renderer = kindOf(widget).Renderer;
+  const { Renderer, pressFeedback = true } = kindOf(widget);
   return (
     <WidgetCell
       data-widget-id={widget.id}
@@ -53,7 +54,7 @@ function WidgetView({ widget, ctx, pending, groupDisabled, rejected, square, dis
       data-kind={widget.kind}
       data-state={resolved.state}
       data-inert={resolved.inert || undefined}
-      data-pressed={pressed}
+      data-pressed={pressed && pressFeedback}
       data-rejected={rejected !== null || undefined}
       data-rejected-tone={rejected ?? undefined}
       data-animation={resolved.animation}
@@ -108,6 +109,9 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, reje
     return group ? (groupStates.get(group.id) ?? false) : false;
   };
 
+  // A hidden widget isn't rendered at all: one held while it hides lets go of its key (usePress).
+  const shown = page.widgets.filter((w) => !isWidgetHidden(w, ctx));
+
   const onPointerDown = (e: PointerEvent) => {
     if ((e.target as Element).closest('[data-interactive="true"]')) return;
     swipe.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
@@ -143,7 +147,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, reje
             ))}
           </Layer>
           <Layer style={gridStyle}>
-            {page.widgets.map((widget) => (
+            {shown.map((widget) => (
               <WidgetView
                 key={widget.id}
                 widget={widget}

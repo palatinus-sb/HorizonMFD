@@ -43,7 +43,7 @@ export function switchShown(s: RockerSwitch, index: number, onColor: string, ctx
   const look = state === "active" ? s.active : state === "processing" ? s.processing : undefined;
   return {
     state,
-    label: renderTemplate(look?.label ?? s.label, ctx),
+    label: renderTemplate(look?.label ?? s.label, ctx, undefined, true),
     color: look?.color ?? (state === "processing" ? PROCESSING : onColor),
     armed: s.armed ?? false,
   };
@@ -158,7 +158,6 @@ const Engraved = styled.span`
   letter-spacing: 0.06em;
   line-height: 1;
   text-overflow: ellipsis;
-  text-transform: uppercase;
   white-space: nowrap;
   text-shadow: 0 1px 0 #000;
 `;

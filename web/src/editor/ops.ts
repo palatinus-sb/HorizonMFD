@@ -5,6 +5,7 @@ import { DEFAULT_THEME, THEME_KEY, THEME_ROLES, customColors, fullTheme, isRole,
 import { cleanFont } from "../layout/fonts";
 import { renamePlaceholders } from "../layout/template";
 import type { Cell, Condition, GridSize, Group, Layout, NamedValue, Page, TextFont, ToggleState, Widget, WidgetKind } from "../layout/types";
+import type { KindVariant } from "../widgets/kind";
 import { KINDS, widgetName } from "../widgets/registry";
 
 // Edits to a layout, as pure functions: each returns a new layout and never changes its input. An
@@ -63,9 +64,10 @@ export function findWidget(layout: Layout, widgetId: string): Widget | undefined
 
 /**
  * Adds a widget of `kind` at `at` (its top-left cell), or in the first free spot of its default
- * size. Null when it doesn't fit.
+ * size, made from `variant` when given (KindVariant), else the kind's own defaults. Null when it
+ * doesn't fit.
  */
-export function addWidget(layout: Layout, pageId: string, kind: WidgetKind, at?: { x: number; y: number }): { layout: Layout; id: string } | null {
+export function addWidget(layout: Layout, pageId: string, kind: WidgetKind, at?: { x: number; y: number }, variant?: KindVariant<Widget>): { layout: Layout; id: string } | null {
   const page = layout.pages.find((p) => p.id === pageId);
   if (!page) return null;
   const def = KINDS[kind];
@@ -76,7 +78,7 @@ export function addWidget(layout: Layout, pageId: string, kind: WidgetKind, at?:
   position ??= firstFree(page, layout.grid, { w: 1, h: 1 }, at);
   if (!position) return null;
   const id = uniqueId(kind, allWidgetIds(layout));
-  const widget = { id, kind, position, ...def.create() } as Widget;
+  const widget = { id, kind, position, ...(variant ?? def).create() } as Widget;
   return { layout: mapPage(layout, pageId, (p) => ({ ...p, widgets: [...p.widgets, widget] })), id };
 }
 

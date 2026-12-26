@@ -89,6 +89,8 @@ interface WidgetBase {
    * lets it fill its area. Default: its kind's (widgets/kind.ts, KindDef.square).
    */
   square?: boolean;
+  /** The viewer doesn't show the widget while this matches (its cells stay empty); the editor marks it. */
+  hiddenWhen?: Condition;
 }
 
 /** Widgets with template text: named values their texts can show as `{name}` (over the layout's). */
@@ -374,7 +376,180 @@ export interface Label extends WidgetBase, Texted {
   fit?: boolean;
 }
 
-export type Widget = TouchButton | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label;
+// ---------- Ship & player indicators ----------
+
+/** A built-in icon (web/src/widgets/glyphs.tsx): a widget icon can be one (IconRef). */
+export type GlyphName =
+  | "heart"
+  | "oxygen"
+  | "lungs"
+  | "hunger"
+  | "thirst"
+  | "body"
+  | "body-temp"
+  | "thermometer"
+  | "radiation"
+  | "pulse"
+  | "pill"
+  | "pressure"
+  | "gravity"
+  | "ship"
+  | "shield"
+  | "quantum"
+  | "badge"
+  | "power-weapons"
+  | "power-thrusters"
+  | "power-shields"
+  | "power-quantum"
+  | "power-radar"
+  | "power-life-support"
+  | "power-coolers"
+  | "power-tractor"
+  | "power-mining"
+  | "power-salvage"
+  | "power-offline"
+  | "mode-gun"
+  | "mode-missile"
+  | "mode-scan"
+  | "mode-flight"
+  | "mode-quantum"
+  | "sig-ir"
+  | "sig-em"
+  | "sig-cs";
+
+/**
+ * When a reading is a caution, a warning or critical: below or above these. The worst is checked
+ * first. In the game's units (before scale), like a range and zones.
+ */
+export interface Thresholds {
+  cautionBelow?: number;
+  warningBelow?: number;
+  criticalBelow?: number;
+  cautionAbove?: number;
+  warningAbove?: number;
+  criticalAbove?: number;
+}
+
+/** The ship's shields: one arc per facing around a ship, each filled by its face's strength. */
+export interface Shield extends WidgetBase, Texted {
+  kind: "shield";
+  /** 1: one ring; 2: front and back; 4: front, back, left and right. */
+  facings: 1 | 2 | 4;
+  /** Each facing's field, in that order (null: none). Default: vehicle › state.shields.faces.N. */
+  faces?: (ValueRef | null)[];
+  /** The faces' range. Default 0–1. */
+  faceRange?: { min: number; max: number };
+  /** The overall number, under the ship. */
+  level?: DataBinding;
+  /** Shows `level`. Default on; stored only as `false`. */
+  showLevel?: boolean;
+  icon?: IconRef;
+  /** A face at strength. Default: the theme's standby color. */
+  color?: string;
+  cautionColor?: string;
+  /** Default: the theme's not-sent color. */
+  warningColor?: string;
+  /** % of the face range: a face below this is a caution, below `warningBelow` a warning. */
+  cautionBelow?: number;
+  warningBelow?: number;
+}
+
+/** A quantum drive's phase as the quantum widget shows it (layout/quantum.ts). */
+export type QuantumPhase = "off" | "idle" | "spooling" | "online" | "calibrating" | "ready" | "traveling" | "cooldown";
+
+/** The quantum drive: spool and calibration on two opposite arcs, then the ETA and distance while traveling. */
+export interface QuantumTravel extends WidgetBase, Texted {
+  kind: "quantum";
+  /** The VehicleQuantumTravel message. Default: vehicle › state.quantum_travel. */
+  source?: ValueRef;
+  /** A title over the ring, e.g. "QT". */
+  label?: string;
+  /** Default on; stored only as `false`. */
+  showDestination?: boolean;
+  /** Default on; stored only as `false`. */
+  showDistance?: boolean;
+  /** Spooling, online and calibrating. Default: the theme's standby color. */
+  alignColor?: string;
+  /** Ready to jump, and the arcs while traveling. Default: the theme's available color. */
+  readyColor?: string;
+  /** The ETA's label and the progress bar. Default: the theme's standby color. */
+  travelColor?: string;
+  /** Default: the theme's not-sent color. */
+  cooldownColor?: string;
+  /** Each phase's text instead of the default (e.g. "CALIBRATING"). */
+  phaseLabels?: Partial<Record<QuantumPhase, string>>;
+}
+
+/** The stats a vital tile has a preset for (web/src/widgets/vitalPresets.ts). */
+export type VitalPreset =
+  | "health"
+  | "oxygen"
+  | "breathable-air"
+  | "hunger"
+  | "thirst"
+  | "body-temperature"
+  | "external-temperature"
+  | "radiation"
+  | "heart-rate"
+  | "intoxication"
+  | "pressure"
+  | "gravity"
+  | "crime-stat";
+
+/**
+ * How a vital tile shows its value's range: an arc open at the bottom, a full circle from the top, a
+ * bar along the right edge, or the gauge drawn in its icon (a thermometer's column).
+ */
+export type VitalIndicator = "arc" | "circle" | "bar" | "glyph";
+
+/** A character stat tile: a glyph (in a ring for values with a range), a value, and caution, warning and critical looks. */
+export interface Vital extends WidgetBase, Texted, Thresholds {
+  kind: "vital";
+  /** The variant it was made from (the editor names it after it); its fields are its own from then on. */
+  preset?: VitalPreset;
+  value?: DataBinding;
+  /** How the value's range shows (unset: not at all). */
+  indicator?: VitalIndicator;
+  icon?: IconRef;
+  /** The big line. Default `{value}`. */
+  label?: string;
+  /** Draws the big line inside the glyph (a badge's number) instead of under it. */
+  valueInside?: boolean;
+  sublabel?: string;
+  /** Shows `sublabel` (e.g. "CRIME"). Default on; stored only as `false`, so the text is kept while hidden. */
+  showSublabel?: boolean;
+  /** Draws the dark plate (fill, frame and shadow) behind it. Default off: the tile sits on the page. Critical fills red either way. */
+  plate?: boolean;
+  /** Default: the theme's text color. */
+  color?: string;
+  /** Default: the theme's processing color. */
+  cautionColor?: string;
+  /** The glyph, ring and text in a warning. Default: the theme's not-sent color. */
+  warningColor?: string;
+  /** The plate's fill when critical. Default: the warning color. */
+  criticalColor?: string;
+}
+
+/** The RSI toggle: a rounded box whose square sits at the left (off color) or, when on, at the right (on color). */
+export interface Toggle extends WidgetBase, Texted, Control, InGameState {
+  kind: "toggle";
+  /** Beside the box. */
+  label?: string;
+  /** On while this matches. */
+  on?: Condition;
+  /** Processing while this matches (checked first): the square pulses in the theme's processing color, on its side. */
+  processing?: Condition;
+  /** Where the label sits, beside the box. Default: right. */
+  labelSide?: "left" | "right" | "above" | "below";
+  /** The label and the box at opposite edges of the cell (space between them) instead of together in the middle. */
+  spread?: boolean;
+  /** The square when on. Default: the theme's text color. */
+  color?: string;
+  /** The square when off. Default: the theme's not-sent color. */
+  offColor?: string;
+}
+
+export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital;
 
 export type WidgetKind = Widget["kind"];
 
@@ -388,10 +563,11 @@ export type VerticalAlign = "top" | "middle" | "bottom";
 export type EdgeSide = "left" | "right" | "top" | "bottom";
 
 /**
- * A widget icon: an image uploaded to the PC, by name
- * (server/src/ScDataTunnel.Core/Layouts/ImageStore.cs). Symbols and emoji go in the text. See icons.ts.
+ * A widget icon: a built-in glyph (web/src/widgets/glyphs.tsx, drawn in the widget's text color),
+ * or an image uploaded to the PC, by name (server/src/ScDataTunnel.Core/Layouts/ImageStore.cs).
+ * Symbols and emoji go in the text. See icons.ts.
  */
-export type IconRef = { image: string };
+export type IconRef = { image: string } | { glyph: GlyphName };
 
 /** A value read from telemetry. */
 export interface ValueRef {
@@ -411,6 +587,7 @@ export interface ValueFormat {
   unit?: string;
   /** Multiply before display, e.g. 100 for 0–1 → %. */
   scale?: number;
+  /** Texts by enum name, or by `true` and `false` for a yes/no value. */
   enumLabels?: Record<string, string>;
   /**
    * Numbers below this show as missing (—), e.g. an altitude that stops meaning much in space. In

@@ -1,4 +1,5 @@
 import { isKind, upgradeWidget } from "../widgets/registry";
+import { isCondition } from "./conditions";
 import { normalizeFont } from "./fonts";
 import { normalizeTheme } from "./theme";
 import { NAMED_VALUE_NAME, RESERVED_NAME } from "./template";
@@ -55,8 +56,8 @@ export function normalizeValues(raw: unknown, where: string, warnings: string[])
 }
 
 /**
- * One widget as it can be used: renamed kinds and older shapes brought up to date, its font and
- * values checked. Null (with a warning) when it has no id or an unknown kind, or was made before
+ * One widget as it can be used: renamed kinds and older shapes brought up to date, its font,
+ * values and hiddenWhen checked. Null (with a warning) when it has no id or an unknown kind, or was made before
  * widget kinds. The position isn't checked here.
  */
 export function normalizeWidget(raw: unknown, where: string, warnings: string[]): Widget | null {
@@ -84,6 +85,11 @@ export function normalizeWidget(raw: unknown, where: string, warnings: string[])
     const values = normalizeValues(next.namedValues, label, warnings);
     const { namedValues: _, ...rest } = next;
     next = (values ? { ...rest, namedValues: values } : rest) as Widget;
+  }
+  if (next.hiddenWhen !== undefined && !isCondition(next.hiddenWhen)) {
+    warnings.push(`${label}: hiddenWhen isn't a condition; ignored.`);
+    const { hiddenWhen: _, ...rest } = next;
+    next = rest as Widget;
   }
   return next;
 }

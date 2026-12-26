@@ -141,7 +141,7 @@ public sealed class LayoutStoreTests
             var list = store.List();
             var sample = Assert.Single(list);
             Assert.Equal("sample-cockpit", sample.Id);
-            Assert.Equal(2, sample.Pages);
+            Assert.Equal(3, sample.Pages);
             Assert.True(store.Delete("sample-cockpit"));
         }
         using var again = NewStore();

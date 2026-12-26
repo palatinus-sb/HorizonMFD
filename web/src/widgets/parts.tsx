@@ -1,7 +1,8 @@
 import styled from "@emotion/styled";
 import { useState, type SyntheticEvent } from "react";
-import { iconImage, imageUrl } from "../layout/icons";
+import { iconGlyph, iconImage, imageUrl } from "../layout/icons";
 import type { IconRef, TextAlign, VerticalAlign } from "../layout/types";
+import { Glyph, isGlyph } from "./glyphs";
 
 // Content pieces the widget looks share: the text lines, the icon, and the physical keys' bezel.
 
@@ -59,11 +60,30 @@ const IconImage = styled.img`
   pointer-events: none;
 `;
 
-/** The icon: an uploaded image (hidden when it can't be loaded, e.g. deleted). */
+/** A built-in glyph as an icon: square, as tall as an image icon may be, in the text color. */
+const IconGlyph = styled.span`
+  display: block;
+  flex: 0 1 auto;
+  height: 45%;
+  max-width: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  pointer-events: none;
+`;
+
+/** The icon: a built-in glyph, or an uploaded image (hidden when it can't be loaded, e.g. deleted). */
 export function Icon({ icon }: { icon: IconRef | undefined }) {
   const image = iconImage(icon);
+  const glyph = iconGlyph(icon);
   const [failed, setFailed] = useState<string | null>(null);
   const onError = (e: SyntheticEvent<HTMLImageElement>) => setFailed(e.currentTarget.dataset.image ?? null);
+  if (isGlyph(glyph)) {
+    return (
+      <IconGlyph data-glyph>
+        <Glyph name={glyph} />
+      </IconGlyph>
+    );
+  }
   if (!image || failed === image) return null;
   return <IconImage src={imageUrl(image)} data-image={image} alt="" draggable={false} onError={onError} />;
 }

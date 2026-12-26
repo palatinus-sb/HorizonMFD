@@ -28,15 +28,15 @@ interface LampFields {
 }
 
 /** A lamp resolved: lit or not (or as previewed), with the text and colors for that. */
-export function resolveLamp(w: LampFields, ctx: ValueContext, o: ResolveOptions, binding?: DataBinding): LampResolved {
+export function resolveLamp(w: LampFields, ctx: ValueContext, o: ResolveOptions, binding?: DataBinding, upper = false): LampResolved {
   const lit = lampLit(() => litBy(w.lit, ctx), o);
   const label = lit ? w.label : (w.unlit?.label ?? w.label);
   const sublabel = lit ? w.sublabel : (w.unlit?.sublabel ?? w.sublabel);
   return {
     ...base(lit ? "active" : "idle", o, { color: w.color ?? LAMP_COLOR }),
     lit,
-    label: label === undefined ? undefined : renderTemplate(label, ctx, binding),
-    sublabel: sublabel === undefined ? undefined : renderTemplate(sublabel, ctx, binding),
+    label: label === undefined ? undefined : renderTemplate(label, ctx, binding, upper),
+    sublabel: sublabel === undefined ? undefined : renderTemplate(sublabel, ctx, binding, upper),
     unlitColor: w.unlit?.color,
   };
 }

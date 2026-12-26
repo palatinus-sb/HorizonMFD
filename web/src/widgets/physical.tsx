@@ -30,7 +30,7 @@ function keyState(w: LitKey | ApKey, ctx: ValueContext, o: Parameters<typeof con
 
 function keyText(w: LitKey | ApKey, look: ToggleState | undefined, ctx: ValueContext) {
   const sublabel = look?.sublabel ?? ("sublabel" in w ? w.sublabel : undefined);
-  return { label: renderTemplate(look?.label ?? w.label, ctx), sublabel: sublabel === undefined ? undefined : renderTemplate(sublabel, ctx) };
+  return { label: renderTemplate(look?.label ?? w.label, ctx, undefined, true), sublabel: sublabel === undefined ? undefined : renderTemplate(sublabel, ctx, undefined, true) };
 }
 
 // ---------- The key: bezel and cap ----------
@@ -51,7 +51,6 @@ const LegendText = styled.span`
   letter-spacing: 0.04em;
   line-height: 1.05;
   text-align: center;
-  text-transform: uppercase;
   white-space: nowrap;
 `;
 

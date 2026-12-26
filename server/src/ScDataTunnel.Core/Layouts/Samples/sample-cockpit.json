@@ -574,6 +574,164 @@
       ]
     },
     {
+      "id": "ship",
+      "name": "Ship",
+      "groups": [
+        {
+          "id": "g-shields",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 5,
+            "h": 3
+          },
+          "title": "SHIELDS",
+          "titlePlacement": "top-left",
+          "frame": "brackets"
+        },
+        {
+          "id": "g-quantum",
+          "position": {
+            "x": 5,
+            "y": 0,
+            "w": 3,
+            "h": 3
+          },
+          "title": "QUANTUM",
+          "titlePlacement": "top-left",
+          "frame": "brackets"
+        }
+      ],
+      "widgets": [
+        {
+          "id": "shield-4",
+          "kind": "shield",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 3
+          },
+          "facings": 4,
+          "icon": {
+            "glyph": "ship"
+          },
+          "level": {
+            "section": "vehicle",
+            "path": "state.shields.level",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            }
+          },
+          "cautionBelow": 50,
+          "warningBelow": 25
+        },
+        {
+          "id": "shield-2",
+          "kind": "shield",
+          "position": {
+            "x": 3,
+            "y": 0,
+            "w": 2,
+            "h": 2
+          },
+          "facings": 2,
+          "icon": {
+            "glyph": "ship"
+          },
+          "showLevel": false,
+          "cautionBelow": 50,
+          "warningBelow": 25
+        },
+        {
+          "id": "ann-shld-ship",
+          "kind": "annunciator",
+          "position": {
+            "x": 3,
+            "y": 2,
+            "w": 2,
+            "h": 1
+          },
+          "label": "SHLD",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.shld"
+          }
+        },
+        {
+          "id": "quantum",
+          "kind": "quantum",
+          "position": {
+            "x": 5,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "label": "QT"
+        },
+        {
+          "id": "qt-fuel",
+          "kind": "gauge",
+          "position": {
+            "x": 5,
+            "y": 2,
+            "w": 3,
+            "h": 1
+          },
+          "label": "QT FUEL",
+          "orientation": "horizontal",
+          "showValue": "label",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.quantum_fuel",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            },
+            "range": {
+              "min": 0,
+              "max": 1
+            }
+          },
+          "pattern": "checker",
+          "marker": true
+        },
+        {
+          "id": "ann-qdrv",
+          "kind": "annunciator",
+          "position": {
+            "x": 0,
+            "y": 4,
+            "w": 2,
+            "h": 1
+          },
+          "label": "QDRV",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.qdrv"
+          }
+        },
+        {
+          "id": "ann-hit",
+          "kind": "annunciator",
+          "position": {
+            "x": 2,
+            "y": 4,
+            "w": 2,
+            "h": 1
+          },
+          "label": "HIT",
+          "source": {
+            "section": "vehicle",
+            "path": "state.annunciators.hit"
+          }
+        }
+      ]
+    },
+    {
       "id": "player",
       "name": "Player",
       "groups": [
@@ -586,6 +744,18 @@
             "h": 3
           },
           "title": "VITALS",
+          "titlePlacement": "top-left",
+          "frame": "brackets"
+        },
+        {
+          "id": "g-suit",
+          "position": {
+            "x": 0,
+            "y": 3,
+            "w": 8,
+            "h": 1
+          },
+          "title": "SUIT",
           "titlePlacement": "top-left",
           "frame": "brackets"
         }
@@ -794,6 +964,257 @@
             },
             "op": "truthy"
           }
+        },
+        {
+          "id": "v-health",
+          "kind": "vital",
+          "position": {
+            "x": 0,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "health",
+          "icon": {
+            "glyph": "heart"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.health.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.health.max"
+              }
+            }
+          },
+          "indicator": "arc",
+          "sublabel": "HEALTH",
+          "cautionBelow": 50,
+          "warningBelow": 25,
+          "criticalBelow": 10
+        },
+        {
+          "id": "v-oxygen",
+          "kind": "vital",
+          "position": {
+            "x": 1,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "oxygen",
+          "icon": {
+            "glyph": "oxygen"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.oxygen.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.oxygen.max"
+              }
+            }
+          },
+          "indicator": "arc",
+          "sublabel": "O₂",
+          "cautionBelow": 30,
+          "warningBelow": 15,
+          "criticalBelow": 5
+        },
+        {
+          "id": "v-hunger",
+          "kind": "vital",
+          "position": {
+            "x": 2,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "hunger",
+          "icon": {
+            "glyph": "hunger"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.hunger.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.hunger.max"
+              }
+            }
+          },
+          "indicator": "arc",
+          "sublabel": "FOOD",
+          "cautionBelow": 30,
+          "warningBelow": 10,
+          "criticalBelow": 3
+        },
+        {
+          "id": "v-thirst",
+          "kind": "vital",
+          "position": {
+            "x": 3,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "thirst",
+          "icon": {
+            "glyph": "thirst"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.thirst.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.thirst.max"
+              }
+            }
+          },
+          "indicator": "arc",
+          "sublabel": "WATER",
+          "cautionBelow": 30,
+          "warningBelow": 10,
+          "criticalBelow": 3
+        },
+        {
+          "id": "v-body-temp",
+          "kind": "vital",
+          "position": {
+            "x": 4,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "body-temperature",
+          "icon": {
+            "glyph": "body-temp"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.body_temperature.current",
+            "format": {
+              "decimals": 1,
+              "unit": "°C"
+            },
+            "range": {
+              "min": 30,
+              "max": 42
+            }
+          },
+          "indicator": "glyph",
+          "sublabel": "BODY TEMP",
+          "cautionBelow": 35,
+          "cautionAbove": 38.5,
+          "warningBelow": 34,
+          "warningAbove": 40,
+          "criticalBelow": 32,
+          "criticalAbove": 41
+        },
+        {
+          "id": "v-ext-temp",
+          "kind": "vital",
+          "position": {
+            "x": 5,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "external-temperature",
+          "icon": {
+            "glyph": "thermometer"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.external_temperature",
+            "format": {
+              "decimals": 0,
+              "unit": "°C"
+            },
+            "range": {
+              "min": -100,
+              "max": 150
+            }
+          },
+          "sublabel": "OUTSIDE",
+          "cautionBelow": -20,
+          "cautionAbove": 50,
+          "warningBelow": -60,
+          "warningAbove": 100,
+          "criticalBelow": -120,
+          "criticalAbove": 200
+        },
+        {
+          "id": "v-radiation",
+          "kind": "vital",
+          "position": {
+            "x": 6,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "radiation",
+          "icon": {
+            "glyph": "radiation"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.ambient_radiation_rate",
+            "format": {
+              "decimals": 0,
+              "unit": "R/s"
+            }
+          },
+          "sublabel": "RADIATION",
+          "cautionAbove": 0,
+          "warningAbove": 125,
+          "criticalAbove": 175
+        },
+        {
+          "id": "v-crime",
+          "kind": "vital",
+          "position": {
+            "x": 7,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "crime-stat",
+          "icon": {
+            "glyph": "badge"
+          },
+          "value": {
+            "section": "actor",
+            "path": "state.crime_stat",
+            "format": {
+              "decimals": 0
+            }
+          },
+          "valueInside": true,
+          "sublabel": "CRIME",
+          "color": "var(--theme-standby)",
+          "cautionAbove": 0,
+          "warningAbove": 2
         }
       ]
     }

@@ -1,4 +1,4 @@
-import type { ColorRule, CompareOp, Condition } from "./types";
+import type { ColorRule, CompareOp, Condition, Widget } from "./types";
 import { readValue, toNumber, type ValueContext } from "./values";
 
 /** What `truthy` conditions and an indicator's lamp count as on. */
@@ -49,6 +49,26 @@ export function evaluate(condition: Condition, ctx: ValueContext): boolean {
   if (condition.op === "falsy") return !truthy(read.value);
   if (!("value" in condition)) return false;
   return compare(read.value, condition.op, condition.value);
+}
+
+const COMPARE_OPS: readonly unknown[] = ["==", "!=", ">", ">=", "<", "<="] satisfies CompareOp[];
+
+/** Whether a hand-written value has a condition's shape all the way down, so `evaluate` can take it. */
+export function isCondition(raw: unknown): raw is Condition {
+  if (!raw || typeof raw !== "object") return false;
+  const c = raw as Record<string, unknown>;
+  if ("all" in c) return Array.isArray(c.all) && c.all.every(isCondition);
+  if ("any" in c) return Array.isArray(c.any) && c.any.every(isCondition);
+  if ("not" in c) return isCondition(c.not);
+  const ref = c.ref as Record<string, unknown> | null | undefined;
+  if (!ref || typeof ref !== "object" || typeof ref.section !== "string" || typeof ref.path !== "string") return false;
+  if (c.op === "truthy" || c.op === "falsy" || c.op === "stale") return true;
+  return COMPARE_OPS.includes(c.op) && ["string", "number", "boolean"].includes(typeof c.value);
+}
+
+/** Whether the viewer leaves the widget out right now (hiddenWhen); never without a condition. */
+export function isWidgetHidden(widget: Pick<Widget, "hiddenWhen">, ctx: ValueContext): boolean {
+  return widget.hiddenWhen !== undefined && evaluate(widget.hiddenWhen, ctx);
 }
 
 /** The color of the first rule whose condition matches (rules without one never do), else undefined. */

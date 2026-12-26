@@ -5,6 +5,7 @@ import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
 import type { Layout, Widget, WidgetState } from "../layout/types";
+import type { ResolveOptions } from "../widgets/kind";
 import type { ValueContext } from "../layout/values";
 import { cellStyle, useElementSize, WidgetCell } from "../viewer/gridParts";
 import { useEditor } from "./store";
@@ -80,12 +81,42 @@ const Frame = styled.div`
 `;
 
 /** The widget's size on its target screen, px (gutters around groups aside). */
-function designSize(layout: Layout, widget: Widget): { width: number; height: number } {
+export function designSize(layout: Layout, widget: Widget): { width: number; height: number } {
   const { columns, rows, gap } = layout.grid;
   const cellW = layout.target ? (layout.target.width - gap * (columns + 1)) / columns : FALLBACK_CELL;
   const cellH = layout.target ? (layout.target.height - gap * (rows + 1)) / rows : FALLBACK_CELL;
   const { w, h } = widget.position;
   return { width: w * cellW + (w - 1) * gap, height: h * cellH + (h - 1) * gap };
+}
+
+interface PreviewProps {
+  widget: Widget;
+  ctx: ValueContext;
+  /** Its size on its screen (designSize): drawn at that size, then scaled. */
+  design: { width: number; height: number };
+  scale: number;
+  options?: ResolveOptions;
+}
+
+/** A widget drawn as the canvas draws it (its cell and renderer) at its design size, scaled down. */
+export function WidgetPreview({ widget, ctx, design, scale, options = {} }: PreviewProps) {
+  const resolved = resolveWidget(widget, ctx, options);
+  const Renderer = kindOf(widget).Renderer;
+  const held = options.forced === "pressed";
+  return (
+    <Frame style={{ width: design.width * scale, height: design.height * scale }} aria-hidden>
+      <WidgetCell
+        data-kind={widget.kind}
+        data-state={resolved.state}
+        data-inert={resolved.inert || undefined}
+        data-pressed={held}
+        data-animation={resolved.animation}
+        style={{ ...cellStyle(widget, resolved), width: design.width, height: design.height, transform: `scale(${scale})` }}
+      >
+        <Renderer widget={widget} resolved={resolved} pressed={held} />
+      </WidgetCell>
+    </Frame>
+  );
 }
 
 interface Props {
@@ -112,28 +143,15 @@ export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
   // The strip's content width (its padding is 12px a side), shared by the tiles.
   const column = (size.width - 24 - GAP * (states.length - 1)) / states.length;
   const scale = Math.min(1, column / design.width, MAX_TILE_HEIGHT / design.height);
-  const Renderer = kindOf(widget).Renderer;
 
   return (
     <Strip ref={ref} style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} role="group" aria-label="The widget in each state (click to show it on the canvas)">
       {size.width > 0 &&
         states.map((state) => {
           const label = kindOf(widget).stateLabels?.[state] ?? STATE_LABELS[state];
-          const resolved = resolveWidget(widget, ctx, { groupDisabled, forced: state });
           return (
             <Tile key={state} type="button" data-state={state} aria-pressed={preview === state} onClick={onPick} title={`Show ${label.toLowerCase()} on the canvas`}>
-              <Frame style={{ width: design.width * scale, height: design.height * scale }} aria-hidden>
-                <WidgetCell
-                  data-kind={widget.kind}
-                  data-state={state}
-                  data-inert={resolved.inert || undefined}
-                  data-pressed={state === "pressed"}
-                  data-animation={resolved.animation}
-                  style={{ ...cellStyle(widget, resolved), width: design.width, height: design.height, transform: `scale(${scale})` }}
-                >
-                  <Renderer widget={widget} resolved={resolved} pressed={state === "pressed"} />
-                </WidgetCell>
-              </Frame>
+              <WidgetPreview widget={widget} ctx={ctx} design={design} scale={scale} options={{ groupDisabled, forced: state }} />
               <span data-live={live === state}>{label}</span>
             </Tile>
           );

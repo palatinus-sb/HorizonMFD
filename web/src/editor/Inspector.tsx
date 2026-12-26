@@ -1,14 +1,16 @@
 import styled from "@emotion/styled";
 import { App } from "antd";
 import { useState, type CSSProperties, type ReactNode } from "react";
+import { isWidgetHidden } from "../layout/conditions";
 import { groupOf, isGroupDisabled } from "../layout/groups";
 import { effectiveTheme } from "../layout/presets";
-import type { InputAction, Layout, Page } from "../layout/types";
+import type { Condition, InputAction, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { isControl, kindKeepsSquare, kindOf, widgetName, withWidgetValues } from "../widgets/registry";
 import { ActionPanel } from "./ActionPanel";
 import { FONT_SIZE, layoutFamilyName } from "../layout/fonts";
 import { Hint, PanelButton, PanelSection, Row, SelectField } from "./controls";
+import { ConditionSection } from "./fields";
 import { FontFields } from "./FontFields";
 import { GroupPanel, MultiPanel } from "./GroupPanel";
 import { LayoutGeneral, LayoutStyle } from "./LayoutPanel";
@@ -154,14 +156,14 @@ export function Inspector({ layout, page, ctx }: Props) {
   const DataEditor = kind.DataEditor;
   // Widgets with texts have named values for them (Data tab), even those with nothing else to read.
   const templated = kind.text !== undefined || widget.kind === "lcd";
-  const hasData = DataEditor !== undefined || templated;
   // The tab stays as chosen from widget to widget, unless this one doesn't have it.
-  const shown: Tab = (tab === "action" && !control) || (tab === "data" && !hasData) ? "look" : tab;
+  const shown: Tab = tab === "action" && !control ? "look" : tab;
   const LookEditor = kind.LookEditor;
   const theme = effectiveTheme(layout, ctx);
   // Its texts' previews show its own values over the layout's.
   const wctx = withWidgetValues(ctx, widget);
   const widgetId = widget.id;
+  const onHiddenWhen = (hiddenWhen: Condition | undefined) => onPatch({ hiddenWhen }, "hiddenWhen");
   const valueEdits: NamedValuesEdits = {
     onChange: (namedValues, field) => onPatch({ namedValues }, field),
     onRename: (from, to, values) =>
@@ -188,7 +190,7 @@ export function Inspector({ layout, page, ctx }: Props) {
         onChange={onTab}
         items={[
           { key: "look", label: "Look" },
-          ...(hasData ? [{ key: "data", label: "Data" }] : []),
+          { key: "data", label: "Data" },
           ...(control ? [{ key: "action", label: "Action" }] : []),
         ]}
       />
@@ -241,6 +243,16 @@ export function Inspector({ layout, page, ctx }: Props) {
               </>
             }
             {...valueEdits}
+          />
+        )}
+        {shown === "data" && (
+          <ConditionSection
+            title="Hidden when"
+            hint={`The viewer leaves this widget out while this matches; its space stays empty. The editor still shows it, faded.${isWidgetHidden(widget, ctx) ? " It is hidden now." : ""}`}
+            value={widget.hiddenWhen}
+            onChange={onHiddenWhen}
+            ctx={ctx}
+            emptyText="Never hidden. Choose a field to hide it when…"
           />
         )}
         {shown === "action" && kind.ActionEditor && <kind.ActionEditor key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}

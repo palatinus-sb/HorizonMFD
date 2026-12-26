@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Layout, TouchButton } from "../layout/types";
+import { kindVariants } from "../widgets/registry";
 import {
   addPage,
   clipOf,
@@ -51,6 +52,14 @@ describe("addWidget", () => {
     expect(findWidget(result.layout, "touch-button")).toEqual({ id: "touch-button", kind: "touch-button", position: { x: 2, y: 0, w: 1, h: 1 }, label: "BUTTON" });
     const again = addWidget(result.layout, "p1", "touch-button")!;
     expect(again.id).toBe("touch-button-2");
+  });
+
+  it("makes the widget from a variant when given one, at the dropped cell", () => {
+    const crime = kindVariants("vital").find((v) => v.id === "crime-stat")!;
+    const result = addWidget(layout(), "p1", "vital", { x: 3, y: 1 }, crime)!;
+    expect(findWidget(result.layout, result.id)).toMatchObject({ kind: "vital", preset: "crime-stat", sublabel: "CRIME", position: { x: 3, y: 1, w: 1, h: 1 } });
+    // Without one, the kind's own defaults.
+    expect(findWidget(addWidget(layout(), "p1", "vital")!.layout, "vital")).toMatchObject({ preset: "health" });
   });
 
   it("goes where it was dropped, or the nearest free spot", () => {

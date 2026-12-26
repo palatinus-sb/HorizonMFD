@@ -188,6 +188,24 @@ describe("normalizeLayout", () => {
     expect(warnings[0]).toContain('"g"');
   });
 
+  it("keeps a widget's hiddenWhen, unless it isn't a condition", () => {
+    const hiddenWhen = { ref: { section: "vehicle", path: "on" }, op: "truthy" };
+    const label = (id: string, x: number, when: unknown) => ({ id, kind: "label", text: id, position: { x, y: 0, w: 1, h: 1 }, hiddenWhen: when });
+    const { layout, warnings } = normalizeLayout({
+      id: "x",
+      version: 2,
+      name: "X",
+      grid: { columns: 6, rows: 1 },
+      pages: [{ widgets: [hiddenWhen, "yes", null, {}, [], { op: "truthy" }].map((when, i) => label(`w${i}`, i, when)) }],
+    });
+    const [good, ...bad] = layout.pages[0].widgets;
+    expect(good.hiddenWhen).toEqual(hiddenWhen);
+    expect(bad).toHaveLength(5);
+    for (const w of bad) expect("hiddenWhen" in w, w.id).toBe(false);
+    expect(warnings).toHaveLength(5);
+    expect(warnings[0]).toContain('"w1"');
+  });
+
   it("always has a page", () => {
     expect(normalizeLayout({ id: "x", version: 1, name: "X", pages: [] }).layout.pages).toHaveLength(1);
   });

@@ -3,7 +3,7 @@ import { normalizeLayout } from "../layout/normalize";
 import sampleText from "../../../server/src/ScDataTunnel.Core/Layouts/Samples/sample-cockpit.json?raw";
 import { ctxWith, NOW } from "../layout/testing";
 import { themeRef } from "../layout/theme";
-import type { Annunciator, ApKey, Condition, EdgeLamp, Gauge, Label, LitKey, Lcd, Memo, Rocker, SplitButton, TouchButton, Widget } from "../layout/types";
+import type { Annunciator, ApKey, Condition, EdgeLamp, Gauge, Label, LitKey, Lcd, Memo, Rocker, SplitButton, Toggle, TouchButton, Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { trackGradient } from "./gauge";
 import { actionOf, isPendingOver, KINDS, kindOf, layoutUsesImage, resolveWidget, startPending, upgradeWidget, widgetActions, widgetName } from "./registry";
@@ -121,6 +121,48 @@ describe("touch buttons with an in-game state", () => {
   });
 });
 
+describe("toggles", () => {
+  const lights: Toggle = { id: "c", kind: "toggle", position, label: "LIGHTS", on: is("lights", "ON"), pendingTimeoutMs: 2000 };
+
+  it("are on by their condition, white when on and red when off", () => {
+    expect(resolve(lights, vehicle({ lights: "ON" }))).toMatchObject({ state: "active", on: true, color: themeRef("text"), label: "LIGHTS" });
+    expect(resolve(lights, vehicle({ lights: "OFF" }))).toMatchObject({ state: "idle", on: false, color: themeRef("rejected") });
+    expect(resolve({ ...lights, color: "#0f0", offColor: "#333" }, vehicle({ lights: "OFF" })).color).toBe("#333");
+  });
+
+  it("look the same while held", () => {
+    const ctx = vehicle({ lights: "ON" });
+    expect(resolve(lights, ctx, { pressed: true })).toEqual(resolve(lights, ctx));
+    expect(KINDS.toggle.states).not.toContain("pressed");
+  });
+
+  it("show processing by their condition, on the side the game says", () => {
+    const gear = { ...lights, processing: is("gear", "MOVING") };
+    // The cell itself never animates: only the square does.
+    expect(resolve(gear, vehicle({ lights: "ON", gear: "MOVING" }))).toMatchObject({ state: "processing", on: true, color: themeRef("processing"), animation: "none" });
+    expect(resolve(gear, vehicle({ lights: "ON", gear: "DOWN" })).state).toBe("active");
+    const pending = startPending(gear, vehicle({ lights: "OFF", gear: "DOWN" }))!;
+    expect(isPendingOver(pending, gear, vehicle({ lights: "OFF", gear: "MOVING" }))).toBe(true);
+  });
+
+  it("show processing after a press until the game changes or the timeout", () => {
+    const pending = startPending(lights, vehicle({ lights: "OFF" }))!;
+    expect(resolve(lights, vehicle({ lights: "OFF" }), { pending })).toMatchObject({ state: "processing", on: false, color: themeRef("processing") });
+    expect(isPendingOver(pending, lights, vehicle({ lights: "ON" }))).toBe(true);
+    expect(isPendingOver(pending, lights, vehicle({ lights: "OFF" }, NOW + 2000))).toBe(true);
+  });
+
+  it("show the editor's previewed state", () => {
+    expect(resolve(lights, vehicle({ lights: "OFF" }), { forced: "active" }).on).toBe(true);
+    expect(resolve(lights, vehicle({ lights: "ON" }), { forced: "idle" }).on).toBe(false);
+  });
+
+  it("send their action", () => {
+    const action = { kind: "tap" as const, keys: { modifiers: [], key: "l" } };
+    expect(actionOf({ ...lights, action })).toEqual(action);
+  });
+});
+
 describe("split-legend pushbuttons", () => {
   const qt: SplitButton = {
     id: "qt",
@@ -222,7 +264,7 @@ describe("labels", () => {
     const gear: Label = { ...label, source: { ...ref("gear"), format: { enumLabels: { DEPLOYED: "DOWN" } } } };
     expect(resolve(gear, vehicle({ gear: "DEPLOYED" })).text).toBe("DOWN");
     const speed: Label = { ...label, source: { ...ref("spd"), format: { decimals: 0, unit: "m/s" } } };
-    expect(resolve(speed, vehicle({ spd: 212.4 })).text).toBe("212 m/s");
+    expect(resolve(speed, vehicle({ spd: 212.4 })).text).toBe("212m/s");
     expect(resolve(speed, vehicle({})).text).toBe("—");
   });
 
@@ -317,7 +359,7 @@ describe("gauges", () => {
   };
 
   it("fill by the value's place in its range, in the body color, the zone's over it", () => {
-    expect(resolve(fuel, vehicle({ fuel: 50 }))).toMatchObject({ fraction: 0.25, value: "50 L", color: themeRef("active") });
+    expect(resolve(fuel, vehicle({ fuel: 50 }))).toMatchObject({ fraction: 0.25, value: "50L", color: themeRef("active") });
     expect(resolve({ ...fuel, color: "#abc" }, vehicle({ fuel: 50 })).color).toBe("#abc");
     expect(resolve({ ...fuel, color: "#abc" }, vehicle({ fuel: 10 })).color).toBe("red");
   });

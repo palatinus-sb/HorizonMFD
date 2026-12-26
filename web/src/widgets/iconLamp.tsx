@@ -20,13 +20,25 @@ const IconBody = styled(Body)`
   &[data-lit="true"] img {
     filter: drop-shadow(${glow(6)});
   }
+  /* A built-in glyph is drawn in a color: dim like the text when unlit, the lit color with a glow when lit. */
+  & > [data-glyph] {
+    transition: color 0.2s, filter 0.2s;
+  }
+  &[data-lit="false"] > [data-glyph] {
+    color: var(--unlit-color, var(--theme-muted));
+  }
+  &[data-lit="true"] > [data-glyph] {
+    color: var(--widget-color);
+    filter: drop-shadow(${glow(6)});
+  }
   &[data-lit="false"] > span {
     color: var(--unlit-color, var(--theme-muted));
   }
-  &[data-lit="false"][data-unlit-color="true"] > span + span {
+  /* The second line (a glyph is a span too, so the label after it doesn't count). */
+  &[data-lit="false"][data-unlit-color="true"] > span:not([data-glyph]) + span {
     color: color-mix(in srgb, var(--unlit-color) 65%, white);
   }
-  &[data-lit="true"] > span + span {
+  &[data-lit="true"] > span:not([data-glyph]) + span {
     color: color-mix(in srgb, var(--widget-color) 65%, white);
   }
 `;

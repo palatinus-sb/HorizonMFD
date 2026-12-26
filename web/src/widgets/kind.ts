@@ -6,7 +6,7 @@ import type { ValueContext } from "../layout/values";
 // What every widget kind provides (one file per kind in this folder, listed in registry.ts), and
 // the state logic the buttons and toggles share.
 
-export type KindGroup = "controls" | "readouts";
+export type KindGroup = "controls" | "readouts" | "status";
 
 /**
  * A press waiting for the game to react: a button shows processing (a split legend blinks) until a
@@ -78,6 +78,19 @@ export interface EditorProps<W extends Widget> {
   onPatch: (patch: Partial<WidgetOwn<W>>, field: string) => void;
 }
 
+/**
+ * A ready-made widget of a kind (a vital tile for health, the crime stat…). A kind with variants is
+ * only added by picking one (the editor's variant picker); the widget is a copy, its own from then
+ * on, never linked back to the variant.
+ */
+export interface KindVariant<W extends Widget> {
+  id: string;
+  label: string;
+  /** One line under the label, e.g. the field it reads. */
+  hint?: string;
+  create(): WidgetOwn<W>;
+}
+
 export interface KindDef<W extends Widget, R extends Resolved> {
   kind: W["kind"];
   /** The name in the palette and the side panel, e.g. "Edge lamp". */
@@ -92,8 +105,10 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   text?: "sans" | "mono";
   /** Cells a new one takes. */
   size: { w: number; h: number };
-  /** A new one's fields. */
+  /** A new one's fields (without a variant: code that adds one without asking, e.g. tests). */
   create(): WidgetOwn<W>;
+  /** Ready-made widgets to pick from when adding one (KindVariant). */
+  variants?: readonly KindVariant<W>[];
   /** A short name for this widget, e.g. its label. */
   name(widget: W): string | undefined;
   resolve(widget: W, ctx: ValueContext, options: ResolveOptions): R;
@@ -108,6 +123,8 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   stateLabels?: Partial<Record<WidgetState, string>>;
   /** Controls take presses and send their action. */
   control?: boolean;
+  /** Whether the cell brightens while it's held. Default true. */
+  pressFeedback?: boolean;
   /**
    * Whether it keeps square cells while the layout asks for them (Layout.squareCells). Default true;
    * screens and texts (memo, LCD, gauge, label) fill their area. A widget can override it (`square`).

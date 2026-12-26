@@ -6,14 +6,18 @@ import { gaugeKind } from "./gauge";
 import { edgeLampKind } from "./edgeLamp";
 import { hudTagKind } from "./hudTag";
 import { iconLampKind } from "./iconLamp";
-import { type KindDef, type KindGroup, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
+import { type KindDef, type KindGroup, type KindVariant, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
 import { labelKind } from "./label";
 import { lcdKind } from "./lcd";
 import { memoKind } from "./memo";
 import { apKeyKind, litKeyKind } from "./physical";
+import { quantumKind } from "./quantum";
 import { rockerKind } from "./rocker";
+import { shieldKind } from "./shield";
 import { splitButtonKind } from "./split";
+import { toggleKind } from "./toggle";
 import { touchButtonKind } from "./touch";
+import { vitalKind } from "./vital";
 
 // Every widget kind, in palette order. Generic code (viewer, editor) only goes through here.
 
@@ -24,6 +28,7 @@ type AnyKind = KindDef<any, any>;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, any> } = {
   "touch-button": touchButtonKind,
+  toggle: toggleKind,
   "split-button": splitButtonKind,
   "lit-key": litKeyKind,
   "ap-key": apKeyKind,
@@ -36,15 +41,29 @@ export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, a
   lcd: lcdKind,
   gauge: gaugeKind,
   label: labelKind,
+  shield: shieldKind,
+  quantum: quantumKind,
+  vital: vitalKind,
 };
 
 export const KIND_GROUPS: Array<{ group: KindGroup; title: string }> = [
   { group: "controls", title: "Controls" },
   { group: "readouts", title: "Readouts" },
+  { group: "status", title: "Ship & player" },
 ];
 
 export function isKind(kind: unknown): kind is WidgetKind {
   return typeof kind === "string" && Object.hasOwn(KINDS, kind);
+}
+
+/** The ready-made widgets a kind is added from; empty for kinds added as they are. */
+export function kindVariants(kind: WidgetKind): readonly KindVariant<Widget>[] {
+  return (KINDS[kind] as AnyKind).variants ?? [];
+}
+
+/** Whether adding the kind asks which variant (the editor's variant picker). */
+export function hasVariants(kind: WidgetKind): boolean {
+  return kindVariants(kind).length > 0;
 }
 
 /** A widget's kind definition. */

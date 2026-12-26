@@ -1,8 +1,9 @@
 import styled from "@emotion/styled";
+import { AppstoreAddOutlined } from "@ant-design/icons";
 import { CONTROL_BORDER } from "../ui/theme";
 import { Fragment, type DragEvent, type MouseEvent } from "react";
 import type { WidgetKind } from "../layout/types";
-import { isKind, KIND_GROUPS, KINDS } from "../widgets/registry";
+import { hasVariants, isKind, KIND_GROUPS, KINDS } from "../widgets/registry";
 
 /** Drag data from the palette: the kind is in the format name, since drag-over can only read formats. */
 export const DRAG_PREFIX = "application/x-sc-widget-";
@@ -75,6 +76,21 @@ const Item = styled.button`
   }
 `;
 
+/** The label line, with the mark of a kind that has variants at its end. */
+const Name = styled.span`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+
+  & > .anticon {
+    color: var(--ant-color-primary);
+    font-size: 18px;
+  }
+`;
+
+const VARIANTS_TITLE = "Has variants: choose one when adding";
+
 interface Props {
   onAdd: (kind: WidgetKind) => void;
   /** Adds a group in the first spot with room. */
@@ -113,8 +129,20 @@ export function Palette({ onAdd, onAddGroup, disabled }: Props) {
         <Fragment key={group.title}>
           <h3>{group.title}</h3>
           {group.items.map((item) => (
-            <Item key={item.kind} type="button" data-kind={item.kind} draggable={!disabled} onClick={click} onDragStart={dragStart} disabled={disabled} title={`${item.hint}. Click to add, or drag onto the grid.`}>
-              {item.label}
+            <Item
+              key={item.kind}
+              type="button"
+              data-kind={item.kind}
+              draggable={!disabled}
+              onClick={click}
+              onDragStart={dragStart}
+              disabled={disabled}
+              title={`${item.hint}. Click to add, or drag onto the grid${hasVariants(item.kind) ? "; then choose a variant" : ""}.`}
+            >
+              <Name>
+                {item.label}
+                {hasVariants(item.kind) && <AppstoreAddOutlined aria-label={VARIANTS_TITLE} title={VARIANTS_TITLE} />}
+              </Name>
               <small>{item.hint}</small>
             </Item>
           ))}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate } from "./conditions";
+import { evaluate, isCondition, isWidgetHidden } from "./conditions";
 import { ctxWith } from "./testing";
 import type { Condition } from "./types";
 
@@ -45,5 +45,30 @@ describe("evaluate", () => {
     expect(evaluate({ any: [no, yes] }, ctx)).toBe(true);
     expect(evaluate({ any: [] }, ctx)).toBe(false);
     expect(evaluate({ not: no }, ctx)).toBe(true);
+  });
+});
+
+describe("isCondition", () => {
+  it("takes every shape the editor makes", () => {
+    const rule: Condition = { ref: ref("speed"), op: ">", value: 0 };
+    const flag: Condition = { ref: ref("on"), op: "truthy" };
+    for (const c of [rule, flag, { not: rule }, { all: [rule, { any: [flag, { not: rule }] }] }]) expect(isCondition(c)).toBe(true);
+  });
+
+  it("refuses anything evaluate can't take, at any depth", () => {
+    const bad = [undefined, null, "yes", {}, [], { op: "truthy" }, { ref: { section: "x" }, op: "truthy" }, { ref: ref("on") }, { ref: ref("on"), op: "==" }, { all: {} }, { not: {} }, { any: [{ all: [{}] }] }];
+    for (const c of bad) expect(isCondition(c), JSON.stringify(c)).toBe(false);
+  });
+});
+
+describe("isWidgetHidden", () => {
+  it("hides only while the condition matches", () => {
+    expect(isWidgetHidden({}, ctx)).toBe(false);
+    expect(isWidgetHidden({ hiddenWhen: { ref: ref("speed"), op: ">", value: 100 } }, ctx)).toBe(true);
+    expect(isWidgetHidden({ hiddenWhen: { ref: ref("speed"), op: ">", value: 200 } }, ctx)).toBe(false);
+  });
+
+  it("shows the widget while the value is missing", () => {
+    expect(isWidgetHidden({ hiddenWhen: { ref: ref("missing"), op: "truthy" } }, ctx)).toBe(false);
   });
 });

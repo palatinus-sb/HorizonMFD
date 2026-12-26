@@ -3,13 +3,15 @@ import { CONTROL_BORDER } from "../ui/theme";
 import { App } from "antd";
 import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { deleteImage, errorMessage, listImages, uploadImage, type ImageInfo } from "../api";
-import { iconImage, imageUrl } from "../layout/icons";
+import { iconGlyph, iconImage, imageUrl } from "../layout/icons";
+import { Glyph, GLYPH_GROUPS, glyphLabel, isGlyph } from "../widgets/glyphs";
 import { layoutUsesImage } from "../widgets/registry";
 import type { IconRef } from "../layout/types";
-import { Hint, Row, PanelButton } from "./controls";
+import { Hint, Row, PanelButton, SectionHead } from "./controls";
 import { useEditor } from "./store";
 
-// A widget's icon (or a state's): none, or an image uploaded to the PC (GET/POST /images).
+// A widget's icon (or a state's): none, a built-in glyph (widgets/glyphs.tsx), or an image
+// uploaded to the PC (GET/POST /images).
 // Symbols and emoji go in the text instead.
 
 const ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml";
@@ -81,6 +83,26 @@ const HiddenInput = styled.input`
   display: none;
 `;
 
+const GlyphGrid = styled(Grid)`
+  grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+`;
+
+/** A built-in glyph's tile: drawn in the text color, a little inside the tile. */
+const GlyphPick = styled(Pick)`
+  color: var(--ant-color-text);
+
+  & > span {
+    width: 78%;
+    height: 78%;
+  }
+`;
+
+const GroupTitle = styled.div`
+  margin-top: 4px;
+  color: var(--ant-color-text-secondary);
+  font-size: 12px;
+`;
+
 interface Props {
   value: IconRef | undefined;
   onChange: (icon: IconRef | undefined) => void;
@@ -88,10 +110,11 @@ interface Props {
   noneLabel?: string;
 }
 
-/** Picks an icon from the uploaded images, with upload and remove. */
+/** Picks an icon: an uploaded image (with upload and remove) or a built-in glyph. */
 export function IconField({ value, onChange, noneLabel = "None" }: Props) {
   const { modal } = App.useApp();
   const selected = iconImage(value);
+  const glyph = iconGlyph(value);
   const [images, setImages] = useState<ImageInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -129,6 +152,10 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
 
   const onNone = () => onChange(undefined);
   const onPick = (e: MouseEvent<HTMLButtonElement>) => onChange({ image: e.currentTarget.dataset.name! });
+  const onGlyph = (e: MouseEvent<HTMLButtonElement>) => {
+    const name = e.currentTarget.dataset.glyph;
+    if (isGlyph(name)) onChange({ glyph: name });
+  };
   const onRemove = (e: MouseEvent<HTMLButtonElement>) => {
     const name = e.currentTarget.dataset.name!;
     const used = layout && layoutUsesImage(layout, name);
@@ -161,7 +188,7 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
         )}
       </Row>
       <Grid role="group" aria-label="Icon">
-        <Pick type="button" aria-pressed={!selected} onClick={onNone}>
+        <Pick type="button" aria-pressed={!selected && !glyph} onClick={onNone}>
           {noneLabel}
         </Pick>
         {images?.map((img) => (
@@ -178,6 +205,23 @@ export function IconField({ value, onChange, noneLabel = "None" }: Props) {
       {selected && images && !images.some((i) => i.name === selected) && <Hint>{selected} isn't on the PC (any more): the icon shows blank.</Hint>}
       <Hint>PNG, JPEG, GIF, WebP or SVG, up to 1 MB, shared by all layouts. Symbols and emoji go in the text.</Hint>
       {error && <ErrorText role="alert">{error}</ErrorText>}
+      <SectionHead>
+        <h3>Built-in icons</h3>
+      </SectionHead>
+      {GLYPH_GROUPS.map(({ group, title, names }) => (
+        <div key={group}>
+          <GroupTitle id={`glyphs-${group}`}>{title}</GroupTitle>
+          <GlyphGrid role="group" aria-labelledby={`glyphs-${group}`}>
+            {names.map((name) => (
+              <GlyphPick key={name} type="button" data-glyph={name} aria-pressed={name === glyph} aria-label={glyphLabel(name)} title={glyphLabel(name)} onClick={onGlyph}>
+                <span>
+                  <Glyph name={name} />
+                </span>
+              </GlyphPick>
+            ))}
+          </GlyphGrid>
+        </div>
+      ))}
     </>
   );
 }

@@ -27,7 +27,6 @@ const TagLabel = styled.span`
   font-size: ${fitText(12)};
   font-weight: 500;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   white-space: nowrap;
   transition: color 0.2s, border-color 0.2s;
 `;
@@ -36,7 +35,6 @@ const TagValue = styled.span`
   font-size: ${fitText(15)};
   font-weight: 500;
   letter-spacing: 0.08em;
-  text-transform: uppercase;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: color 0.2s;
@@ -81,8 +79,8 @@ export const hudTagKind = defineKind<HudTag, TagResolved>({
   create: () => ({ label: "TAG" }),
   name: (w) => w.label,
   resolve: (w, ctx, o) => ({
-    ...resolveLamp(w, ctx, o, w.value),
-    value: boundValue(w.value, ctx)?.text,
+    ...resolveLamp(w, ctx, o, w.value, true),
+    value: boundValue(w.value, ctx, true)?.text,
   }),
   states: LAMP_STATES,
   stateLabels: LAMP_STATE_LABELS,

@@ -14,24 +14,33 @@ export const RESERVED_NAME = "value";
  * Fills text placeholders: `{value}` is the widget's own binding (with its format), `{name}` a named
  * value (ctx.values, with its format), `{section.path}` any other field, and `:N` sets the decimals,
  * e.g. `QT {value:0}`, `{fuel:1}` or `{vehicle.state.flight.instruments.quantum_fuel:2}`. Missing values
- * render as `—`; an unknown name stays as typed.
+ * render as `—`; an unknown name stays as typed. `upper` writes it in capitals, except the values' units
+ * (formatValue): use it instead of CSS `text-transform`, which can't tell them apart.
  */
-export function renderTemplate(text: string, ctx: ValueContext, binding?: DataBinding): string {
-  return text.replace(PLACEHOLDER, (match, name: string, digits: string | undefined) => {
+export function renderTemplate(text: string, ctx: ValueContext, binding?: DataBinding, upper = false): string {
+  const fill = (match: string, name: string, digits: string | undefined) => {
     const decimals = digits === undefined ? undefined : Number(digits);
     if (name === RESERVED_NAME) {
       if (!binding) return match;
-      return formatValue(readValue(ctx, binding).value, binding.format, decimals);
+      return formatValue(readValue(ctx, binding).value, binding.format, decimals, upper);
     }
     const dot = name.indexOf(".");
     if (dot < 0) {
       const named = findNamed(ctx.values, name);
-      return named ? formatValue(readValue(ctx, named).value, named.format, decimals) : match;
+      return named ? formatValue(readValue(ctx, named).value, named.format, decimals, upper) : match;
     }
     if (dot === 0) return match;
     const read = readValue(ctx, { section: name.slice(0, dot), path: name.slice(dot + 1) });
-    return formatValue(read.value, {}, decimals);
-  });
+    return formatValue(read.value, {}, decimals, upper);
+  };
+  if (!upper) return text.replace(PLACEHOLDER, fill);
+  let out = "";
+  let from = 0;
+  for (const m of text.matchAll(PLACEHOLDER)) {
+    out += text.slice(from, m.index).toUpperCase() + fill(m[0], m[1], m[2]);
+    from = m.index + m[0].length;
+  }
+  return out + text.slice(from).toUpperCase();
 }
 
 /** The value of that name: the last one wins (a widget's own after the layout's). */

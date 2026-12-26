@@ -4,7 +4,9 @@ import { App, Breadcrumb, Button, Divider, Flex, Result, Spin, Tag, Tooltip } fr
 import { useEffect, useState, type CSSProperties, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
-import type { Cell, WidgetKind } from "../layout/types";
+import type { KindVariant } from "../widgets/kind";
+import { hasVariants } from "../widgets/registry";
+import type { Cell, Widget, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { LinkButton } from "../ui/LinkButton";
 import { problemNotice, useNotice } from "../ui/notices";
@@ -19,6 +21,7 @@ import { MODE_COLORS, panelMode } from "./modes";
 import { clipFromText, copySelection, cutSelection, deleteSelection, duplicateSelected, hasSelection, pasteClipHere, serializeClip } from "./commands";
 import { addGroup, addWidget, firstGroupSpot, moveSelection, placeGroup, placeWidget } from "./ops";
 import { PageTabs } from "./PageTabs";
+import { VariantModal } from "./VariantModal";
 import { Palette } from "./Palette";
 import { INSPECTOR_WIDTH, usePanelWidth } from "./panelWidth";
 import { ResizeHandle } from "./ResizeHandle";
@@ -109,10 +112,10 @@ const Centered = styled.div`
   padding: 24px;
 `;
 
-/** Whether a key press is meant for a text box, select or button rather than the canvas. */
+/** Whether a key press is meant for a text box, select or button, or an open dialog (the variant picker), rather than the canvas. */
 function inField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.closest('[role="dialog"]') !== null;
 }
 
 const ARROWS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -155,15 +158,26 @@ export function EditorPage() {
   const overwrite = () => void save(true);
   const reload = () => void load();
 
-  const onAdd = (kind: WidgetKind, at?: { x: number; y: number }) => {
+  const addAt = (kind: WidgetKind, at: { x: number; y: number } | undefined, variant?: KindVariant<Widget>) => {
     const state = useEditor.getState();
     const target = currentPage(state);
     if (!state.layout || !target) return;
-    const result = addWidget(state.layout, target.id, kind, at);
+    const result = addWidget(state.layout, target.id, kind, at, variant);
     if (!result) return;
     apply(() => result.layout);
     select(result.id);
   };
+  // A kind with variants asks which one first (VariantModal), then goes where it was dropped.
+  const [choosing, setChoosing] = useState<{ kind: WidgetKind; at?: { x: number; y: number } } | null>(null);
+  const onAdd = (kind: WidgetKind, at?: { x: number; y: number }) => {
+    if (hasVariants(kind)) setChoosing({ kind, at });
+    else addAt(kind, at);
+  };
+  const onPickVariant = (variant: KindVariant<Widget>) => {
+    if (choosing) addAt(choosing.kind, choosing.at, variant);
+    setChoosing(null);
+  };
+  const cancelVariant = () => setChoosing(null);
   const onPaletteAdd = (kind: WidgetKind) => onAdd(kind);
   const onPlace = (widgetId: string, cell: Cell) => apply((l) => placeWidget(l, widgetId, cell));
   const onPlaceGroup = (groupId: string, cell: Cell) => apply((l) => placeGroup(l, groupId, cell));
@@ -438,6 +452,7 @@ export function EditorPage() {
           </PanelSlot>
         </Columns>
       )}
+      {layout && <VariantModal kind={choosing?.kind ?? null} layout={layout} ctx={ctx} onPick={onPickVariant} onCancel={cancelVariant} />}
     </Screen>
   );
 }
