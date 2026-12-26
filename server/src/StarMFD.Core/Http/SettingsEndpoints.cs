@@ -9,7 +9,7 @@ namespace StarMFD.Core.Http;
 
 /// <summary>
 /// The settings page: <c>/settings</c>, <c>GET/PUT /settings/values</c>,
-/// <c>POST /settings/restart</c>, the protos (<see cref="ProtoSettingsEndpoints"/>) and backups (<see cref="BackupEndpoints"/>). Everything is for this PC only and same-origin: the values name
+/// <c>POST /settings/restart</c>, updates (<see cref="UpdateEndpoints"/>), the protos (<see cref="ProtoSettingsEndpoints"/>) and backups (<see cref="BackupEndpoints"/>). Everything is for this PC only and same-origin: the values name
 /// folders on the PC, and changing them can open the app to the LAN.
 /// </summary>
 public static class SettingsEndpoints
@@ -119,6 +119,7 @@ public static class SettingsEndpoints
             return Json.Write(ctx, 202, new { restarting = true });
         });
 
+        UpdateEndpoints.Map(app);
         ProtoSettingsEndpoints.Map(app);
         BackupEndpoints.Map(app);
         return app;

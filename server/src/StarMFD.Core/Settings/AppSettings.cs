@@ -80,6 +80,9 @@ public sealed record AppSettings
     /// <summary>Check GitHub Releases for updates (installed copies only; dev builds never update).</summary>
     public bool CheckForUpdates { get; init; } = true;
 
+    /// <summary>Which versions the updater installs: <c>auto</c>, <c>release</c> or <c>prerelease</c> (see <see cref="UpdateChannels"/>).</summary>
+    public string UpdateChannel { get; init; } = UpdateChannels.Auto;
+
     /// <summary>
     /// A Windows notification when the tray app starts, so a launch shows it worked (never when it
     /// starts with Windows). Only read at launch.

@@ -1,5 +1,6 @@
 using StarMFD.App;
 using StarMFD.App.Tray;
+using StarMFD.Core;
 using StarMFD.Core.Settings;
 using StarMFD.Core.Setup;
 using StarMFD.Core.Store;
@@ -327,8 +328,8 @@ public class TrayMenuTests
     private static readonly TrayMenuActions NoActions = new(
         () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { }, () => { });
 
-    private static TrayMenuState State(bool? autostart = false, string? updates = null, string? pending = null, bool canRestart = true) =>
-        new("0.1.0", "Waiting for the game", autostart, updates, pending, canRestart);
+    private static TrayMenuState State(bool? autostart = false, string? updates = null, ReadyUpdate? ready = null, bool canRestart = true) =>
+        new("0.1.0", "Waiting for the game", autostart, updates, ready, canRestart);
 
     private static string[] Texts(IReadOnlyList<TrayMenuItem> items) => items.Select(i => i.IsSeparator ? "-" : i.Text).ToArray();
 
@@ -354,12 +355,15 @@ public class TrayMenuTests
         Assert.DoesNotContain("Restart StarMFD", dev);
         Assert.DoesNotContain("Check for updates", dev);
 
-        var items = TrayMenu.Build(State(autostart: true, updates: "Check for updates", pending: "0.2.0"), NoActions);
+        var items = TrayMenu.Build(State(autostart: true, updates: "Check for updates", ready: new("0.2.0", Older: false)), NoActions);
         Assert.True(items.Single(i => i.Text == "Start with Windows").Checked);
         var texts = Texts(items);
         Assert.Contains("Check for updates", texts);
         Assert.Contains("Restart to update to 0.2.0", texts);
         Assert.Equal("Exit", texts[^1]);
+
+        var older = Texts(TrayMenu.Build(State(updates: "Check for updates", ready: new("0.0.9", Older: true)), NoActions));
+        Assert.Contains("Restart to go back to 0.0.9", older);
     }
 
     [Fact]

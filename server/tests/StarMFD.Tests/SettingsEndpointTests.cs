@@ -32,9 +32,57 @@ internal sealed class FakeAppControl : IAppControl
     public void OpenFolder(string path) => OpenedFolders.Add(path);
 }
 
+/// <summary>An updater that does nothing but record.</summary>
+internal sealed class FakeAppUpdates : IAppUpdates
+{
+    public UpdateState State { get; set; } = new(Supported: false);
+    public string? InstallError { get; set; }
+    public int Checks { get; private set; }
+
+    public TaskCompletionSource Quit { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public void Check() => Checks++;
+
+    public string? StartInstall() => InstallError;
+
+    public void QuitToInstall() => Quit.TrySetResult();
+}
+
 public sealed class SettingsStoreTests
 {
     private static SettingsEdit Edit(AppSettings? s = null) => SettingsEdit.From(s ?? new AppSettings());
+
+    [Fact]
+    public void The_update_channel_applies_at_once_and_is_kept_when_left_out()
+    {
+        var store = new SettingsStore(TempDir.Create(), new AppSettings(), getEnv: _ => null);
+        Assert.Equal("auto", store.ReadFile().UpdateChannel);
+
+        var result = store.Save(Edit() with { UpdateChannel = " PreRelease ", CheckForUpdates = false });
+        Assert.Null(result.Errors);
+        Assert.Empty(result.RestartRequired);
+        Assert.Equal("prerelease", store.ReadFile().UpdateChannel);
+        Assert.Equal("prerelease", store.Current.UpdateChannel);
+        Assert.False(store.Current.CheckForUpdates);
+
+        store.Save(Edit() with { UpdateChannel = null });
+        Assert.Equal("prerelease", store.ReadFile().UpdateChannel);
+
+        Assert.Equal(["updateChannel"], store.Save(Edit() with { UpdateChannel = "nightly" }).Errors!.Keys);
+        Assert.Equal("prerelease", store.ReadFile().UpdateChannel);
+    }
+
+    [Fact]
+    public void An_unknown_update_channel_in_the_file_is_named()
+    {
+        var dir = TempDir.Create();
+        File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), """{ "settingsVersion": 3, "updateChannel": "nightly" }""");
+        var ex = Assert.Throws<InvalidOperationException>(() => SettingsLoader.Load(dir, getEnv: _ => null));
+        Assert.Contains("updateChannel", ex.Message);
+
+        File.WriteAllText(Path.Combine(dir, SettingsLoader.FileName), """{ "settingsVersion": 3, "updateChannel": null }""");
+        Assert.Equal("auto", SettingsLoader.Load(dir, getEnv: _ => null).UpdateChannel);
+    }
 
     [Fact]
     public void Saves_the_edited_settings_and_keeps_the_rest_of_the_file()
@@ -236,6 +284,60 @@ public sealed class SettingsEndpointTests : IAsyncLifetime
         ["checkForUpdates"] = true,
         ["sendWhenNotFocused"] = false,
     };
+
+    [Fact]
+    public async Task Update_state_check_and_install()
+    {
+        // A copy that can't update itself says so, and refuses the rest.
+        var state = JsonNode.Parse(await (await Send(HttpMethod.Get, "/settings/updates", guard: false)).Content.ReadAsStringAsync(Ct))!;
+        Assert.False(state["supported"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "/settings/updates/check")).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "/settings/updates/install")).StatusCode);
+        Assert.Equal(0, _t.Updates.Checks);
+
+        _t.Updates.State = new UpdateState(Supported: true, Installed: "1.1.0-beta.1", Channel: "release", LatestRelease: "1.0.0");
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, "/settings/updates/check")).StatusCode);
+        Assert.Equal(1, _t.Updates.Checks);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "/settings/updates/install")).StatusCode);
+
+        _t.Updates.State = _t.Updates.State with { Ready = new ReadyUpdate("1.0.0", Older: true) };
+        state = JsonNode.Parse(await (await Send(HttpMethod.Get, "/settings/updates", guard: false)).Content.ReadAsStringAsync(Ct))!;
+        Assert.Equal("1.0.0", state["ready"]!["version"]!.GetValue<string>());
+        Assert.True(state["ready"]!["older"]!.GetValue<bool>());
+        Assert.Equal("idle", state["phase"]!.GetValue<string>());
+
+        _t.Updates.InstallError = "Could not make a backup";
+        var failed = await Send(HttpMethod.Post, "/settings/updates/install");
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+        Assert.Contains("backup", await failed.Content.ReadAsStringAsync(Ct));
+        Assert.False(_t.Updates.Quit.Task.IsCompleted);
+
+        _t.Updates.InstallError = null;
+        Assert.Equal(HttpStatusCode.Accepted, (await Send(HttpMethod.Post, "/settings/updates/install")).StatusCode);
+        await _t.Updates.Quit.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+    }
+
+    [Fact]
+    public async Task Updates_are_for_this_pc_only()
+    {
+        _t.Updates.State = new UpdateState(Supported: true, Ready: new ReadyUpdate("1.0.0", Older: true));
+        foreach (var path in new[] { "/settings/updates/check", "/settings/updates/install" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await Send(HttpMethod.Post, path, guard: false)).StatusCode);
+        }
+        // Another device, even a paired one.
+        _t.Remote = IPAddress.Parse("192.168.1.50");
+        var token = _t.PairDevice();
+        foreach (var (method, path) in new[] { (HttpMethod.Get, "/settings/updates"), (HttpMethod.Post, "/settings/updates/check"), (HttpMethod.Post, "/settings/updates/install") })
+        {
+            using var request = new HttpRequestMessage(method, path);
+            request.Headers.Add(LocalWriteGuard.HeaderName, LocalWriteGuard.HeaderValue);
+            request.Headers.Authorization = new("Bearer", token);
+            Assert.Equal(HttpStatusCode.Forbidden, (await _t.Http.SendAsync(request, Ct)).StatusCode);
+        }
+        Assert.Equal(0, _t.Updates.Checks);
+        Assert.False(_t.Updates.Quit.Task.IsCompleted);
+    }
 
     [Fact]
     public async Task Reports_the_protos_in_use()

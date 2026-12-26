@@ -43,7 +43,7 @@ internal sealed class TrayApp : IDisposable
         _startedWithWindows = startedWithWindows;
         _store = web.Services.GetRequiredService<TelemetryStore>();
         _setup = web.Services.GetRequiredService<SetupChecker>();
-        _updater = new Updater(settings.CheckForUpdates);
+        _updater = web.Services.GetRequiredService<Updater>();
         _ownExe = OwnExe();
         _autostart = _ownExe is not null ? new WindowsRunKeyAutostart(_ownExe) : new NoAutostart();
         if (_autostart.IsSupported)
@@ -115,7 +115,7 @@ internal sealed class TrayApp : IDisposable
             TrayStatus.StatusLine(state, status),
             _autostart.IsSupported ? _autostart.IsEnabled : null,
             _updater.IsEnabled ? _updater.Status : null,
-            _updater.IsEnabled ? _updater.PendingVersion : null,
+            _updater.State.Ready,
             CanRestart: _ownExe is not null);
         return TrayMenu.Build(menuState, new TrayMenuActions(
             Open: OpenUi,
@@ -129,12 +129,16 @@ internal sealed class TrayApp : IDisposable
             },
             ToggleAutostart: ToggleAutostart,
             CheckForUpdates: () => _ = _updater.CheckNowAsync(),
-            ApplyUpdate: () =>
-            {
-                if (_updater.ApplyOnExit()) Quit();
-            },
+            ApplyUpdate: InstallUpdate,
             Restart: () => Restart("the tray menu"),
             Exit: Quit));
+    }
+
+    private void InstallUpdate()
+    {
+        if (_quitting) return;
+        if (_updater.StartInstall() is { } error) _tray.ShowNotification("StarMFD wasn't updated", error);
+        else Quit();
     }
 
     private void Restart(string from)
@@ -291,9 +295,6 @@ internal sealed class TrayApp : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        _updater.Dispose();
-        _tray.Dispose();
-    }
+    // The updater belongs to the web host's services.
+    public void Dispose() => _tray.Dispose();
 }

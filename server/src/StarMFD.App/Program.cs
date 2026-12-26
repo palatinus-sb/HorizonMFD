@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Serilog;
 using Serilog.Events;
 using StarMFD.Core;
+using StarMFD.Core.Backup;
 using StarMFD.Core.Pairing;
 using StarMFD.Core.Settings;
 using StarMFD.Core.Setup;
@@ -91,7 +92,11 @@ internal static class Program
             {
                 b.Services.AddSerilog();
                 // The settings page restarts through the tray; headless runs can't restart themselves.
-                if (!headless && OperatingSystem.IsWindows()) b.Services.AddSingleton<IAppControl, TrayAppControl>();
+                if (headless || !OperatingSystem.IsWindows()) return;
+                b.Services.AddSingleton<IAppControl, TrayAppControl>();
+                b.Services.AddSingleton(sp => new Updater(
+                    sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<BackupService>(), QuitTray));
+                b.Services.AddSingleton<IAppUpdates>(sp => sp.GetRequiredService<Updater>());
             });
 
             if (headless || !OperatingSystem.IsWindows())
@@ -171,6 +176,12 @@ internal static class Program
     /// single-instance mutex and the log file first, so the new copy doesn't think one is running
     /// or write to a second log.
     /// </summary>
+    /// <summary>For the updater, which only runs next to the tray.</summary>
+    private static void QuitTray()
+    {
+        if (OperatingSystem.IsWindows()) TrayApp.RequestQuit();
+    }
+
     private static void Restart(string exe, string[] args, Mutex mutex)
     {
         // Closing the handle matters, not only releasing it: the new copy checks whether the named

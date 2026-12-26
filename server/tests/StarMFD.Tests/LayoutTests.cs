@@ -52,6 +52,7 @@ internal sealed class TestApp : IAsyncDisposable
     public DeviceStore Devices => App.Services.GetRequiredService<DeviceStore>();
     public SettingsStore Settings => App.Services.GetRequiredService<SettingsStore>();
     public FakeAppControl Control => (FakeAppControl)App.Services.GetRequiredService<IAppControl>();
+    public FakeAppUpdates Updates => (FakeAppUpdates)App.Services.GetRequiredService<IAppUpdates>();
 
     /// <summary>Key presses land here, never on the real keyboard.</summary>
     public RecordingSink Keys => (RecordingSink)App.Services.GetRequiredService<IInputSink>();
@@ -84,6 +85,7 @@ internal sealed class TestApp : IAsyncDisposable
         builder.Services.AddSingleton(new ProtoCache(Path.Combine(dataDir, "protos")));
         builder.Services.AddSingleton(sp => new BackupService(Path.Combine(dataDir, "backups"), sp.GetRequiredService<LayoutStore>(), sp.GetRequiredService<ImageStore>(), sp.GetRequiredService<SettingsStore>()));
         builder.Services.AddSingleton<IAppControl>(new FakeAppControl());
+        builder.Services.AddSingleton<IAppUpdates>(new FakeAppUpdates());
         var locator = new FakeLocator();
         builder.Services.AddSingleton<IInputSink>(new RecordingSink());
         builder.Services.AddSingleton<IFocusProbe>(new FakeFocus());

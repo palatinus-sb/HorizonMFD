@@ -60,7 +60,7 @@ jobs:
             --mainExe StarMFD.exe --packTitle "StarMFD" \
             --icon server/src/StarMFD.App/Assets/app.ico --outputDir releases
           # A tag with a pre-release suffix (v0.2.0-beta.1) becomes a GitHub pre-release, which
-          # only pre-release installs update to (Updater.cs).
+          # reaches copies set to pre-releases, or already on one (Updater.cs).
           PRE=""; [[ "$VERSION" == *-* ]] && PRE="--pre"
           vpk upload github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases \
             --publish $PRE --tag "$GITHUB_REF_NAME" --releaseName "StarMFD $VERSION"

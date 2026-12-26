@@ -12,6 +12,8 @@ export interface SettingsValues {
   httpPort: number;
   bringGameToFront: boolean;
   checkForUpdates: boolean;
+  /** Which versions the updater installs (UpdateChannels.cs). Automatic follows the kind of version installed. */
+  updateChannel: UpdateChannel;
   /** A Windows notification when the tray app starts (not when it starts with Windows). */
   notifyOnStart: boolean;
   /** Skip the focus check: presses go to whichever window is in front. */
@@ -24,6 +26,8 @@ export interface SettingsValues {
 
 export type ProtoSourceMode = "auto" | "reflection" | "exe" | "bundled";
 
+export type UpdateChannel = "auto" | "release" | "prerelease";
+
 export type SettingName = keyof SettingsValues;
 
 /** How the page names each setting. */
@@ -35,6 +39,7 @@ export const SETTING_LABELS: Record<SettingName, string> = {
   httpPort: "Port",
   bringGameToFront: "Bring the game to the front",
   checkForUpdates: "Check for updates",
+  updateChannel: "Version to install",
   notifyOnStart: "Notification on start",
   sendWhenNotFocused: "Send key presses when the game isn't the active window",
   blockSystemKeys: "Block system keys",

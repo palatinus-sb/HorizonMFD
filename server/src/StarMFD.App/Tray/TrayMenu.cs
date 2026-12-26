@@ -1,3 +1,5 @@
+using StarMFD.Core;
+
 namespace StarMFD.App.Tray;
 
 /// <summary>One line of the tray menu. Greyed out when it has no action or isn't enabled.</summary>
@@ -12,14 +14,14 @@ internal sealed record TrayMenuItem(string Text, Action? OnClick = null, bool En
 /// <param name="StatusLine">e.g. "Receiving telemetry · LIVE 4.10.0 (13220821)".</param>
 /// <param name="Autostart">null when "Start with Windows" isn't available (e.g. a dev run through dotnet.exe).</param>
 /// <param name="UpdateStatus">Text of the "Check for updates" item; null when updates are off (not installed).</param>
-/// <param name="PendingVersion">A downloaded update, ready to apply on restart.</param>
+/// <param name="Ready">A downloaded version, installed by a restart.</param>
 /// <param name="CanRestart">Running as our own exe, so it can start itself again.</param>
 internal sealed record TrayMenuState(
     string Version,
     string StatusLine,
     bool? Autostart,
     string? UpdateStatus,
-    string? PendingVersion,
+    ReadyUpdate? Ready,
     bool CanRestart);
 
 /// <summary>What the menu items do.</summary>
@@ -60,7 +62,11 @@ internal static class TrayMenu
         {
             items.Add(TrayMenuItem.Separator);
             items.Add(new(updateStatus, actions.CheckForUpdates));
-            if (state.PendingVersion is { } pending) items.Add(new($"Restart to update to {pending}", actions.ApplyUpdate));
+            if (state.Ready is { } ready)
+            {
+                // The settings page's button says the same (UpdatesCard.tsx).
+                items.Add(new($"Restart to {(ready.Older ? "go back" : "update")} to {ready.Version}", actions.ApplyUpdate));
+            }
         }
         items.Add(TrayMenuItem.Separator);
         if (state.CanRestart) items.Add(new("Restart StarMFD", actions.Restart));

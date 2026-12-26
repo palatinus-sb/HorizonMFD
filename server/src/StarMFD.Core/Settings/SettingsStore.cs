@@ -17,10 +17,11 @@ public sealed record SettingsEdit(
     bool SendWhenNotFocused = false,
     IReadOnlyDictionary<string, string>? ProtoSources = null,
     bool NotifyOnStart = true,
-    bool BlockSystemKeys = true)
+    bool BlockSystemKeys = true,
+    string? UpdateChannel = null)
 {
     public static SettingsEdit From(AppSettings s) =>
-        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources, s.NotifyOnStart, s.BlockSystemKeys);
+        new(s.GrpcAddress, s.Channel, s.GameDir, s.HttpHost, s.HttpPort, s.BringGameToFront, s.CheckForUpdates, s.SendWhenNotFocused, s.ProtoSources, s.NotifyOnStart, s.BlockSystemKeys, s.UpdateChannel);
 }
 
 /// <param name="Errors">Setting name → what is wrong; null when saved.</param>
@@ -47,7 +48,10 @@ public sealed partial class SettingsStore
     /// Applied as soon as they are saved (notifyOnStart: read at each launch, so nothing to restart);
     /// everything else waits for a restart.
     /// </summary>
-    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string> { "bringGameToFront", "sendWhenNotFocused", "blockSystemKeys", "notifyOnStart" };
+    public static readonly IReadOnlySet<string> LiveSettings = new HashSet<string>
+    {
+        "bringGameToFront", "sendWhenNotFocused", "blockSystemKeys", "notifyOnStart", "checkForUpdates", "updateChannel",
+    };
 
     private readonly Func<string, string?> _getEnv;
     private readonly Lock _gate = new();
@@ -114,6 +118,8 @@ public sealed partial class SettingsStore
                 SendWhenNotFocused = edit.SendWhenNotFocused,
                 NotifyOnStart = edit.NotifyOnStart,
                 BlockSystemKeys = edit.BlockSystemKeys,
+                // Left out (older clients): kept as it is.
+                UpdateChannel = edit.UpdateChannel is null ? current.UpdateChannel : UpdateChannels.Parse(edit.UpdateChannel)!,
                 SettingsVersion = AppSettings.CurrentVersion,
             };
             try
@@ -242,6 +248,10 @@ public sealed partial class SettingsStore
             errors["httpHost"] = "Use an IP address: 0.0.0.0 for this PC and the LAN, 127.0.0.1 for this PC only";
         }
         if (edit.HttpPort is < 1 or > 65535) errors["httpPort"] = "Use a port from 1 to 65535";
+        if (edit.UpdateChannel is not null && UpdateChannels.Parse(edit.UpdateChannel) is null)
+        {
+            errors["updateChannel"] = $"Use one of {string.Join(", ", UpdateChannels.Names)}";
+        }
         foreach (var (key, value) in edit.ProtoSources ?? new Dictionary<string, string>())
         {
             if (!ChannelName().IsMatch(key?.Trim() ?? ""))
@@ -309,6 +319,7 @@ public sealed partial class SettingsStore
         Compare("sendWhenNotFocused", a.SendWhenNotFocused, b.SendWhenNotFocused);
         Compare("notifyOnStart", a.NotifyOnStart, b.NotifyOnStart);
         Compare("blockSystemKeys", a.BlockSystemKeys, b.BlockSystemKeys);
+        Compare("updateChannel", a.UpdateChannel, b.UpdateChannel);
         if (!SameProtoSources(a.ProtoSources, b.ProtoSources)) changed.Add("protoSources");
         return changed;
     }

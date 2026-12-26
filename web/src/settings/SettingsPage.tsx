@@ -6,6 +6,8 @@ import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { BackupsPanel } from "./BackupsPanel";
 import { ProtosPanel } from "./ProtosPanel";
+import { UpdatesCard } from "./UpdatesCard";
+import { useUpdates } from "./useUpdates";
 import { addressAfterRestart, SETTING_LABELS, useSettings, waitForApp, type ProtoSourceMode, type SettingName, type SettingsValues } from "./useSettings";
 
 const Actions = styled.div`
@@ -69,6 +71,7 @@ type Restart = { kind: "idle" } | { kind: "waiting"; address: string } | { kind:
 export function SettingsPage() {
   useDocumentTitle("StarMFD – Settings");
   const { info, error, forbidden, load, save, restart } = useSettings();
+  const updates = useUpdates();
   const [draft, setDraft] = useState<SettingsValues | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -102,6 +105,7 @@ export function SettingsPage() {
   const onRestored = async () => {
     const next = await load();
     if (next) setDraft(next.file);
+    void updates.load();
     setFieldErrors({});
     setSaveError(null);
   };
@@ -115,27 +119,34 @@ export function SettingsPage() {
       setFieldErrors({});
       setSaveError(null);
       setWarnings(result.warnings);
+      // Another choice of version applies at once.
+      void updates.load();
     } else {
       setFieldErrors(result.errors ?? {});
       setSaveError(result.error);
     }
   };
 
-  const restartNow = async () => {
+  /** Runs `start`, which makes the app quit and start again, and reloads this page once it's back. */
+  const restartWith = async (start: () => Promise<string | null>, minutes: number) => {
     if (!info) return;
     const address = addressAfterRestart(info.next, window.location);
     const origin = new URL(address).origin;
-    const failed = await restart();
+    const failed = await start();
     if (failed) {
       setRestartState({ kind: "failed", message: failed });
       return;
     }
     setRestartState({ kind: "waiting", address });
-    const up = await waitForApp(origin, origin === window.location.origin, 60_000, () => leaving.current);
+    const up = await waitForApp(origin, origin === window.location.origin, minutes * 60_000, () => leaving.current);
     if (leaving.current) return;
     if (up) window.location.href = address;
-    else setRestartState({ kind: "failed", message: `StarMFD didn't come back at ${origin} within a minute. Check the tray, or the log folder.` });
+    else setRestartState({ kind: "failed", message: `StarMFD didn't come back at ${origin} within ${minutes === 1 ? "a minute" : `${minutes} minutes`}. Check the tray, or the log folder.` });
   };
+
+  const restartNow = () => restartWith(restart, 1);
+  // Replacing the app's files takes longer than a restart.
+  const installNow = () => restartWith(updates.install, 3);
 
   const channelList = draft && !KNOWN_CHANNELS.includes(draft.channel) ? [...KNOWN_CHANNELS, draft.channel] : KNOWN_CHANNELS;
   const channels = channelList.map((c) => ({ value: c, label: c === "auto" ? "Automatic (the running game's, else LIVE)" : c }));
@@ -356,13 +367,20 @@ export function SettingsPage() {
               </Form.Item>
             </Card>
 
-            <Card title="Updates">
-              <Form.Item style={{ marginBottom: 0 }} {...item("checkForUpdates")}>
-                <Checkbox checked={draft.checkForUpdates} onChange={(e) => set("checkForUpdates", e.target.checked)}>
-                  Check GitHub for new versions (installed copies only)
-                </Checkbox>
-              </Form.Item>
-            </Card>
+            <UpdatesCard
+              state={updates.state}
+              error={updates.error}
+              onCheck={updates.check}
+              onInstall={installNow}
+              installing={restartState.kind === "waiting"}
+              checkForUpdates={draft.checkForUpdates}
+              onCheckForUpdates={(v) => set("checkForUpdates", v)}
+              checkItem={item("checkForUpdates")}
+              channel={draft.updateChannel}
+              savedChannel={info?.file.updateChannel ?? draft.updateChannel}
+              onChannel={(v) => set("updateChannel", v)}
+              channelError={fieldErrors.updateChannel}
+            />
           </Flex>
 
           <Actions>

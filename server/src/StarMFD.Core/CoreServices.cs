@@ -32,6 +32,7 @@ public static class CoreServices
         // The settings page edits the file; the app keeps running on `settings`.
         services.AddSingleton(_ => new SettingsStore(AppPaths.AppDataDir, settings));
         services.AddSingleton<IAppControl, NoAppControl>();
+        services.AddSingleton<IAppUpdates, NoAppUpdates>();
         services.AddSingleton<BundledProtoSource>();
         services.AddSingleton(sp => new ActiveProtoSource(sp.GetRequiredService<BundledProtoSource>()));
         services.AddSingleton(new WebRoot(AppPaths.ResolveDir(settings.WebDir)));

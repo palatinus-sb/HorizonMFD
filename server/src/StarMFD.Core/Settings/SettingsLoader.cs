@@ -88,6 +88,7 @@ public static class SettingsLoader
             HttpHost = Or(settings.HttpHost, defaults.HttpHost),
             WebDir = Or(settings.WebDir, defaults.WebDir),
             ProtoSources = settings.ProtoSources ?? defaults.ProtoSources,
+            UpdateChannel = Or(settings.UpdateChannel, defaults.UpdateChannel),
         };
 
         void Check(bool ok, string name, object value, string expected)
@@ -96,12 +97,13 @@ public static class SettingsLoader
         }
         Check(IsGameAddress(settings.GrpcAddress), "grpcAddress", settings.GrpcAddress, "auto, host:port or an http(s) address");
         Check(settings.HttpPort is >= 1 and <= 65535, "httpPort", settings.HttpPort, "1-65535");
+        Check(UpdateChannels.Parse(settings.UpdateChannel) is not null, "updateChannel", settings.UpdateChannel, string.Join(", ", UpdateChannels.Names));
         Check(settings.EventsBuffer >= 0, "eventsBuffer", settings.EventsBuffer, "0 or more");
         foreach (var (channel, mode) in settings.ProtoSources)
         {
             Check(Protos.ProtoSourceModes.TryParse(mode, out _), $"protoSources.{channel}", mode ?? "null", string.Join(", ", Protos.ProtoSourceModes.Names));
         }
-        return settings;
+        return settings with { UpdateChannel = UpdateChannels.Parse(settings.UpdateChannel)! };
     }
 
     /// <summary>An address <see cref="Grpc.TelemetryClient"/> can connect to: <c>auto</c>, <c>host:port</c> or an http(s) URL.</summary>

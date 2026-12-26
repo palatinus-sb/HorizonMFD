@@ -21,6 +21,9 @@ plain HTTP for your own tools.
 2. StarMFD starts in the system tray and updates itself. The tray icon is **green** while
    telemetry arrives, **amber** while it waits for the game, and **red** when something needs attention.
 
+Updates follow the latest release. To try new versions early, choose the latest pre-release on the
+settings page (tray → *Settings…* → *Updates*). You can go back the same way.
+
 ## Game setup
 
 The game only sends telemetry once it is enabled. The app's **setup page** opens on first run
