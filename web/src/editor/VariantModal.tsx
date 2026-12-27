@@ -23,6 +23,11 @@ const Body = styled.div`
   grid-template-columns: 220px 1fr;
   gap: 16px;
   min-height: 320px;
+
+  /* As high as the full list, so the window doesn't jump while a search shortens it. */
+  &[data-searchable="true"] {
+    height: 460px;
+  }
 `;
 
 /** A kind with more variants than this gets a search field. */
@@ -184,7 +189,7 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
   };
 
   return (
-    <Body>
+    <Body data-searchable={searchable}>
       <Side onKeyDown={onKey}>
         {searchable && <Input value={search} onChange={onSearch} placeholder="Search…" aria-label="Search the variants" allowClear autoFocus />}
         <List role="listbox" aria-label={`${def.label} variants`}>

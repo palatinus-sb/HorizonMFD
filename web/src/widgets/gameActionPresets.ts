@@ -53,7 +53,7 @@ const CATALOGUE: Record<string, Entry[]> = {
     { id: "gear", label: "Landing gear", text: "GEAR", action: "v_toggle_landing_system", ...moving("gear") },
     { id: "vtol", label: "VTOL", text: "VTOL", action: "v_vtol_toggle", ...moving("vtol") },
     { id: "transform", label: "Transform the ship", text: "XFORM", action: "v_transform_cycle", ...moving("transformation") },
-    { id: "flight-ready", label: "Flight ready", text: "FLT RDY", action: "v_flightready", icon: "ship" },
+    { id: "flight-ready", label: "Flight ready", text: "READY", action: "v_flightready", icon: "ship" },
     { id: "atc", label: "Call ATC", text: "ATC", action: "v_atc_request" },
     { id: "loading-area", label: "Request a loading area", text: "LOAD", action: "v_atc_loading_area_request" },
     { id: "docking", label: "Request docking", text: "DOCK", action: "v_toggle_docking_request" },
@@ -81,7 +81,7 @@ const CATALOGUE: Record<string, Entry[]> = {
     {
       id: "advanced-hud",
       label: "Advanced flight HUD",
-      text: "ADV HUD",
+      text: "HUD",
       action: "v_flight_advanced_hud_toggle",
       // SCM and NAV each have their own.
       on: { any: [{ all: [masterMode("NAVIGATION"), isTrue(vehicle("flight.settings.advanced_hud_enabled_nav"))] }, { all: [masterMode("SCM"), isTrue(vehicle("flight.settings.advanced_hud_enabled_scm"))] }] },
@@ -128,8 +128,8 @@ const CATALOGUE: Record<string, Entry[]> = {
   Scanning: [
     { id: "ping", label: "Radar ping", text: "PING", action: "v_invoke_ping", icon: "power-radar" },
     { id: "scan", label: "Scan the target", text: "SCAN", action: "v_scanning_trigger_scan" },
-    { id: "scan-focus-up", label: "Scan focus: up", text: "FOCUS +", action: "v_inc_scan_focus_level" },
-    { id: "scan-focus-down", label: "Scan focus: down", text: "FOCUS −", action: "v_dec_scan_focus_level" },
+    { id: "scan-focus-up", label: "Scan focus: up", text: "FOC +", action: "v_inc_scan_focus_level" },
+    { id: "scan-focus-down", label: "Scan focus: down", text: "FOC −", action: "v_dec_scan_focus_level" },
   ],
   Mining: [
     { id: "mining-laser", label: "Mining laser type", text: "LASER", action: "v_toggle_mining_laser_type", icon: "power-mining" },
@@ -174,6 +174,8 @@ function button({ text, on, processing, ...preset }: GameActionPreset) {
 const touch = (preset: GameActionPreset): WidgetOwn<TouchButton> => ({ ...button(preset), ...(preset.icon && { icon: { glyph: preset.icon } }) });
 const toggle = ({ on, processing, ...preset }: GameActionPreset): WidgetOwn<Toggle> => ({
   label: preset.text,
+  // Beside the switch, a single cell has no room for it.
+  labelSide: "below",
   on,
   ...(processing && { processing }),
   action: actionFor(preset),
