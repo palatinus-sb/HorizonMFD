@@ -48,8 +48,7 @@ public sealed partial class BackupService(string backupDir, LayoutStore layouts,
 
     public string Directory => backupDir;
 
-    // Backups made before the rename (sc-data-tunnel-backup-…) are still listed and restorable.
-    [GeneratedRegex(@"^(StarMFD|sc-data-tunnel)-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d{1,3})?\.zip\z")]
+    [GeneratedRegex(@"^StarMFD-backup-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(-\d{1,3})?\.zip\z")]
     private static partial Regex NamePattern();
 
     public static bool IsValidName(string? name) => name is not null && NamePattern().IsMatch(name);

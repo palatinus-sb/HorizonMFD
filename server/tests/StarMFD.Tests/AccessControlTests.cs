@@ -170,16 +170,6 @@ public sealed class AccessControlTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Devices_paired_before_the_rename_get_in_with_their_old_cookie()
-    {
-        var token = PairDirectly();
-        _remote = LanClient;
-        var status = await Body(await Send(HttpMethod.Get, "/pair/status",
-            r => r.Headers.Add("Cookie", $"{AccessControl.LegacyCookieName}={token}")));
-        Assert.Equal("paired", status.GetProperty("client").GetString());
-    }
-
-    [Fact]
     public async Task Paired_devices_may_use_any_host_name()
     {
         // The loopback Host rule is for this PC only: a device reaches the PC by its LAN address or name.

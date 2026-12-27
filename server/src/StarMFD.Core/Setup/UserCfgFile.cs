@@ -26,9 +26,6 @@ public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnab
 public static class UserCfgFile
 {
     public const string Marker = "-- added by StarMFD";
-
-    /// <summary>The marker written before the rename: the lines after it are ours too.</summary>
-    public const string LegacyMarker = "-- added by sc-data-tunnel";
     public const string PortKey = UserCfg.PortKey;
     public const string TelemetryKey = "server.game.telemetry.enabled";
 
@@ -148,8 +145,7 @@ public static class UserCfgFile
     }
 
     private static bool IsMarker(string line) =>
-        line.Trim() is var trimmed
-        && (trimmed.Equals(Marker, StringComparison.OrdinalIgnoreCase) || trimmed.Equals(LegacyMarker, StringComparison.OrdinalIgnoreCase));
+        line.Trim().Equals(Marker, StringComparison.OrdinalIgnoreCase);
 
     private static List<string> SplitLines(string text)
     {

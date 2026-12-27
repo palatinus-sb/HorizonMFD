@@ -182,14 +182,6 @@ public class UserCfgFileTests
     }
 
     [Fact]
-    public void Lines_added_before_the_rename_are_ours_too()
-    {
-        const string text = "r.graphicsRenderer = 2\r\n-- added by sc-data-tunnel\r\ngrpc.client.server.port = 2942\r\n";
-        Assert.True(UserCfgFile.Check(text, null).PortIsOurs);
-        Assert.Equal("r.graphicsRenderer = 2\r\n", UserCfgFile.Remove(text));
-    }
-
-    [Fact]
     public void Keeps_user_lines_and_their_newline_style()
     {
         const string original = "r_DisplayInfo = 2\n-- my own comment\nsys_maxFPS 120\n\n";
@@ -308,7 +300,7 @@ public class UserCfgFileTests
     public void Remove_keeps_a_line_the_user_wrote_after_our_marker()
     {
         Assert.Equal("r_DisplayInfo = 2\r\nb = 1\r\n",
-            UserCfgFile.Remove($"{UserCfgFile.Marker}\r\nr_DisplayInfo = 2\r\n{UserCfgFile.LegacyMarker}\r\ngrpc.client.server.port = 2942\r\nb = 1\r\n"));
+            UserCfgFile.Remove($"{UserCfgFile.Marker}\r\nr_DisplayInfo = 2\r\n{UserCfgFile.Marker}\r\ngrpc.client.server.port = 2942\r\nb = 1\r\n"));
     }
 
     [Fact]

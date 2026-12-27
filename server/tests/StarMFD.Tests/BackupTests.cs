@@ -184,9 +184,9 @@ public sealed class BackupTests : IAsyncLifetime
     }
 
     [Fact]
-    public void Backups_from_before_the_rename_still_count()
+    public void Names_this_app_makes_are_backups()
     {
-        Assert.True(BackupService.IsValidName("sc-data-tunnel-backup-2020-01-01_00-00-00.zip"));
+        Assert.True(BackupService.IsValidName("StarMFD-backup-2020-01-01_00-00-00.zip"));
         Assert.True(BackupService.IsValidName("StarMFD-backup-2020-01-01_00-00-00-2.zip"));
         Assert.False(BackupService.IsValidName("other-backup-2020-01-01_00-00-00.zip"));
     }

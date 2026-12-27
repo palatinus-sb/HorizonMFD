@@ -32,29 +32,6 @@ public class SettingsTests
         }
     }
 
-    [Fact]
-    public void Moves_the_folder_from_before_the_rename_once()
-    {
-        var parent = NewDir();
-        try
-        {
-            Directory.CreateDirectory(Path.Combine(parent, "sc-data-tunnel", "layouts"));
-            var moved = AppPaths.MoveFolder(parent).ToList();
-            Assert.Single(moved);
-            Assert.True(Directory.Exists(Path.Combine(parent, AppPaths.AppName, "layouts")));
-            Assert.False(Directory.Exists(Path.Combine(parent, "sc-data-tunnel")));
-
-            // Once StarMFD has its own folder, an old one appearing again is left alone.
-            Directory.CreateDirectory(Path.Combine(parent, "sc-data-tunnel"));
-            Assert.Empty(AppPaths.MoveFolder(parent));
-            Assert.True(Directory.Exists(Path.Combine(parent, "sc-data-tunnel")));
-        }
-        finally
-        {
-            Directory.Delete(parent, recursive: true);
-        }
-    }
-
     private static string NewDir()
     {
         var dir = Path.Combine(Path.GetTempPath(), "starmfd-tests", Guid.NewGuid().ToString("N"));

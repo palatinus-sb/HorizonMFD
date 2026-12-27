@@ -24,9 +24,6 @@ public static class AccessControl
 {
     public const string CookieName = "starmfd-token";
 
-    /// <summary>The cookie devices paired before the rename (sc-data-tunnel) still send.</summary>
-    public const string LegacyCookieName = "sc-data-tunnel-token";
-
     /// <summary>The longest cookie lifetime browsers accept.</summary>
     public static readonly TimeSpan CookieLifetime = TimeSpan.FromDays(400);
 
@@ -84,9 +81,7 @@ public static class AccessControl
     {
         var auth = request.Headers.Authorization.ToString();
         if (auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return auth["Bearer ".Length..].Trim();
-        return request.Cookies.TryGetValue(CookieName, out var cookie) || request.Cookies.TryGetValue(LegacyCookieName, out cookie)
-            ? cookie
-            : null;
+        return request.Cookies.TryGetValue(CookieName, out var cookie) ? cookie : null;
     }
 
     private static (ClientKind Kind, PairedDevice? Device) Classify(HttpContext ctx)
