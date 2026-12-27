@@ -40,7 +40,7 @@ const PROTO_SOURCES: { value: ProtoSourceMode; label: string }[] = [
   { value: "auto", label: "Automatic (running game, else game exe, else bundled)" },
   { value: "reflection", label: "Running game only" },
   { value: "exe", label: "Game exe only" },
-  { value: "bundled", label: "Bundled with StarMFD (may be older than the game)" },
+  { value: "bundled", label: "Bundled with HorizonMFD (may be older than the game)" },
 ];
 
 /** Sets one channel's source; automatic is the default, so it is left out. Keys stay sorted, so equal maps compare equal. */
@@ -69,7 +69,7 @@ type Restart = { kind: "idle" } | { kind: "waiting"; address: string } | { kind:
 
 /** The app's settings, saved to settings.json on this PC. */
 export function SettingsPage() {
-  useDocumentTitle("StarMFD – Settings");
+  useDocumentTitle("HorizonMFD – Settings");
   const { info, error, forbidden, load, save, restart } = useSettings();
   const updates = useUpdates();
   const [draft, setDraft] = useState<SettingsValues | null>(null);
@@ -141,7 +141,7 @@ export function SettingsPage() {
     const up = await waitForApp(origin, origin === window.location.origin, minutes * 60_000, () => leaving.current);
     if (leaving.current) return;
     if (up) window.location.href = address;
-    else setRestartState({ kind: "failed", message: `StarMFD didn't come back at ${origin} within ${minutes === 1 ? "a minute" : `${minutes} minutes`}. Check the tray, or the log folder.` });
+    else setRestartState({ kind: "failed", message: `HorizonMFD didn't come back at ${origin} within ${minutes === 1 ? "a minute" : `${minutes} minutes`}. Check the tray, or the log folder.` });
   };
 
   const restartNow = () => restartWith(restart, 1);
@@ -164,14 +164,14 @@ export function SettingsPage() {
     notification,
     "settings-restart",
     restartState.kind === "waiting"
-      ? { tone: "info", title: "Restarting…", description: `This page reloads at ${restartState.address} once StarMFD is back.` }
+      ? { tone: "info", title: "Restarting…", description: `This page reloads at ${restartState.address} once HorizonMFD is back.` }
       : restartState.kind === "failed"
         ? { tone: "error", title: "Not restarted", description: restartState.message }
         : pending.length > 0
           ? {
               tone: "success",
               title: "Saved",
-              description: `${pending.map((p) => SETTING_LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart StarMFD from its tray icon's menu."}`,
+              description: `${pending.map((p) => SETTING_LABELS[p]).join(", ")} ${pending.length === 1 ? "applies" : "apply"} after a restart.${info?.canRestart ? "" : " Restart HorizonMFD from its tray icon's menu."}`,
               actions: info?.canRestart && (
                 <Button type="primary" onClick={restartNow}>
                   Restart now
@@ -362,7 +362,7 @@ export function SettingsPage() {
             <Card title="Startup">
               <Form.Item style={{ marginBottom: 0 }} {...item("notifyOnStart")}>
                 <Checkbox checked={draft.notifyOnStart} onChange={(e) => set("notifyOnStart", e.target.checked)}>
-                  Show a notification when StarMFD starts (not when it starts with Windows)
+                  Show a notification when HorizonMFD starts (not when it starts with Windows)
                 </Checkbox>
               </Form.Item>
             </Card>

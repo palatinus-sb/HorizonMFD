@@ -12,7 +12,7 @@ import { currentPage, selectedGroup, selectedGroupIds, selectedIds, selectedWidg
 let lastCopy: Clip | null = null;
 
 /** The clipboard text that marks a copy of widgets. */
-const CLIP_TAG = "starmfd";
+const CLIP_TAG = "horizonmfd";
 
 /** What is selected on the current page, as ids. */
 function selectionParts() {

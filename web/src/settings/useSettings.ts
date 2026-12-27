@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { requestJson, send, settle } from "../api";
 
-// GET/PUT /settings/values and POST /settings/restart (server/src/StarMFD.Core/Http/SettingsEndpoints.cs).
+// GET/PUT /settings/values and POST /settings/restart (server/src/HorizonMFD.Core/Http/SettingsEndpoints.cs).
 
 /** The settings the page edits (SettingsEdit.cs). */
 export interface SettingsValues {

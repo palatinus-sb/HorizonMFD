@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readHidden, storeHidden } from "./hiddenSections";
 
-const KEY = "starmfd.debug.hiddenSections";
+const KEY = "horizonmfd.debug.hiddenSections";
 
 function memory(initial: Record<string, string> = {}) {
   const data = { ...initial };

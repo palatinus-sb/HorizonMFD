@@ -145,7 +145,7 @@ export function ViewerPage() {
   useOrientationLock(layout?.target?.orientation, fullscreen.active);
   const rotated = needsRotation(layout?.target, viewport, touch);
   useScreenReport();
-  useDocumentTitle(layout ? `${layout.name} – StarMFD` : "StarMFD – Viewer");
+  useDocumentTitle(layout ? `${layout.name} – HorizonMFD` : "HorizonMFD – Viewer");
 
   const location = useLocation();
   const navigate = useNavigate();

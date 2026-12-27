@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>HorizonMFD.App</RootNamespace>
+    <AssemblyName>HorizonMFD</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <!-- Required by [LibraryImport] source-generated P/Invoke. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Sinks.File" />
+    <PackageReference Include="Velopack" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\HorizonMFD.Core\HorizonMFD.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HorizonMFD.Tests" />
+  </ItemGroup>
+
+  <!-- Tray icons, loaded from disk by Win32Tray (LoadImage). All icons come from server/tools/make-icons.ps1. -->
+  <ItemGroup>
+    <Content Include="Assets\tray-*.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- The license and its additional terms ship with every copy (NOTICE term 1a). -->
+  <ItemGroup>
+    <Content Include="..\..\..\LICENSE;..\..\..\NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- Ship the built debug page (yarn build → dist/web) next to the exe when it exists. -->
+  <ItemGroup>
+    <Content Include="..\..\..\dist\web\**" Link="dist\web\%(RecursiveDir)%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

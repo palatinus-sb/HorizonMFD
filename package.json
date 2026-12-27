@@ -1,9 +1,9 @@
 {
-  "name": "starmfd",
+  "name": "horizonmfd",
   "version": "0.1.0",
   "private": true,
   "license": "GPL-3.0-only",
-  "description": "The web pages (debug, setup, devices, viewer) served by the StarMFD desktop app.",
+  "description": "The web pages (debug, setup, devices, viewer) served by the HorizonMFD desktop app.",
   "type": "module",
   "engines": {
     "node": "^22.13.0 || >=24.0.0"

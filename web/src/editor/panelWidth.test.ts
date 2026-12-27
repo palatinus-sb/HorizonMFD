@@ -17,8 +17,8 @@ describe("panel width", () => {
   it("reads the default when nothing (or junk) is stored", () => {
     expect(readStoredWidth(undefined)).toBe(INSPECTOR_WIDTH.default);
     expect(readStoredWidth(memory())).toBe(INSPECTOR_WIDTH.default);
-    expect(readStoredWidth(memory({ "starmfd.editor.inspectorWidth": "wide" }))).toBe(INSPECTOR_WIDTH.default);
-    expect(readStoredWidth(memory({ "starmfd.editor.inspectorWidth": "" }))).toBe(INSPECTOR_WIDTH.default);
+    expect(readStoredWidth(memory({ "horizonmfd.editor.inspectorWidth": "wide" }))).toBe(INSPECTOR_WIDTH.default);
+    expect(readStoredWidth(memory({ "horizonmfd.editor.inspectorWidth": "" }))).toBe(INSPECTOR_WIDTH.default);
   });
 
   it("stores and reads back, clamped", () => {

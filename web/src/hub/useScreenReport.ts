@@ -3,7 +3,7 @@ import { useHub } from "./HubProvider";
 
 /**
  * A device's physical screen in CSS px, as the PC stores it (DeviceScreen in
- * server/src/StarMFD.Core/Pairing/DeviceStore.cs): sent with the pairing claim and to the hub's
+ * server/src/HorizonMFD.Core/Pairing/DeviceStore.cs): sent with the pairing claim and to the hub's
  * ReportScreen.
  */
 export interface ScreenReport {

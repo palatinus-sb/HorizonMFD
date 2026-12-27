@@ -59,7 +59,7 @@ jobs:
       - run: dotnet test server -c Release
       - name: Publish
         run: >
-          dotnet publish server/src/StarMFD.App -c Release -r win-x64 --self-contained
+          dotnet publish server/src/HorizonMFD.App -c Release -r win-x64 --self-contained
           -p:Version="$VERSION" -o publish
 
       - name: Pack
@@ -70,9 +70,9 @@ jobs:
           dotnet tool install -g vpk --version "$VPK_VERSION"
           # The previous release, so vpk can build a delta package. Fails harmlessly on the first release.
           vpk download github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases || true
-          vpk pack --packId StarMFD --packVersion "$VERSION" --packDir publish \
-            --mainExe StarMFD.exe --packTitle "StarMFD" \
-            --icon server/src/StarMFD.App/Assets/app.ico --outputDir releases
+          vpk pack --packId HorizonMFD --packVersion "$VERSION" --packDir publish \
+            --mainExe HorizonMFD.exe --packTitle "HorizonMFD" \
+            --icon server/src/HorizonMFD.App/Assets/app.ico --outputDir releases
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -109,4 +109,4 @@ jobs:
           # reaches copies set to pre-releases, or already on one (Updater.cs).
           PRE=""; [[ "$VERSION" == *-* ]] && PRE="--pre"
           vpk upload github --repoUrl "$REPO_URL" --token "$GITHUB_TOKEN" --outputDir releases \
-            --publish $PRE --tag "$GITHUB_REF_NAME" --releaseName "StarMFD $VERSION"
+            --publish $PRE --tag "$GITHUB_REF_NAME" --releaseName "HorizonMFD $VERSION"

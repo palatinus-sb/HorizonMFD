@@ -19,7 +19,7 @@ describe("requestJson", () => {
     expect(await requestJson("/x")).toEqual({ a: 1 });
     expect(sent()[1].headers).toEqual({});
     await requestJson("/x", { method: "PUT", json: { b: 2 } });
-    expect(sent()[1]).toMatchObject({ method: "PUT", body: '{"b":2}', headers: { "X-StarMFD": "1", "Content-Type": "application/json" } });
+    expect(sent()[1]).toMatchObject({ method: "PUT", body: '{"b":2}', headers: { "X-HorizonMFD": "1", "Content-Type": "application/json" } });
   });
 
   it("throws the server's reason, with its status and answer", async () => {
@@ -64,7 +64,7 @@ describe("layouts", () => {
     answer({ error: "Deleted", etag: null }, 412);
     expect(await putLayout(layout, '"1"')).toMatchObject({ conflict: true, etag: null });
     answer({ error: "Local only" }, 403);
-    expect(await putLayout(layout, null)).toMatchObject({ conflict: false, status: 403, error: "Layouts can only be saved on the PC that runs StarMFD." });
+    expect(await putLayout(layout, null)).toMatchObject({ conflict: false, status: 403, error: "Layouts can only be saved on the PC that runs HorizonMFD." });
     answer({ error: "Disk full" }, 500);
     expect(await putLayout(layout, null)).toEqual({ ok: false, conflict: false, status: 500, error: "Disk full" });
   });

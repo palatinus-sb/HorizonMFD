@@ -5,7 +5,7 @@ import { useNotice } from "../ui/notices";
 import type { ProtoSourceMode } from "./useSettings";
 
 // GET /settings/protos, POST /settings/protos/reextract, GET /settings/protos/export
-// (server/src/StarMFD.Core/Http/ProtoSettingsEndpoints.cs).
+// (server/src/HorizonMFD.Core/Http/ProtoSettingsEndpoints.cs).
 
 interface ProtoBuild {
   channel: string;
@@ -37,7 +37,7 @@ const SOURCES: Record<string, string> = {
   reflection: "Read from the running game",
   cache: "Taken from the game's exe earlier (cached)",
   extracted: "Taken from the game's exe",
-  bundled: "Bundled with StarMFD (may be older than the game)",
+  bundled: "Bundled with HorizonMFD (may be older than the game)",
 };
 
 const MODES: Record<ProtoSourceMode, string> = {

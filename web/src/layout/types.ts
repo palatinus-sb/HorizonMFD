@@ -1,5 +1,5 @@
 // The layout model. Layouts are JSON files on the PC
-// (server/src/StarMFD.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
+// (server/src/HorizonMFD.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
 // Grid positions are 0-based cells.
 
 /** 2: widgets are kinds, each with only its own options (version 1 widgets aren't loaded). */
@@ -108,7 +108,7 @@ interface Texted extends Templated {
 
 /**
  * What pressing a control does on the PC. The server looks it up here when the button is pressed
- * (server/src/StarMFD.Core/Layouts/WidgetActions.cs): it knows a widget's `id`, its `action` and a
+ * (server/src/HorizonMFD.Core/Layouts/WidgetActions.cs): it knows a widget's `id`, its `action` and a
  * rocker's `switches[].action`. A kind that keeps actions elsewhere needs a change there too.
  */
 interface Control {
@@ -571,7 +571,7 @@ export type EdgeSide = "left" | "right" | "top" | "bottom";
 
 /**
  * A widget icon: a built-in glyph (web/src/widgets/glyphs.tsx, drawn in the widget's text color),
- * or an image uploaded to the PC, by name (server/src/StarMFD.Core/Layouts/ImageStore.cs).
+ * or an image uploaded to the PC, by name (server/src/HorizonMFD.Core/Layouts/ImageStore.cs).
  * Symbols and emoji go in the text. See icons.ts.
  */
 export type IconRef = { image: string } | { glyph: GlyphName };
@@ -676,7 +676,7 @@ export interface Group {
   disabledWhen?: Condition;
 }
 
-// Key simulation: what a control sends (server/src/StarMFD.Core/Input/InputActions.cs).
+// Key simulation: what a control sends (server/src/HorizonMFD.Core/Input/InputActions.cs).
 export type Modifier = "lctrl" | "rctrl" | "lalt" | "ralt" | "lshift" | "rshift";
 
 export interface KeyCombo {

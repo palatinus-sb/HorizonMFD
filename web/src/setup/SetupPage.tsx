@@ -13,11 +13,11 @@ const DISABLE_FIX: SetupFix = {
   id: "disable",
   label: "Disable telemetry",
   confirm:
-    "Remove the GRPC_CLIENT_SERVER_ENABLED variable and the user.cfg lines StarMFD added? Lines you wrote yourself are kept.",
+    "Remove the GRPC_CLIENT_SERVER_ENABLED variable and the user.cfg lines HorizonMFD added? Lines you wrote yourself are kept.",
 };
 
 export function SetupPage() {
-  useDocumentTitle("StarMFD – Game setup");
+  useDocumentTitle("HorizonMFD – Game setup");
   const { modal, notification } = App.useApp();
   const { report, error, applyFix } = useSetupChecks();
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ export function SetupPage() {
 
   const askDisable = () => ask(DISABLE_FIX);
 
-  useNotice(notification, "setup-unreachable", error ? { tone: "warning", title: `Can't reach StarMFD (${error}). Is it running?` } : null);
+  useNotice(notification, "setup-unreachable", error ? { tone: "warning", title: `Can't reach HorizonMFD (${error}). Is it running?` } : null);
   useNotice(
     notification,
     "setup-unsupported",
@@ -92,7 +92,7 @@ export function SetupPage() {
         <>
           <Divider />
           <Flex wrap align="center" justify="space-between" gap={12}>
-            <Typography.Text type="secondary">Turn it all off again: removes only what StarMFD added.</Typography.Text>
+            <Typography.Text type="secondary">Turn it all off again: removes only what HorizonMFD added.</Typography.Text>
             <Button danger disabled={busy} onClick={askDisable}>
               {DISABLE_FIX.label}
             </Button>

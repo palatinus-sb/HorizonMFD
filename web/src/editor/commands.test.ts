@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseClip } from "./commands";
 
 const position = { x: 0, y: 0, w: 2, h: 2 };
-const clip = (groups: unknown[], widgets: unknown[] = []) => parseClip(JSON.stringify({ starmfd: "widgets", widgets, groups }));
+const clip = (groups: unknown[], widgets: unknown[] = []) => parseClip(JSON.stringify({ horizonmfd: "widgets", widgets, groups }));
 
 describe("pasting", () => {
   it("checks groups like a loaded layout's", () => {

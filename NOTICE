@@ -1,6 +1,6 @@
-StarMFD
+HorizonMFD
 Copyright (C) 2026 ThePalatinus (@ThePalatinus)
-https://github.com/palatinus-sb/StarMFD
+https://github.com/palatinus-sb/HorizonMFD
 
 This program is free software: you can redistribute it and/or modify it
 under the terms of the GNU General Public License as published by the Free
@@ -22,7 +22,7 @@ whether modified or not.
 
    The following is a reasonable author attribution and must be preserved:
 
-       Based on StarMFD by @ThePalatinus - https://github.com/palatinus-sb/StarMFD
+       Based on HorizonMFD by @ThePalatinus - https://github.com/palatinus-sb/HorizonMFD
 
    a) License and notice. Every copy of the source code, and every
       distribution of the Program or of a work based on it, must include
@@ -35,7 +35,7 @@ whether modified or not.
       Legal Notices. It must be visible to users without special effort:
       on the main or home screen, or on an "About" or "Legal" screen that
       is reachable from the main screen or main menu. The unmodified
-      Program shows it as "StarMFD by @ThePalatinus" on its home page.
+      Program shows it as "HorizonMFD by @ThePalatinus" on its home page.
 
       The attribution must be readable and accessible:
       - shown as text, not only as part of an image, so that it can be
@@ -51,14 +51,14 @@ whether modified or not.
 
    Modified versions must be marked in reasonable ways as different from
    the original version, and must not present themselves as the original
-   StarMFD or as made, endorsed or supported by ThePalatinus.
+   HorizonMFD or as made, endorsed or supported by ThePalatinus.
 
 3. Name and logo (section 7(e)).
 
-   This license grants no rights under trademark law to the name "StarMFD"
+   This license grants no rights under trademark law to the name "HorizonMFD"
    or its logo. A modified version that is distributed to others must not
    use them as its own name or logo. It may, and under term 1 must, say
-   that it is based on StarMFD.
+   that it is based on HorizonMFD.
 
 
 NOT COVERED BY THIS LICENSE
@@ -71,7 +71,7 @@ NOT COVERED BY THIS LICENSE
 - Third-party packages used by the Program (npm and NuGet dependencies) are
   under their own licenses.
 
-StarMFD is an unofficial Star Citizen fan project, not affiliated with the
+HorizonMFD is an unofficial Star Citizen fan project, not affiliated with the
 Cloud Imperium group of companies. Star Citizen(R), Roberts Space
 Industries(R) and Cloud Imperium(R) are registered trademarks of Cloud
 Imperium Rights LLC.

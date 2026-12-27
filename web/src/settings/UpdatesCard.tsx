@@ -42,7 +42,7 @@ export function UpdatesCard(props: Props) {
         </Checkbox>
       </Form.Item>
       {state?.supported && <VersionChoice {...props} state={state} />}
-      {state && !state.supported && <Typography.Text type="secondary">Only installed copies of StarMFD update themselves; this one doesn't.</Typography.Text>}
+      {state && !state.supported && <Typography.Text type="secondary">Only installed copies of HorizonMFD update themselves; this one doesn't.</Typography.Text>}
       {error && (
         <Typography.Text type="danger" role="alert">
           {state ? error : `Could not load the updates: ${error}`}
@@ -80,7 +80,7 @@ function VersionChoice({ state, onCheck, onInstall, installing, channel, savedCh
       </Form.Item>
       {chosen === "release" && state.releaseIsOlder && (
         <Typography.Paragraph type="secondary">
-          This goes back from {state.installed} to {state.latestRelease}. StarMFD makes a backup of your layouts and settings first, because the older version may not
+          This goes back from {state.installed} to {state.latestRelease}. HorizonMFD makes a backup of your layouts and settings first, because the older version may not
           understand everything this one saved.
         </Typography.Paragraph>
       )}
