@@ -21,7 +21,11 @@ const vitalGauge = (name: string, extra: Partial<DataBinding> = {}): DataBinding
 
 export const VITAL_PRESETS: Record<VitalPreset, { label: string; fields: PresetFields }> = {
   health: { label: "Health", fields: { icon: { glyph: "heart" }, value: vitalGauge("health"), indicator: "arc", sublabel: "HEALTH", cautionBelow: 50, warningBelow: 25, criticalBelow: 10 } },
-  oxygen: { label: "Oxygen", fields: { icon: { glyph: "oxygen" }, value: vitalGauge("oxygen"), indicator: "arc", sublabel: "O₂", cautionBelow: 30, warningBelow: 15, criticalBelow: 5 } },
+  oxygen: {
+    label: "Oxygen",
+    // Unlike the others, the game sends it as 0–1.
+    fields: { icon: { glyph: "oxygen" }, value: vitalGauge("oxygen", { format: { scale: 100, decimals: 0, unit: "%" } }), indicator: "arc", sublabel: "O₂", cautionBelow: 0.3, warningBelow: 0.15, criticalBelow: 0.05 },
+  },
   "breathable-air": {
     label: "Breathable air",
     // A yes/no field: no counts as 0, a warning (not critical: it's normal in space, with a helmet on).

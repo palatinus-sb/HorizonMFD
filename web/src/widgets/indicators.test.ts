@@ -164,6 +164,12 @@ describe("the vital tile", () => {
     expect(r).toMatchObject({ label: "372R/s", severity: "critical" });
   });
 
+  it("shows oxygen, sent as 0–1, as a percentage with its limits", () => {
+    const at = (current: number) => resolve(fromPreset("oxygen"), { actor: { vitals: { oxygen: { current, max: 1 } } } });
+    expect(at(1)).toMatchObject({ label: "100%", severity: "normal", fraction: 1 });
+    expect([0.25, 0.1, 0.04].map((o2) => at(o2).severity)).toEqual(["caution", "warning", "critical"]);
+  });
+
   it("shows the crime stat in a badge: clean, then a caution, then a warning, never critical", () => {
     const crime = fromPreset("crime-stat");
     const at = (cs: number) => resolve(crime, { actor: { state: { crime_stat: cs } } });

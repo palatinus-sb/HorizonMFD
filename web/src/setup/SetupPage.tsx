@@ -1,11 +1,12 @@
-import { CheckCircleFilled } from "@ant-design/icons";
+import { CheckCircleFilled, MobileOutlined } from "@ant-design/icons";
 import { App, Button, Divider, Flex, Tag, Typography } from "antd";
 import { useState } from "react";
 import { CheckRow } from "./CheckRow";
-import type { SetupFix } from "./types";
+import type { SetupFix, SetupReport } from "./types";
 import { useSetupChecks } from "./useSetupChecks";
 import { AppShell, Intro } from "../ui/AppShell";
 import { LinkButton } from "../ui/LinkButton";
+import { NavCard } from "../ui/NavCard";
 import { useNotice } from "../ui/notices";
 import { useDocumentTitle } from "../useDocumentTitle";
 
@@ -18,6 +19,17 @@ const DISABLE_FIX: SetupFix = {
 
 /** Telemetry flows without these: only a failure counts. The firewall is about phones and tablets. */
 const OPTIONAL = ["firewall", "gameActions"];
+
+/** The checks for what the user sets up; the others follow from them once the game runs. */
+const USER_STEPS = ["install", "envVar", "launcherRestarted", "userCfg"];
+
+/**
+ * Whether the user's part is done, though the game may still have to start and send data. The firewall
+ * doesn't count: it is about phones and tablets, and the devices page helps with it.
+ */
+function isSetUp(report: SetupReport): boolean {
+  return report.supported && report.checks.every((c) => (USER_STEPS.includes(c.id) ? c.status === "ok" : c.id === "firewall" || c.status !== "failed"));
+}
 
 export function SetupPage() {
   useDocumentTitle("HorizonMFD – Game setup");
@@ -87,6 +99,14 @@ export function SetupPage() {
               onFix={ask}
             />
           ))}
+          {isSetUp(report) && (
+            <NavCard
+              to="/devices"
+              icon={<MobileOutlined />}
+              title="Next: pair a phone or tablet"
+              description="The game is set up. Scan a code with your device to open your cockpit on it."
+            />
+          )}
         </Flex>
       )}
 

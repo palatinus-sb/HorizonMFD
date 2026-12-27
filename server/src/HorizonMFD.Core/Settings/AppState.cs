@@ -10,8 +10,11 @@ public sealed record AppState
 {
     public const string FileName = "state.json";
 
-    /// <summary>The setup page was offered once (opened on first run when something is wrong).</summary>
+    /// <summary>The first launch is over: it opened the setup page, or the home page when nothing was wrong.</summary>
     public bool SetupShown { get; init; }
+
+    /// <summary>The setup checks have passed once, so the setup page no longer opens by itself.</summary>
+    public bool SetupDone { get; init; }
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 

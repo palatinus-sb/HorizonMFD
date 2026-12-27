@@ -15,7 +15,7 @@ namespace HorizonMFD.App;
 [SupportedOSPlatform("windows")]
 internal sealed class TrayApp : IDisposable
 {
-    private static readonly TimeSpan FirstRunDelay = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan LaunchPageDelay = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SetupHintInterval = TimeSpan.FromSeconds(10);
 
     /// <summary>Set while the tray runs; read from the Ctrl+C handler's thread.</summary>
@@ -81,7 +81,7 @@ internal sealed class TrayApp : IDisposable
         Log.Information("[startup] tray icon shown, {Ms} ms after launch", StartupClock.ElapsedMs);
         NotifyStarted();
         _tray.StartTimer(TimeSpan.FromSeconds(1), UpdateTray);
-        _tray.RunOnce(FirstRunDelay, OfferSetupOnFirstRun);
+        _tray.RunOnce(LaunchPageDelay, OpenLaunchPage);
         s_running = this;
         try
         {
@@ -219,29 +219,32 @@ internal sealed class TrayApp : IDisposable
     }
 
     /// <summary>
-    /// First run only: open the setup page if a check fails. Waits a moment so the
-    /// first game scan and connection attempt are done. Remembered either way, so it never nags.
+    /// Opens the setup page until setup is done, or the home page on a first launch without problems
+    /// (<see cref="TrayStatus.LaunchPage"/>). The first game scan is done before the tray starts. When
+    /// the checks can't run, nothing is remembered: the next launch tries again.
     /// </summary>
-    private void OfferSetupOnFirstRun()
+    private void OpenLaunchPage()
     {
         if (_quitting) return;
         var appState = AppState.Load(AppPaths.AppDataDir);
-        if (appState.SetupShown) return;
+        if (appState.SetupDone) return;
+        SetupReport report;
         try
         {
-            var report = _setup.Check();
-            if (report.Supported && report.Checks.Any(c => c.Status == CheckStatus.Failed))
-            {
-                Log.Information("First run: opening the setup page ({Problem})", report.FirstProblem);
-                OpenShell(BaseUrl() + Endpoints.SetupPage);
-            }
+            report = _setup.Check();
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Setup checks failed");
+            return;
         }
-        appState = appState with { SetupShown = true };
-        if (!appState.TrySave(AppPaths.AppDataDir)) Log.Warning("Could not save {File}", AppState.FileName);
+        var (page, next) = TrayStatus.LaunchPage(report, appState, _startedWithWindows);
+        if (page is not null)
+        {
+            Log.Information("[startup] opening {Page} (first setup problem: {Problem})", page, report.FirstProblem ?? "none");
+            OpenShell(BaseUrl() + page);
+        }
+        if (next != appState && !next.TrySave(AppPaths.AppDataDir)) Log.Warning("Could not save {File}", AppState.FileName);
     }
 
     /// <summary>Removes the icon, stops the web host (3 s at most) and ends the message loop.</summary>

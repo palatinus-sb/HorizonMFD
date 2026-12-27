@@ -507,6 +507,8 @@ export interface Location extends WidgetBase, Texted {
   kind: "location";
   /** `place` (default): the innermost place shown large, under the ones around it; `tree`: a line for each, indented. */
   look?: "place" | "tree";
+  /** Where its lines go; a tree moves as a whole. Default left. */
+  align?: TextAlign;
   /** The star system: the first name the game sends. Default on; stored only as `false`. */
   showSystem?: boolean;
   /** Every name between the first and the last. Default on; stored only as `false`. */

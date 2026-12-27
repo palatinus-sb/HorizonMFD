@@ -3,7 +3,7 @@ name: Web
 on:
   push:
     branches: [main]
-    paths: ["web/**", "package.json", "yarn.lock", "vite.config.ts", "eslint.config.js", ".github/workflows/web.yml"]
+    paths: ["web/**", "server/src/HorizonMFD.Core/Layouts/Samples/**", "package.json", "yarn.lock", "vite.config.ts", "eslint.config.js", ".github/workflows/web.yml"]
   # On every pull request, whatever it changes: main requires this check, and one that is skipped
   # never reports, which would block the merge.
   pull_request:

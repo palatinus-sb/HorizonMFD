@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { normalizeLayout } from "../layout/normalize";
-import sampleText from "../../../server/src/HorizonMFD.Core/Layouts/Samples/sample-cockpit.json?raw";
 import { ctxWith, NOW } from "../layout/testing";
 import { themeRef } from "../layout/theme";
 import type { Annunciator, ApKey, Condition, EdgeLamp, Gauge, Label, LitKey, Lcd, Memo, Rocker, SplitButton, Toggle, TouchButton, Widget } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { trackGradient } from "./gauge";
 import { actionOf, isPendingOver, KINDS, kindOf, layoutUsesImage, resolveWidget, startPending, upgradeWidget, widgetActions, widgetName } from "./registry";
+
+const SAMPLES = import.meta.glob<{ pages: { widgets: unknown[] }[] }>("../../../server/src/HorizonMFD.Core/Layouts/Samples/*.json", { import: "default", eager: true });
 
 const position = { x: 0, y: 0, w: 1, h: 1 };
 const ref = (path: string) => ({ section: "vehicle", path });
@@ -32,11 +33,13 @@ describe("the registry", () => {
     expect(KINDS.memo.text).toBe("mono");
   });
 
-  it("loads the bundled sample layout with nothing skipped", () => {
-    const sample = JSON.parse(sampleText);
-    const { layout, warnings } = normalizeLayout(sample);
-    expect(warnings).toEqual([]);
-    expect(layout.pages.flatMap((p) => p.widgets)).toHaveLength(sample.pages.flatMap((p: { widgets: unknown[] }) => p.widgets).length);
+  it("loads every bundled sample layout with nothing skipped", () => {
+    expect(Object.keys(SAMPLES)).not.toHaveLength(0);
+    for (const [file, sample] of Object.entries(SAMPLES)) {
+      const { layout, warnings } = normalizeLayout(sample);
+      expect(warnings, file).toEqual([]);
+      expect(layout.pages.flatMap((p) => p.widgets), file).toHaveLength(sample.pages.flatMap((p) => p.widgets).length);
+    }
   });
 
   it("names a widget by its label, else its id", () => {

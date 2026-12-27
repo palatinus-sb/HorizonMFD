@@ -845,7 +845,9 @@
             "section": "actor",
             "path": "vitals.oxygen.current",
             "format": {
-              "decimals": 0
+              "scale": 100,
+              "decimals": 0,
+              "unit": "%"
             },
             "range": {
               "min": 0,
@@ -1047,7 +1049,9 @@
             "section": "actor",
             "path": "vitals.oxygen.current",
             "format": {
-              "decimals": 0
+              "scale": 100,
+              "decimals": 0,
+              "unit": "%"
             },
             "range": {
               "min": 0,
@@ -1059,9 +1063,9 @@
           },
           "indicator": "arc",
           "sublabel": "O₂",
-          "cautionBelow": 30,
-          "warningBelow": 15,
-          "criticalBelow": 5
+          "cautionBelow": 0.3,
+          "warningBelow": 0.15,
+          "criticalBelow": 0.05
         },
         {
           "id": "v-hunger",

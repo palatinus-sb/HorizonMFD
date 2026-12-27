@@ -1,7 +1,6 @@
 import styled from "@emotion/styled";
-import { Alert, Badge, Card, Col, Row, Typography } from "antd";
+import { Alert, Badge, Col, Row, Typography } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router";
 import { requestJson, settle } from "../api";
 import type { DevicesInfo } from "../devices/types";
 import type { LayoutSummary } from "../layout/types";
@@ -9,6 +8,7 @@ import type { SetupReport } from "../setup/types";
 import { useSetupChecks } from "../setup/useSetupChecks";
 import { AppShell, Intro, NAV_PAGES } from "../ui/AppShell";
 import { Attribution } from "../ui/Attribution";
+import { NavCard } from "../ui/NavCard";
 import { useClientKind } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 
@@ -111,25 +111,18 @@ export function HomePage() {
           const line = status[page.path];
           return (
             <Col key={page.path} xs={24} sm={12} lg={8}>
-              <Link to={page.path}>
-                <Card hoverable className="nav-card" style={{ height: "100%" }}>
-                  <Card.Meta
-                    avatar={<span style={{ fontSize: 22 }}>{page.icon}</span>}
-                    title={page.label}
-                    description={DESCRIPTIONS[page.path]}
-                  />
-                  {line && (
-                    <div style={{ marginTop: 12 }}>
-                      <Badge
-                        status={line[0]}
-                        // Waiting pulses in yellow, not antd's blue: it is "not there yet", between done and broken.
-                        color={line[0] === "processing" ? "var(--ant-color-warning)" : undefined}
-                        text={<Typography.Text type="secondary">{line[1]}</Typography.Text>}
-                      />
-                    </div>
-                  )}
-                </Card>
-              </Link>
+              <NavCard to={page.path} icon={page.icon} title={page.label} description={DESCRIPTIONS[page.path]}>
+                {line && (
+                  <div style={{ marginTop: 12 }}>
+                    <Badge
+                      status={line[0]}
+                      // Waiting pulses in yellow, not antd's blue: it is "not there yet", between done and broken.
+                      color={line[0] === "processing" ? "var(--ant-color-warning)" : undefined}
+                      text={<Typography.Text type="secondary">{line[1]}</Typography.Text>}
+                    />
+                  </div>
+                )}
+              </NavCard>
             </Col>
           );
         })}

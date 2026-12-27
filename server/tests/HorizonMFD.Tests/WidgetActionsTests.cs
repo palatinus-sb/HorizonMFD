@@ -12,10 +12,17 @@ public sealed class WidgetActionsTests : IDisposable
 
     /// <summary>What the server knows of the layout format still fits what the editor writes.</summary>
     [Fact]
-    public void Finds_every_button_of_the_sample_layout()
+    public void Finds_every_button_of_the_sample_layouts()
     {
         var actions = new WidgetActions(_layouts);
-        using var sample = JsonDocument.Parse(_layouts.Get("sample-cockpit")!.Json);
+        var total = _layouts.List().Sum(layout => FindAll(actions, layout.Id));
+        Assert.True(total > 0);
+    }
+
+    /// <summary>Checks one layout's buttons. Returns how many have an action.</summary>
+    private int FindAll(WidgetActions actions, string layoutId)
+    {
+        using var sample = JsonDocument.Parse(_layouts.Get(layoutId)!.Json);
         var found = 0;
         foreach (var widget in sample.RootElement.GetProperty("pages").EnumerateArray().SelectMany(p => p.GetProperty("widgets").EnumerateArray()))
         {
@@ -25,7 +32,7 @@ public sealed class WidgetActionsTests : IDisposable
                 : [widget.TryGetProperty("action", out _)];
             for (var part = 0; part < expected.Length; part++)
             {
-                var action = actions.Find("sample-cockpit", id, part);
+                var action = actions.Find(layoutId, id, part);
                 Assert.Equal(expected[part], action is not null);
                 if (action is null) continue;
                 InputLimits.Resolve(action);
@@ -34,7 +41,7 @@ public sealed class WidgetActionsTests : IDisposable
         }
         // As many as the file has, wherever they are.
         Assert.Equal(sample.RootElement.GetRawText().Split("\"action\":").Length - 1, found);
-        Assert.True(found > 0);
+        return found;
     }
 
     [Fact]

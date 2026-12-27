@@ -1,4 +1,5 @@
 using HorizonMFD.Core.Http;
+using HorizonMFD.Core.Settings;
 using HorizonMFD.Core.Setup;
 using HorizonMFD.Core.Store;
 
@@ -54,6 +55,22 @@ public static class TrayStatus
     /// </summary>
     public static string OpenTarget(SetupReport? report) =>
         report?.Checks.Any(c => c.Status == CheckStatus.Failed) == true ? Endpoints.SetupPage : Endpoints.HomePage;
+
+    /// <summary>
+    /// The page a launch opens by itself (null for none), and what to remember. The setup page at every
+    /// launch until its checks have passed once; the home page when the very first launch needs no setup.
+    /// Never when started with Windows. The firewall check doesn't count: it is about phones and
+    /// tablets, not telemetry, and someone may block it on purpose.
+    /// </summary>
+    public static (string? Page, AppState Next) LaunchPage(SetupReport report, AppState state, bool startedWithWindows)
+    {
+        if (startedWithWindows || state.SetupDone || !report.Supported) return (null, state);
+        if (report.Checks.Any(c => c.Status == CheckStatus.Failed && c.Id != SetupIds.Firewall))
+        {
+            return (Endpoints.SetupPage, state with { SetupShown = true });
+        }
+        return (state.SetupShown ? null : Endpoints.HomePage, state with { SetupShown = true, SetupDone = true });
+    }
 
     /// <param name="setupProblem">Title of the first failing setup check, shown while red (e.g. the env var is missing).</param>
     public static string Tooltip(TrayState state, TelemetryStatus status, string? setupProblem = null)

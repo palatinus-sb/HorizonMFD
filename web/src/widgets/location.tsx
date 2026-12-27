@@ -2,10 +2,10 @@ import styled from "@emotion/styled";
 import { locationOf, shownPlaces, type LocationReading } from "../layout/location";
 import { themeRef } from "../layout/theme";
 import { NO_VALUE } from "../layout/format";
-import type { Location, ValueRef, WidgetState } from "../layout/types";
+import type { Location, TextAlign, ValueRef, WidgetState } from "../layout/types";
 import { readValue } from "../layout/values";
 import { base, defineKind, type RendererProps, type Resolved } from "./kind";
-import { fitPx, fitText, Panel, PanelLine, PanelTitle } from "./parts";
+import { fitPx, fitText, FLEX_ALIGN, Panel, PanelLine, PanelTitle } from "./parts";
 import { useLineRoom } from "./useLineRoom";
 
 // Where the player is: the place itself and the ones around it (out to the star system), whose law
@@ -42,7 +42,6 @@ const Trail = styled(PanelTitle)`
   direction: rtl;
   font-size: ${fitText(15)};
   letter-spacing: 0.04em;
-  text-align: left;
 `;
 
 /** Room below the line for a "g" or "p", which the hidden overflow would cut; takes up no height. */
@@ -98,8 +97,21 @@ const Law = styled.span`
   text-overflow: ellipsis;
 `;
 
+/** The jurisdiction with the armistice badge beside it, or below it when they don't both fit. */
+const Zone = styled.div`
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${fitPx(2)} ${fitPx(10)};
+`;
+
+/** Only cut short when it's too long for a line of its own. */
+const Jurisdiction = styled(PanelLine)`
+  max-width: 100%;
+`;
+
 const Badge = styled.span`
-  align-self: flex-start;
   flex: none;
   max-width: 100%;
   box-sizing: border-box;
@@ -114,12 +126,13 @@ const Badge = styled.span`
   text-overflow: ellipsis;
 `;
 
-function PlaceTree({ places, measureKey }: { places: string[]; measureKey: string }) {
+function PlaceTree({ places, align, measureKey }: { places: string[]; align: TextAlign; measureKey: string }) {
   const { boxRef, room } = useLineRoom<HTMLDivElement>(measureKey);
   // The outer places give way first.
   const shown = places.slice(-Math.max(1, Math.min(room, places.length)));
   return (
-    <Tree ref={boxRef}>
+    // Moved as a whole: its lines keep their indents.
+    <Tree ref={boxRef} style={{ alignSelf: FLEX_ALIGN[align], maxWidth: "100%" }}>
       {shown.map((place, i) => (
         <Level key={i} style={{ paddingLeft: `${i}em` }}>
           {i > 0 && "└ "}
@@ -133,24 +146,31 @@ function PlaceTree({ places, measureKey }: { places: string[]; measureKey: strin
 function LocationView({ widget, resolved }: RendererProps<Location, LocationResolved>) {
   const { places, unknown, jurisdiction, armistice } = resolved;
   const around = places.slice(0, -1);
+  const align = widget.align ?? "left";
+  const law = widget.showJurisdiction !== false && jurisdiction;
+  const badge = widget.showArmistice !== false && armistice;
   return (
     <Lines>
       {widget.look === "tree" && places.length > 0 ? (
-        <PlaceTree places={places} measureKey={`${widget.font?.size ?? ""}`} />
+        <PlaceTree places={places} align={align} measureKey={`${widget.font?.size ?? ""}`} />
       ) : (
         <>
           {/* LTR marks keep the separators in place inside the right-to-left box. */}
-          {around.length > 0 && <Trail>{`\u200e${around.join(" › ")}\u200e`}</Trail>}
-          {(places.length > 0 || unknown) && <Place>{places.at(-1) ?? NO_VALUE}</Place>}
+          {around.length > 0 && <Trail style={{ textAlign: align }}>{`\u200e${around.join(" › ")}\u200e`}</Trail>}
+          {(places.length > 0 || unknown) && <Place style={{ textAlign: align }}>{places.at(-1) ?? NO_VALUE}</Place>}
         </>
       )}
-      {widget.showJurisdiction !== false && jurisdiction && (
-        <PanelLine style={{ justifyContent: "flex-start" }}>
-          <Caption>JURISDICTION</Caption>
-          <Law>{jurisdiction}</Law>
-        </PanelLine>
+      {(law || badge) && (
+        <Zone style={{ justifyContent: FLEX_ALIGN[align] }}>
+          {law && (
+            <Jurisdiction>
+              <Caption>JURISDICTION</Caption>
+              <Law>{law}</Law>
+            </Jurisdiction>
+          )}
+          {badge && <Badge style={{ color: resolved.armisticeColor }}>ARMISTICE ZONE</Badge>}
+        </Zone>
       )}
-      {widget.showArmistice !== false && armistice && <Badge style={{ color: resolved.armisticeColor }}>ARMISTICE ZONE</Badge>}
     </Lines>
   );
 }

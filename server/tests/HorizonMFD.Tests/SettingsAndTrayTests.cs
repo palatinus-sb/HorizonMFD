@@ -256,6 +256,10 @@ public class TrayStatusTests
 
         File.WriteAllText(Path.Combine(dir, AppState.FileName), "{ not json");
         Assert.False(AppState.Load(dir).SetupShown);
+
+        // From before SetupDone: checked again at the next launch.
+        File.WriteAllText(Path.Combine(dir, AppState.FileName), """{ "setupShown": true }""");
+        Assert.Equal(new AppState { SetupShown = true }, AppState.Load(dir));
     }
 
     [Fact]
@@ -297,6 +301,48 @@ public class TrayStatusTests
         Assert.Equal("/", TrayStatus.OpenTarget(null));
         Assert.Equal("/setup", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Failed, CheckStatus.Skipped)));
         Assert.Equal("/", TrayStatus.OpenTarget(Report(CheckStatus.Ok, CheckStatus.Waiting, CheckStatus.Skipped)));
+    }
+
+    private static SetupReport LaunchReport(string envVar, string firewall = CheckStatus.Waiting) => new(
+        [
+            new(SetupIds.EnvVar, envVar, "t", "d", []),
+            new(SetupIds.GameRunning, CheckStatus.Waiting, "t", "d", []),
+            new(SetupIds.Firewall, firewall, "t", "d", []),
+        ], null, true);
+
+    [Fact]
+    public void A_launch_opens_setup_until_its_checks_pass_once()
+    {
+        var failing = LaunchReport(CheckStatus.Failed);
+        var passing = LaunchReport(CheckStatus.Ok);
+        var started = new AppState { SetupShown = true };
+        var done = new AppState { SetupShown = true, SetupDone = true };
+
+        Assert.Equal(("/setup", started), TrayStatus.LaunchPage(failing, new AppState(), false));
+        Assert.Equal(("/setup", started), TrayStatus.LaunchPage(failing, started, false));
+        Assert.Equal((null, done), TrayStatus.LaunchPage(passing, started, false));
+        // It passed before: a check that fails later only shows in the tray.
+        Assert.Equal((null, done), TrayStatus.LaunchPage(failing, done, false));
+    }
+
+    [Fact]
+    public void A_first_launch_without_problems_opens_the_home_page()
+    {
+        var done = new AppState { SetupShown = true, SetupDone = true };
+        Assert.Equal(("/", done), TrayStatus.LaunchPage(LaunchReport(CheckStatus.Ok), new AppState(), false));
+        // The firewall is about phones and tablets, not the game's setup.
+        Assert.Equal(("/", done), TrayStatus.LaunchPage(LaunchReport(CheckStatus.Ok, CheckStatus.Failed), new AppState(), false));
+    }
+
+    [Theory]
+    [InlineData(CheckStatus.Failed)]
+    [InlineData(CheckStatus.Ok)]
+    public void Starting_with_Windows_opens_and_remembers_nothing(string envVar)
+    {
+        foreach (var state in new[] { new AppState(), new AppState { SetupShown = true } })
+        {
+            Assert.Equal((null, state), TrayStatus.LaunchPage(LaunchReport(envVar), state, true));
+        }
     }
 }
 

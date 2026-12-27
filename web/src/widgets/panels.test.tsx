@@ -86,6 +86,30 @@ describe("the location", () => {
     expect(textOf(location(), ctxWith({}))).toBe("—");
     expect(textOf(location({ look: "tree" }), ctxWith({}))).toBe("—");
   });
+
+  it("aligns every line, a tree as a whole", () => {
+    const flex = { left: "flex-start", center: "center", right: "flex-end" };
+    for (const align of ["left", "center", "right"] as const) {
+      const place = render(view(location({ align }), ctx));
+      expect(place.getByText("Orison").style.textAlign).toBe(align);
+      expect(place.getByText(/Stanton › Crusader/).style.textAlign).toBe(align);
+      expect(place.getByText("ARMISTICE ZONE").parentElement!.style.justifyContent).toBe(flex[align]);
+      cleanup();
+      const tree = render(view(location({ align, look: "tree" }), ctx));
+      expect(tree.getByText("Stanton").parentElement!.style.alignSelf).toBe(flex[align]);
+      cleanup();
+    }
+    render(view(location(), ctx));
+    expect(screen.getByText("Orison").style.textAlign).toBe("left");
+  });
+
+  it("has the armistice badge in the jurisdiction's row, or alone", () => {
+    render(view(location(), ctx));
+    expect(screen.getByText("ARMISTICE ZONE").parentElement!.textContent).toBe("JURISDICTIONUEEARMISTICE ZONE");
+    cleanup();
+    render(view(location({ showJurisdiction: false }), ctx));
+    expect(screen.getByText("ARMISTICE ZONE").parentElement!.textContent).toBe("ARMISTICE ZONE");
+  });
 });
 
 describe("the edge lamp", () => {
