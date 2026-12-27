@@ -2,7 +2,7 @@ import styled from "@emotion/styled";
 import { App } from "antd";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { isWidgetHidden } from "../layout/conditions";
-import { groupOf, isGroupDisabled } from "../layout/groups";
+import { isWidgetDimmed } from "../layout/groups";
 import { effectiveTheme } from "../layout/presets";
 import type { Condition, InputAction, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
@@ -87,8 +87,7 @@ export function Inspector({ layout, page, ctx }: Props) {
   };
   const remove = deleteSelection;
   const deselect = () => select(null);
-  const owner = widget ? groupOf(widget, page.groups) : undefined;
-  const groupDisabled = owner ? isGroupDisabled(owner, ctx) : false;
+  const dimmed = widget ? isWidgetDimmed(widget, page.groups, ctx) : false;
   const close = (
     <PanelButton type="button" onClick={deselect} aria-label="Close (Esc)" title="Back to the layout settings (Esc)">
       ×
@@ -164,6 +163,7 @@ export function Inspector({ layout, page, ctx }: Props) {
   // Its texts' previews show its own values over the layout's.
   const wctx = withWidgetValues(ctx, widget);
   const widgetId = widget.id;
+  const onDimmedWhen = (dimmedWhen: Condition | undefined) => onPatch({ dimmedWhen }, "dimmedWhen");
   const onHiddenWhen = (hiddenWhen: Condition | undefined) => onPatch({ hiddenWhen }, "hiddenWhen");
   const valueEdits: NamedValuesEdits = {
     onChange: (namedValues, field) => onPatch({ namedValues }, field),
@@ -197,7 +197,7 @@ export function Inspector({ layout, page, ctx }: Props) {
       />
       {kind.states && (
         <ErrorBoundary resetKey={widget} fallback={null}>
-          <StateStrip layout={layout} widget={widget} ctx={ctx} groupDisabled={groupDisabled} />
+          <StateStrip layout={layout} widget={widget} ctx={ctx} dimmed={dimmed} />
         </ErrorBoundary>
       )}
       <Scroll>
@@ -248,6 +248,16 @@ export function Inspector({ layout, page, ctx }: Props) {
               </>
             }
             {...valueEdits}
+          />
+        )}
+        {shown === "data" && (
+          <ConditionSection
+            title="Dimmed when"
+            hint={`Fades this widget while this matches${control ? ", and it ignores presses" : ""}. Its group can dim it too.${dimmed ? " It is dimmed now." : ""}`}
+            value={widget.dimmedWhen}
+            onChange={onDimmedWhen}
+            ctx={ctx}
+            emptyText="Never dimmed. Choose a field to dim it when…"
           />
         )}
         {shown === "data" && (

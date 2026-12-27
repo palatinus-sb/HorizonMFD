@@ -68,7 +68,7 @@ export function completeAction(raw: unknown): InputAction | null {
 }
 
 /** The names conditions have in widgets, at any depth. A toggle's `processing` is one too (other kinds have a look there). */
-const CONDITION_KEYS: ReadonlySet<string> = new Set(["hiddenWhen", "when", "litWhen", "blinkWhen", "lit", "on"]);
+const CONDITION_KEYS: ReadonlySet<string> = new Set(["hiddenWhen", "dimmedWhen", "when", "litWhen", "blinkWhen", "lit", "on"]);
 
 /** Not looked into: the names inside are values from the game or the user's own (`enumLabels: { on: "ON" }`). */
 const OPAQUE_KEYS: ReadonlySet<string> = new Set(["position", "font", "namedValues", "format", "phaseLabels"]);

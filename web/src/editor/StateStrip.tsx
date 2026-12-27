@@ -124,15 +124,15 @@ interface Props {
   widget: Widget;
   ctx: ValueContext;
   /** Whether the widget's group is dimmed right now. */
-  groupDisabled: boolean;
+  dimmed: boolean;
 }
 
-export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
+export function StateStrip({ layout, widget, ctx, dimmed }: Props) {
   const { ref, size } = useElementSize<HTMLDivElement>();
   const preview = useEditor((s) => (s.preview?.id === widget.id ? s.preview.state : null));
   const setPreview = useEditor((s) => s.setPreview);
   const states = kindOf(widget).states ?? [];
-  const live = resolveWidget(widget, ctx, { groupDisabled }).state;
+  const live = resolveWidget(widget, ctx, { dimmed }).state;
 
   const onPick = (e: MouseEvent<HTMLButtonElement>) => {
     const state = e.currentTarget.dataset.state as WidgetState;
@@ -151,7 +151,7 @@ export function StateStrip({ layout, widget, ctx, groupDisabled }: Props) {
           const label = kindOf(widget).stateLabels?.[state] ?? STATE_LABELS[state];
           return (
             <Tile key={state} type="button" data-state={state} aria-pressed={preview === state} onClick={onPick} title={`Show ${label.toLowerCase()} on the canvas`}>
-              <WidgetPreview widget={widget} ctx={ctx} design={design} scale={scale} options={{ groupDisabled, forced: state }} />
+              <WidgetPreview widget={widget} ctx={ctx} design={design} scale={scale} options={{ dimmed, forced: state }} />
               <span data-live={live === state}>{label}</span>
             </Tile>
           );

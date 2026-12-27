@@ -25,7 +25,7 @@ interface Down {
  * Pointer handling for buttons and toggles: a press flash, a short vibration where supported, the
  * action sent down and released through the dispatcher, and `onPress` to start the pending state.
  * Widgets with several controls (a rocker's switches) send which part was pressed.
- * Inert widgets (disabled, or in a disabled group) ignore presses.
+ * Inert widgets (dimmed, or not controls) ignore presses.
  *
  * The release comes from the press itself, not from `dispatcher`: the viewer may hand in a new
  * dispatcher while a finger is down. A widget that goes away mid-press (another page, a reloaded

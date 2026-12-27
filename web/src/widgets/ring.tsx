@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
 
-// Arcs on a ring, for the indicators (shield facings, the quantum drive, a vital's range): each
+// Arcs on a ring, for the indicators (shield faces, the quantum drive, a vital's range): each
 // draws a dim track and, over it, a bright part filled by its fraction. Angles are degrees
 // clockwise from the top. Drawn in a 100 × 100 box that keeps square in its parent.
 

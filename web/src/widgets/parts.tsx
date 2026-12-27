@@ -51,6 +51,53 @@ export const Sub = styled.span`
   color: var(--theme-muted);
 `;
 
+// ---------- Panels: several lines of text in one cell (location, contract, weapons) ----------
+
+export const Panel = styled.div`
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: ${fitPx(4)};
+  box-sizing: border-box;
+  padding: ${fitPx(6)} ${fitPx(10)};
+  overflow: hidden;
+  line-height: 1.25;
+`;
+
+/** A panel line with its parts at both ends; the first gives way. */
+export const PanelLine = styled.div`
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: ${fitPx(8)};
+  min-width: 0;
+
+  & > :not(:first-of-type) {
+    flex: none;
+  }
+`;
+
+/** A panel's small, dim text: its title, or a caption. */
+export const PanelTitle = styled.span`
+  min-width: 0;
+  overflow: hidden;
+  color: var(--theme-muted);
+  font-size: ${fitText(12)};
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+`;
+
+/** Said instead of a panel's contents while there are none. */
+export const PanelEmpty = styled(PanelTitle)`
+  align-self: center;
+  max-width: 100%;
+  opacity: 0.7;
+`;
+
 const IconImage = styled.img`
   display: block;
   max-width: 100%;

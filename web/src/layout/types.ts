@@ -94,6 +94,8 @@ interface WidgetBase {
   square?: boolean;
   /** The viewer doesn't show the widget while this matches (its cells stay empty); the editor marks it. */
   hiddenWhen?: Condition;
+  /** Fades the widget while this matches, and a control ignores presses: like its group's `disabledWhen`, for one widget. */
+  dimmedWhen?: Condition;
 }
 
 /** Widgets with template text: named values their texts can show as `{name}` (over the layout's). */
@@ -306,6 +308,8 @@ export interface Memo extends WidgetBase, Texted {
   align?: TextAlign;
   /** Where the lines sit on the screen. Default: middle. */
   valign?: VerticalAlign;
+  /** Breaks long lines onto more lines instead of cutting them short. */
+  wrap?: boolean;
 }
 
 /** A 2-line character LCD. */
@@ -437,13 +441,9 @@ export interface Thresholds {
   criticalAbove?: number;
 }
 
-/** The ship's shields: one arc per facing around a ship, each filled by its face's strength. */
+/** The ship's shields: one arc per face the game sends (vehicle › state.shields.faces) around a ship, each filled by its strength. */
 export interface Shield extends WidgetBase, Texted {
   kind: "shield";
-  /** 1: one ring; 2: front and back; 4: front, back, left and right. */
-  facings: 1 | 2 | 4;
-  /** Each facing's field, in that order (null: none). Default: vehicle › state.shields.faces.N. */
-  faces?: (ValueRef | null)[];
   /** The faces' range. Default 0–1. */
   faceRange?: { min: number; max: number };
   /** The overall number, under the ship. */
@@ -485,6 +485,76 @@ export interface QuantumTravel extends WidgetBase, Texted {
   cooldownColor?: string;
   /** Each phase's text instead of the default (e.g. "CALIBRATING"). */
   phaseLabels?: Partial<Record<QuantumPhase, string>>;
+}
+
+/** The ship's heading as a compass strip that slides under a fixed marker. */
+export interface Heading extends WidgetBase, Texted {
+  kind: "heading";
+  /** Degrees clockwise from north. Default: vehicle › state.flight.instruments.heading, without decimals. */
+  value?: DataBinding;
+  /** Where the number is: `above` the strip (default), `inline` over its middle, or not at all (`strip`). */
+  look?: "above" | "inline" | "strip";
+  /** Degrees the strip shows, 30–360. Default 90. */
+  span?: number;
+  /** The strip. Default: the theme's standby color. */
+  color?: string;
+  /** Default: the theme's active color. */
+  markerColor?: string;
+}
+
+/** Where the player is (actor › state.location): the place, what it's in, the jurisdiction and armistice zones. */
+export interface Location extends WidgetBase, Texted {
+  kind: "location";
+  /** `place` (default): the innermost place shown large, under the ones around it; `tree`: a line for each, indented. */
+  look?: "place" | "tree";
+  /** The star system: the first name the game sends. Default on; stored only as `false`. */
+  showSystem?: boolean;
+  /** Every name between the first and the last. Default on; stored only as `false`. */
+  showBetween?: boolean;
+  /** Where the player is: the last name. Default on; stored only as `false`. */
+  showPlace?: boolean;
+  /** Default on; stored only as `false`. */
+  showJurisdiction?: boolean;
+  /** Default on; stored only as `false`. */
+  showArmistice?: boolean;
+  /** The place. Default: the theme's text color. */
+  color?: string;
+  /** The armistice badge. Default: the theme's standby color. */
+  armisticeColor?: string;
+}
+
+/** The contract the player tracks (actor › state.tracked_contract): what to do now, the progress and the time left. */
+export interface Contract extends WidgetBase, Texted {
+  kind: "contract";
+  /** `card` (default), or `compact`: two lines, the title and the objective. */
+  look?: "card" | "compact";
+  /** The card's title line, e.g. "CONTRACT". */
+  label?: string;
+  /** Who gave it, on the card. Default on; stored only as `false`. */
+  showGiver?: boolean;
+  /** Default on; stored only as `false`. */
+  showProgress?: boolean;
+  /** Default on; stored only as `false`. */
+  showTime?: boolean;
+  /** Shown while none is tracked. Default "NO CONTRACT TRACKED". */
+  emptyText?: string;
+  /** The progress and the objective's arrow. Default: the theme's standby color. */
+  color?: string;
+}
+
+/** The ship's weapons (weapons › weapons) and which are ready to fire. */
+export interface Weapons extends WidgetBase, Texted {
+  kind: "weapons";
+  /** A title line, e.g. "WEAPONS". */
+  label?: string;
+  /** A line for every weapon, instead of one for all of the same type. */
+  separate?: boolean;
+  /** The maker's code before the name, e.g. "KLWE". */
+  showMaker?: boolean;
+  /** Shown while there are none. Default "NO WEAPONS". */
+  emptyText?: string;
+  /** Ready to fire. Default: the theme's available color. */
+  readyColor?: string;
 }
 
 /** The stats a vital tile has a preset for (web/src/widgets/vitalPresets.ts). */
@@ -556,7 +626,7 @@ export interface Toggle extends WidgetBase, Texted, Control, InGameState {
   offColor?: string;
 }
 
-export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital;
+export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons;
 
 export type WidgetKind = Widget["kind"];
 
@@ -580,7 +650,7 @@ export type IconRef = { image: string } | { glyph: GlyphName };
 export interface ValueRef {
   /** A TelemetryStreamResponse field, e.g. "vehicle". */
   section: string;
-  /** Dot path inside it, e.g. "state.flight.state.gear"; numbers index arrays. */
+  /** Dot path inside it, e.g. "state.flight.state.gear"; after a list, a number is an index, and `first`, `last` and `length` work too. */
   path: string;
   /**
    * ms. Not applied for now: widgets always show the last value received, and the page says when

@@ -1,7 +1,9 @@
 
+import { LIST_WORDS } from "../layout/values";
+
 // The GET /schema body (server/src/HorizonMFD.Core/Protos/SchemaBuilder.cs) and the field tree the
 // editor's field picker is built from. Paths are the ones bindings use (values.ts, getPath): proto
-// field names joined with dots, list items by index.
+// field names joined with dots, list items by index or as `first` and `last`, and a list's `length`.
 
 export interface SchemaField {
   name: string;
@@ -50,9 +52,9 @@ function elementKind(field: SchemaField): ValueKind {
   return "string";
 }
 
-/** A node of the field tree: a section, a field, or the first item of a list. */
+/** A node of the field tree: a section, a field, or an item or the length of a list. */
 export interface FieldNode {
-  /** Shown in the tree: the field name, or "[2]" for a list's item. */
+  /** Shown in the tree: the field name, or "[2]" (or "first item") for a list's item. */
   label: string;
   section: string;
   /** Inside the section; "" for the section itself. */
@@ -64,6 +66,8 @@ export interface FieldNode {
   enumValues?: string[];
   /** Whether the node has children (message or list). */
   branch: boolean;
+  /** An item of a list. */
+  item?: boolean;
 }
 
 function join(path: string, name: string): string {
@@ -89,14 +93,21 @@ function nodeFor(schema: Schema, section: string, path: string, label: string, f
     typeName: kind === "message" ? typeName : undefined,
     enumValues: kind === "enum" && typeName ? schema.enums[typeName] : undefined,
     branch: kind === "message" || kind === "list",
+    ...(element ? { item: true } : {}),
   };
 }
 
+type ListWord = (typeof LIST_WORDS)[number];
+
+const isListWord = (segment: string): segment is ListWord => (LIST_WORDS as readonly string[]).includes(segment);
+
+const WORD_LABELS: Record<ListWord, string> = { first: "first item", last: "last item", length: "length" };
+
 /**
- * The children of a node: a message's fields, or a list's items: `items` (indexes), else just the
- * first. Maps are leaves: their keys aren't known ahead.
+ * The children of a node: a message's fields, or a list's `words` (its first and last item and its
+ * length) and `items` (indexes, else just the first). Maps are leaves: their keys aren't known ahead.
  */
-export function childrenOf(schema: Schema, node: FieldNode, items: readonly number[] = [0]): FieldNode[] {
+export function childrenOf(schema: Schema, node: FieldNode, items: readonly number[] = [0], words: readonly ListWord[] = LIST_WORDS): FieldNode[] {
   if (node.kind === "message" && node.typeName) {
     const message = schema.messages[node.typeName];
     return (message?.fields ?? []).map((f) => nodeFor(schema, node.section, join(node.path, f.name), f.name, f));
@@ -105,7 +116,12 @@ export function childrenOf(schema: Schema, node: FieldNode, items: readonly numb
     const field = fieldAt(schema, node.section, node.path)?.field;
     if (!field) return [];
     const indexes = [...new Set(items)].filter((i) => Number.isInteger(i) && i >= 0).sort((a, b) => a - b);
-    return indexes.map((i) => nodeFor(schema, node.section, join(node.path, String(i)), `[${i}]`, field, true));
+    const named = words.map((word): FieldNode => {
+      const path = join(node.path, word);
+      if (word === "length") return { label: WORD_LABELS.length, section: node.section, path, kind: "number", branch: false };
+      return nodeFor(schema, node.section, path, WORD_LABELS[word], field, true);
+    });
+    return [...named, ...indexes.map((i) => nodeFor(schema, node.section, join(node.path, String(i)), `[${i}]`, field, true))];
   }
   return [];
 }
@@ -161,7 +177,12 @@ export function fieldAt(schema: Schema, section: string, path: string): FieldInf
   const segments = path.split(".");
   for (let i = 0; i < segments.length; i++) {
     const segment = segments[i];
-    if (current?.kind === "list" && /^\d+$/.test(segment)) {
+    if (current?.kind === "list" && segment === "length") {
+      current = { kind: "number" };
+      typeName = undefined;
+      continue;
+    }
+    if (current?.kind === "list" && (isListWord(segment) || /^\d+$/.test(segment))) {
       const item = elementKind(current.field!);
       const itemType = current.field!.typeName ?? undefined;
       current = { field: current.field, kind: item, enumValues: item === "enum" && itemType ? schema.enums[itemType] : undefined };
@@ -186,6 +207,7 @@ export function isBindable(kind: ValueKind): boolean {
 
 /**
  * Bindable fields whose path contains every word of `query` (case-insensitive), breadth first.
+ * A list counts with its first item and its length, not every way to name an item.
  * Recursive messages are cut off at `maxDepth`, and the walk at `maxNodes`; at most `limit` results.
  */
 export function searchFields(schema: Schema, query: string, { maxDepth = 8, limit = 100, maxNodes = 20_000 } = {}): FieldNode[] {
@@ -203,7 +225,7 @@ export function searchFields(schema: Schema, query: string, { maxDepth = 8, limi
         results.push(node);
         if (results.length >= limit) break;
       }
-      if (node.branch) next.push(...childrenOf(schema, node));
+      if (node.branch) next.push(...childrenOf(schema, node, [0], ["length"]));
     }
     level = next;
   }

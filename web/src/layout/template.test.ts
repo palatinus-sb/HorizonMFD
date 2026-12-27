@@ -18,6 +18,11 @@ describe("inserting placeholders", () => {
     const ctx = ctxWith({ vehicle: { state: { gear: "DOWN" } } });
     expect(renderTemplate(`GEAR ${placeholderFor({ section: "vehicle", path: "state.gear" })}`, ctx)).toBe("GEAR DOWN");
   });
+
+  it("take a list's last item and length", () => {
+    const ctx = ctxWith({ actor: { places: [{ name: "Stanton" }, { name: "Orison" }] } });
+    expect(renderTemplate("{actor.places.last.name} ({actor.places.length})", ctx)).toBe("Orison (2)");
+  });
 });
 
 describe("named values", () => {

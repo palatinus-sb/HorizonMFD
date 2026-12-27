@@ -45,8 +45,8 @@ export function pendingOn<W extends Widget>(conditions: (w: W) => (Condition | u
 export interface ResolveOptions {
   /** Buttons with an in-game state: a press waiting for the game to react. */
   pending?: PendingPress;
-  /** The widget's group is dimmed. */
-  groupDisabled?: boolean;
+  /** It is dimmed: by its own condition, or with its group (groups.ts, isWidgetDimmed). */
+  dimmed?: boolean;
   /** Buttons: held down right now. */
   pressed?: boolean;
   /** Shows this state whatever the conditions say: the editor's state preview. Ignored when the kind has no such state. */
@@ -58,7 +58,7 @@ export interface ResolveOptions {
 /** What every kind works out; each adds its own. */
 export interface Resolved {
   state: WidgetState;
-  /** Presses are ignored: the widget is in a dimmed group. */
+  /** Presses are ignored: the widget is dimmed. */
   inert: boolean;
   animation: Animation;
   /** The cell's `--widget-color`: a frame, a lamp or a fill, as the kind draws it. */
@@ -178,7 +178,7 @@ export function controlState(processing: Condition | undefined, active: Conditio
 
 /** The common part of a resolved widget. */
 export function base(state: WidgetState, options: ResolveOptions, extra: Partial<Resolved> = {}): Resolved {
-  return { state, inert: options.groupDisabled ?? false, animation: "none", ...extra };
+  return { state, inert: options.dimmed ?? false, animation: "none", ...extra };
 }
 
 /** Whether a lamp's condition matches (no condition: off). */

@@ -218,7 +218,7 @@ export const WidgetCell = styled.div`
     outline: none;
     user-select: none;
   }
-  /* In a dimmed group (Group.disabledWhen): presses are ignored. */
+  /* Dimmed by its own condition or its group's (layout/groups.ts, isWidgetDimmed): presses are ignored. */
   &[data-inert="true"] {
     opacity: 0.35;
   }
