@@ -31,15 +31,26 @@ interface LocationResolved extends Resolved {
   armisticeColor: string;
 }
 
+/** Its lines close together, so that all of them fit a cell one row high. */
+const Lines = styled(Panel)`
+  gap: ${fitPx(2)};
+`;
+
 /** The places around it on one line. Cut at the start when too long: the nearest ones say the most. */
 const Trail = styled(PanelTitle)`
   flex: none;
   direction: rtl;
+  font-size: ${fitText(15)};
+  letter-spacing: 0.04em;
   text-align: left;
 `;
 
+/** Room below the line for a "g" or "p", which the hidden overflow would cut; takes up no height. */
+const DESCENDERS = "margin-bottom: -0.15em; padding-bottom: 0.15em;";
+
 const Place = styled.span`
   flex: none;
+  ${DESCENDERS}
   overflow: hidden;
   color: var(--widget-color);
   font-size: ${fitText(20)};
@@ -53,11 +64,12 @@ const Tree = styled.div`
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  font-size: ${fitText(15)};
-  line-height: 1.3;
+  font-size: ${fitText(16)};
+  line-height: 1.22;
 `;
 
 const Level = styled.div`
+  ${DESCENDERS}
   overflow: hidden;
   color: var(--theme-muted);
   white-space: nowrap;
@@ -72,6 +84,7 @@ const Level = styled.div`
 /** Gives way before the name beside it. */
 const Caption = styled(PanelTitle)`
   flex: 0 1000 auto;
+  font-size: ${fitText(13)};
 `;
 
 const Law = styled.span`
@@ -80,7 +93,7 @@ const Law = styled.span`
   }
   min-width: 0;
   overflow: hidden;
-  font-size: ${fitText(14)};
+  font-size: ${fitText(16)};
   white-space: nowrap;
   text-overflow: ellipsis;
 `;
@@ -121,7 +134,7 @@ function LocationView({ widget, resolved }: RendererProps<Location, LocationReso
   const { places, unknown, jurisdiction, armistice } = resolved;
   const around = places.slice(0, -1);
   return (
-    <Panel>
+    <Lines>
       {widget.look === "tree" && places.length > 0 ? (
         <PlaceTree places={places} measureKey={`${widget.font?.size ?? ""}`} />
       ) : (
@@ -138,7 +151,7 @@ function LocationView({ widget, resolved }: RendererProps<Location, LocationReso
         </PanelLine>
       )}
       {widget.showArmistice !== false && armistice && <Badge style={{ color: resolved.armisticeColor }}>ARMISTICE ZONE</Badge>}
-    </Panel>
+    </Lines>
   );
 }
 
