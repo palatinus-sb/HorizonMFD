@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InputAction, Widget } from "../layout/types";
-import { createHubDispatcher, type HubLike, type RejectedPress } from "./InputDispatcher";
+import { createHubDispatcher, WaitingPresses, type HubLike, type RejectedPress } from "./InputDispatcher";
 
 const tap: InputAction = { kind: "tap", keys: { modifiers: [], key: "n" } };
 const widget = (id: string): Widget => ({ id, kind: "touch-button", label: id, position: { x: 0, y: 0, w: 1, h: 1 }, action: tap });
@@ -27,8 +27,9 @@ function setup() {
   const rejected: RejectedPress[] = [];
   let n = 0;
   const makeId = () => `id${++n}`;
-  const dispatcher = createHubDispatcher(hub, "mine", (r) => rejected.push(r), makeId);
-  return { hub, rejected, dispatcher, makeId };
+  const waiting = new WaitingPresses();
+  const dispatcher = createHubDispatcher(hub, "mine", (r) => rejected.push(r), waiting, makeId);
+  return { hub, rejected, dispatcher, waiting, makeId };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -60,7 +61,7 @@ describe("createHubDispatcher", () => {
     const { hub, dispatcher, makeId } = setup();
     const release = dispatcher.press(widget("a"), 0);
     // The viewer page builds a new dispatcher when its callbacks change; the old press must still let go.
-    createHubDispatcher(hub, "mine", () => undefined, makeId);
+    createHubDispatcher(hub, "mine", () => undefined, new WaitingPresses(), makeId);
     release();
     expect(hub.calls.at(-1)).toEqual({ method: "Release", args: ["id1"] });
   });
@@ -88,6 +89,23 @@ describe("createHubDispatcher", () => {
     hub.state = "Disconnected";
     release();
     expect(hub.calls.map((c) => c.method)).toEqual(["PressWidget"]);
+  });
+
+  it("keeps a press that triggers a game action until its outcome, unless it was refused", async () => {
+    const { hub, rejected, dispatcher, waiting } = setup();
+    const lights: Widget = { ...widget("a"), action: { kind: "scAction", action: "v_lights" } } as Widget;
+    dispatcher.press(widget("key"), 0);
+    dispatcher.press(lights, 0);
+    await flush();
+    expect(waiting.take("id1")).toBeUndefined();
+    expect(waiting.take("id2")).toEqual({ widget: lights, part: 0 });
+    expect(waiting.take("id2")).toBeUndefined();
+
+    hub.result = { ok: false, reason: "gameNotRunning" };
+    dispatcher.press(lights, 0);
+    await flush();
+    expect(waiting.take("id3")).toBeUndefined();
+    expect(rejected.map((r) => r.reason)).toEqual(["gameNotRunning"]);
   });
 
   it("passes on the server's message for an invalid action", async () => {

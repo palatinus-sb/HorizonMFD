@@ -759,7 +759,17 @@ export type InputAction =
   | { kind: "hold"; keys: KeyCombo }
   | { kind: "longPress"; tap: KeyCombo; long: KeyCombo; thresholdMs: number }
   | { kind: "sequence"; steps: Array<{ keys: KeyCombo; delayMs: number }> }
-  | { kind: "scAction"; action: string };
+  /** Triggers a Star Citizen action by name, without a key. `holdMs`: how long the game holds it, for the few that can be. */
+  | { kind: "scAction"; action: string; holdMs?: number; confirm?: ActionConfirm };
+
+/**
+ * A guard against pressing a button by accident, checked on the PC: `hold` sends once it was held for
+ * `ms` (default 1000), `tap` on a second tap within `ms` (default 3000) of the first.
+ */
+export interface ActionConfirm {
+  mode: "hold" | "tap";
+  ms?: number;
+}
 
 /** GET /layouts entries. */
 export interface LayoutSummary {

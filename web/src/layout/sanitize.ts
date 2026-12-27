@@ -1,5 +1,5 @@
 import { isCondition } from "./conditions";
-import type { InputAction, KeyCombo } from "./types";
+import type { ActionConfirm, InputAction, KeyCombo } from "./types";
 
 // Checks for parts of a hand-written (or pasted, or imported) layout, for normalize.ts. Each takes
 // anything and returns something the viewer and editor can use.
@@ -38,7 +38,13 @@ function comboOf(raw: unknown): KeyCombo | null {
   return { modifiers: modifiers as KeyCombo["modifiers"], key: raw.key };
 }
 
-/** A key action with its lists and times filled in, or null when it isn't one. What it sends is checked on the PC. */
+const isOptionalNumber = (value: unknown) => value === undefined || typeof value === "number";
+
+function isConfirm(raw: unknown): raw is ActionConfirm {
+  return isObject(raw) && (raw.mode === "hold" || raw.mode === "tap") && isOptionalNumber(raw.ms);
+}
+
+/** A button's action with its lists and times filled in, or null when it isn't one. What it sends is checked on the PC. */
 export function completeAction(raw: unknown): InputAction | null {
   if (!isObject(raw)) return null;
   switch (raw.kind) {
@@ -61,7 +67,9 @@ export function completeAction(raw: unknown): InputAction | null {
       return steps.every((step) => step !== null) ? ({ ...raw, steps } as InputAction) : null;
     }
     case "scAction":
-      return typeof raw.action === "string" ? (raw as InputAction) : null;
+      // Not repaired: a guard that can't be read mustn't turn into a button without one.
+      if (raw.confirm !== undefined && !isConfirm(raw.confirm)) return null;
+      return typeof raw.action === "string" && isOptionalNumber(raw.holdMs) ? (raw as InputAction) : null;
     default:
       return null;
   }
@@ -74,7 +82,7 @@ const CONDITION_KEYS: ReadonlySet<string> = new Set(["hiddenWhen", "dimmedWhen",
 const OPAQUE_KEYS: ReadonlySet<string> = new Set(["position", "font", "namedValues", "format", "phaseLabels"]);
 
 /**
- * A widget without the conditions and key actions that aren't ones; `dropped` gets where they were
+ * A widget without the conditions and actions that aren't ones; `dropped` gets where they were
  * (`active.when`). A condition is used on every frame, so a broken one can't be left in.
  */
 export function dropBroken<T extends object>(widget: T, dropped: string[]): T {

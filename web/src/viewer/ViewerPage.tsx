@@ -4,13 +4,13 @@ import { ArrowLeftOutlined, EditOutlined, FullscreenExitOutlined, FullscreenOutl
 import { Button, ConfigProvider, Result, Segmented, Spin, Tooltip } from "antd";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
-import { useHub } from "../hub/HubProvider";
-import { createHubDispatcher, noInput, type RejectedPress } from "../hub/InputDispatcher";
+import { useHub, useHubEvent } from "../hub/HubProvider";
+import { createHubDispatcher, noInput, WaitingPresses, type PressOutcome, type RejectedPress } from "../hub/InputDispatcher";
 import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { screenSize, useScreenReport } from "../hub/useScreenReport";
 import { madeForAnother, needsRotation, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
 import type { PendingPress } from "../widgets/kind";
-import { isPendingOver, startPending } from "../widgets/registry";
+import { actionOf, isPendingOver, startPending } from "../widgets/registry";
 import { matchingPages, pageToSwitchTo } from "../layout/pageSwitch";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
@@ -25,11 +25,11 @@ import { useClientKind, usePairStatus } from "../ui/useClientKind";
 import { useDocumentTitle } from "../useDocumentTitle";
 import { useNow } from "../useTelemetry";
 import { connectionProblem } from "./connectionProblem";
-import { focusState, hasActions, inputProblem, rejectionMessage } from "./inputStatus";
+import { focusState, hasKeyActions, inputProblem, rejectionMessage } from "./inputStatus";
 import { pageIndexFromHash } from "./pageHash";
 import { useCoarsePointer, useFullscreen, useOrientationLock, useViewportSize, useWakeLock } from "./useBrowserFeatures";
 import { useLayout } from "./useLayouts";
-import { ViewerGrid } from "./ViewerGrid";
+import { ViewerGrid, type ArmedButton } from "./ViewerGrid";
 
 /** How long the "not sent" message for a rejected press stays. */
 const REJECTION_SHOWN_MS = 4000;
@@ -165,21 +165,34 @@ export function ViewerPage() {
   const theme = effectiveTheme(layout, ctx);
 
   const [pending, setPending] = useState<Record<string, PendingPress>>({});
-  const onPress = (widget: Widget, part: number) => {
+  const startWaiting = (widget: Widget, part: number) => {
     const started = startPending(widget, ctx, part);
     if (started) setPending((current) => ({ ...current, [widget.id]: started }));
+  };
+  const onPress = (widget: Widget, part: number) => {
+    const action = actionOf(widget, part);
+    // Nothing is sent before it's confirmed: the outcome starts it.
+    if (action?.kind !== "scAction" || !action.confirm) startWaiting(widget, part);
   };
 
   // A press that didn't reach the game: no pending state (nothing will change in-game), a flash on
   // the widget and a short message saying why.
   // `quiet`: refused because the game isn't focused, which the toolbar's indicator shows (no message).
-  const [rejected, setRejected] = useState<{ widgetId: string; text: string; quiet: boolean; count: number } | null>(null);
+  const [rejected, setRejected] = useState<{ widgetId: string; text: string; quiet: boolean; tone: "error" | "warning"; count: number } | null>(null);
   // Each rejection is a new object, so a new one shows for the full time.
   useEffect(() => {
     if (!rejected) return;
     const timer = setTimeout(() => setRejected(null), REJECTION_SHOWN_MS);
     return () => clearTimeout(timer);
   }, [rejected]);
+
+  const { connection } = useHub();
+  const layoutHasKeys = layout ? hasKeyActions(layout) : false;
+  const problem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
+  const connected = !problem || problem.tone === "info";
+  const focus = connected ? focusState(telemetry.status, layoutHasKeys) : null;
+  const focusShown = focus !== null;
+
   const onRejected = ({ widget, reason, detail }: RejectedPress) => {
     setPending((current) => {
       if (!(widget.id in current)) return current;
@@ -188,16 +201,34 @@ export function ViewerPage() {
       return copy;
     });
     // The count restarts the indicator's flash when another press is refused while it shows.
-    setRejected((last) => ({ widgetId: widget.id, text: rejectionMessage(reason, detail), quiet: reason === "notFocused" && focusShown, count: (last?.count ?? 0) + 1 }));
+    const quiet = reason === "notFocused" && focusShown;
+    // Letting go early is the user's choice, not a fault.
+    const tone = quiet || reason === "notHeld" ? "warning" : "error";
+    setRejected((last) => ({ widgetId: widget.id, text: rejectionMessage(reason, detail), quiet, tone, count: (last?.count ?? 0) + 1 }));
   };
 
-  const { connection } = useHub();
-  const layoutHasActions = layout ? hasActions(layout) : false;
-  const problem = connectionProblem(telemetry.hubState, telemetry.status, telemetry.frames, now);
-  const connected = !problem || problem.tone === "info";
-  const focus = connected ? focusState(telemetry.status, layoutHasActions) : null;
-  const focusShown = focus !== null;
-  const dispatcher = connection ? createHubDispatcher(connection, id, onRejected) : noInput;
+  // Game actions: what became of a press comes later. A button that asks for a second tap is armed until then.
+  const [waiting] = useState(() => new WaitingPresses());
+  const [armed, setArmed] = useState<ArmedButton[]>([]);
+  useHubEvent<PressOutcome>("pressResult", ({ pressId, ok, reason, detail, armedMs }) => {
+    const press = waiting.take(pressId);
+    if (!press) return;
+    const { widget, part } = press;
+    const others = (list: ArmedButton[]) => list.filter((a) => (a.widgetId !== widget.id || a.part !== part) && a.until > Date.now());
+    if (!ok) {
+      onRejected({ widget, reason: reason ?? "actionFailed", detail: detail ?? undefined });
+      return;
+    }
+    if (armedMs) {
+      setArmed((current) => [...others(current), { widgetId: widget.id, part, until: Date.now() + armedMs }]);
+      return;
+    }
+    setArmed(others);
+    const action = actionOf(widget, part);
+    if (action?.kind === "scAction" && action.confirm) startWaiting(widget, part);
+  });
+
+  const dispatcher = connection ? createHubDispatcher(connection, id, onRejected, waiting) : noInput;
 
   // Drop pending presses that are over, so they don't linger in state.
   const dropOver = useEffectEvent(() => {
@@ -234,7 +265,7 @@ export function ViewerPage() {
   useEffect(() => switchPage(), [telemetry.sections, now, layout, layoutStatus]);
 
   // "No data" is only information: whether presses can reach the game still matters.
-  const keysProblem = connected ? inputProblem(telemetry.status, layoutHasActions) : null;
+  const keysProblem = connected ? inputProblem(telemetry.status, layoutHasKeys) : null;
   // On the device it was made for, the layout only letterboxes while browser bars take some of it: no note then.
   const pairing = usePairStatus();
   const mismatch = pairing !== null && madeForAnother(layout?.target, screenSize(), pairing.deviceId);
@@ -249,7 +280,7 @@ export function ViewerPage() {
   useNotice(
     notices,
     "viewer-keys",
-    rejected && !rejected.quiet ? { tone: "error", title: rejected.text } : keysProblem ? { tone: "warning", title: keysProblem } : null,
+    rejected && !rejected.quiet ? { tone: rejected.tone, title: rejected.text } : keysProblem ? { tone: "warning", title: keysProblem } : null,
   );
   useNotice(
     notices,
@@ -359,7 +390,7 @@ export function ViewerPage() {
           </Centered>
         )}
         {layout && page && layoutStatus === "ready" && (
-          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} rejectedTone={rejected?.quiet ? "warning" : "error"} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
+          <ViewerGrid layout={layout} page={page} ctx={ctx} pending={pending} rejectedId={rejected?.widgetId ?? null} rejectedTone={rejected?.tone ?? "error"} armed={armed.filter((a) => a.until > now)} dispatcher={dispatcher} onPress={onPress} onSwipe={step} rotated={rotated} />
         )}
       </Screen>
     </ConfigProvider>
