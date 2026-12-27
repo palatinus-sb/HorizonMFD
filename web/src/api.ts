@@ -2,7 +2,7 @@ import { slugify, uniqueId } from "./layout/fit";
 import type { Layout, LayoutSummary } from "./layout/types";
 
 /** Required on every request that changes the PC (the server rejects them without it, see LocalWriteGuard.cs). */
-const GUARD_HEADER = { "X-StarMFD": "1" } as const;
+const GUARD_HEADER = { "X-HorizonMFD": "1" } as const;
 
 /** The message of an error thrown by fetch or JSON parsing. */
 export function errorMessage(e: unknown): string {
@@ -105,7 +105,7 @@ export type PutLayoutResult =
   | { ok: false; conflict: false; status: number; error: string };
 
 /**
- * Saves a layout on the PC (server/src/StarMFD.Core/Http/LayoutEndpoints.cs).
+ * Saves a layout on the PC (server/src/HorizonMFD.Core/Http/LayoutEndpoints.cs).
  * `base`: the ETag it was loaded with, so a save over someone else's is refused (If-Match);
  * `"new"` for a layout that must not replace one (If-None-Match: *); null to save regardless.
  */
@@ -116,7 +116,7 @@ export async function putLayout(layout: Layout, base: string | "new" | null): Pr
   const sent = await settle(() => request(`/layouts/${encodeURIComponent(layout.id)}`, { method: "PUT", headers, json: layout }));
   if (sent.ok) return { ok: true, etag: sent.value.headers.get("ETag") };
   if (sent.status === 412) return { ok: false, conflict: true, etag: typeof sent.body.etag === "string" ? sent.body.etag : null, error: sent.error };
-  const error = sent.status === 403 ? "Layouts can only be saved on the PC that runs StarMFD." : sent.error;
+  const error = sent.status === 403 ? "Layouts can only be saved on the PC that runs HorizonMFD." : sent.error;
   return { ok: false, conflict: false, status: sent.status, error };
 }
 
@@ -133,7 +133,7 @@ export function deleteLayout(id: string): Promise<void> {
   return send(`/layouts/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
-/** An image uploaded to the PC for widget icons (server/src/StarMFD.Core/Http/ImageEndpoints.cs). */
+/** An image uploaded to the PC for widget icons (server/src/HorizonMFD.Core/Http/ImageEndpoints.cs). */
 export interface ImageInfo {
   name: string;
   url: string;

@@ -149,7 +149,7 @@ export function EditorPage() {
   const toggleGroup = useEditor((s) => s.toggleGroup);
   const panel = usePanelWidth();
   const [resizing, setResizing] = useState(false);
-  useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – StarMFD` : "StarMFD – Editor");
+  useDocumentTitle(layout ? `${dirty ? "• " : ""}Edit ${layout.name} – HorizonMFD` : "HorizonMFD – Editor");
 
   const telemetry = useHubTelemetry();
   const now = useNow(1000);

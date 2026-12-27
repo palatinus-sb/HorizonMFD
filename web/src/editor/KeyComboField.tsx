@@ -151,7 +151,7 @@ export function KeyComboField({ value, onChange, keys, label = "Key" }: Props) {
         </Mods>
       )}
       <Sends>Sends: {formatCombo(value)}</Sends>
-      {sendsSystemKey(value) && <Listening>This acts on Windows, not the game. StarMFD only sends it when “Block system keys” is off in the settings.</Listening>}
+      {sendsSystemKey(value) && <Listening>This acts on Windows, not the game. HorizonMFD only sends it when “Block system keys” is off in the settings.</Listening>}
     </Box>
   );
 }

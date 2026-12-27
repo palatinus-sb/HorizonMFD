@@ -3,7 +3,7 @@ import { widgetActions } from "../widgets/registry";
 import { formatCombo, MAX_MODIFIERS } from "./keyCapture";
 import { isRawKey } from "./scanCodes";
 
-// The limits the PC applies to an action when it is pressed (server/src/StarMFD.Core/Input/
+// The limits the PC applies to an action when it is pressed (server/src/HorizonMFD.Core/Input/
 // InputActions.cs, InputLimits), checked while editing so a button doesn't fail only in use.
 
 export const LIMITS = {

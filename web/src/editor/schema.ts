@@ -1,5 +1,5 @@
 
-// The GET /schema body (server/src/StarMFD.Core/Protos/SchemaBuilder.cs) and the field tree the
+// The GET /schema body (server/src/HorizonMFD.Core/Protos/SchemaBuilder.cs) and the field tree the
 // editor's field picker is built from. Paths are the ones bindings use (values.ts, getPath): proto
 // field names joined with dots, list items by index.
 

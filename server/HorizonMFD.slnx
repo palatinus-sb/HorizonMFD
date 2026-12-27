@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HorizonMFD.App/HorizonMFD.App.csproj" />
+    <Project Path="src/HorizonMFD.Core/HorizonMFD.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HorizonMFD.Tests/HorizonMFD.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -68,7 +68,7 @@ function useFullscreenSection() {
 }
 
 export function DebugPage() {
-  useDocumentTitle("StarMFD – Debug");
+  useDocumentTitle("HorizonMFD – Debug");
   const { status, sections, events, streamState, paused, togglePause } = useTelemetry();
   const now = useNow(500);
   const { fullscreen, toggle: toggleFullscreen } = useFullscreenSection();

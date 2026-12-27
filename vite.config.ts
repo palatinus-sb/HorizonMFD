@@ -4,7 +4,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import { DEFAULT_THEME } from "./web/src/layout/theme";
 
-const apiTarget = `http://127.0.0.1:${process.env.STARMFD_HTTP_PORT || 29100}`;
+const apiTarget = `http://127.0.0.1:${process.env.HORIZONMFD_HTTP_PORT || 29100}`;
 
 export default defineConfig({
   root: "web",
@@ -22,8 +22,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       manifest: {
         id: "/view",
-        name: "StarMFD",
-        short_name: "StarMFD",
+        name: "HorizonMFD",
+        short_name: "HorizonMFD",
         description: "Star Citizen telemetry and cockpit panels on your phone or tablet.",
         start_url: "/view",
         scope: "/",

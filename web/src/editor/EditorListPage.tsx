@@ -102,7 +102,7 @@ function LayoutRow({ layout, taken, onError, onProblems }: LayoutRowProps) {
 
 /** /edit: the layouts to edit, and new ones (blank for a screen size, or imported from a file). */
 export function EditorListPage() {
-  useDocumentTitle("StarMFD – Edit layouts");
+  useDocumentTitle("HorizonMFD – Edit layouts");
   const navigate = useNavigate();
   const { layouts, error: listError } = useLayouts();
   const [creating, setCreating] = useState(false);
@@ -181,7 +181,7 @@ export function EditorListPage() {
   return (
     <AppShell title="Edit layouts">
       <Intro>
-        Layouts are stored on the PC, and every paired device sees the same ones. Editing works best on a PC or tablet; saving works on the PC that runs StarMFD.
+        Layouts are stored on the PC, and every paired device sees the same ones. Editing works best on a PC or tablet; saving works on the PC that runs HorizonMFD.
       </Intro>
       <Flex vertical gap={16}>
         {/* Just the header: its buttons are the card. */}

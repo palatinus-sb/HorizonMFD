@@ -1,9 +1,0 @@
-<Solution>
-  <Folder Name="/src/">
-    <Project Path="src/StarMFD.App/StarMFD.App.csproj" />
-    <Project Path="src/StarMFD.Core/StarMFD.Core.csproj" />
-  </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/StarMFD.Tests/StarMFD.Tests.csproj" />
-  </Folder>
-</Solution>

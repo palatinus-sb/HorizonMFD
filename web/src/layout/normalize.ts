@@ -174,13 +174,13 @@ function normalizeTarget(raw: unknown, warnings: string[]): LayoutTarget | undef
 /**
  * Makes a layout from the server safe to render: hand-written files may leave out arrays or have
  * widgets outside the grid. The server only checks id, name, version and pages
- * (server/src/StarMFD.Core/Layouts/LayoutStore.cs).
+ * (server/src/HorizonMFD.Core/Layouts/LayoutStore.cs).
  */
 export function normalizeLayout(raw: unknown): NormalizedLayout {
   const warnings: string[] = [];
   const input = (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Partial<Layout>;
   if (typeof input.version === "number" && input.version > LAYOUT_VERSION) {
-    warnings.push(`Made by a newer version of StarMFD (layout version ${input.version}); some parts may not show.`);
+    warnings.push(`Made by a newer version of HorizonMFD (layout version ${input.version}); some parts may not show.`);
   }
   const grid = {
     columns: gridCount(input.grid?.columns, 8),

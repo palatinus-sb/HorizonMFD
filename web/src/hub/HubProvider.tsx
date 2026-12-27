@@ -10,7 +10,7 @@ import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode
 import { fetchPairStatus, forgetPairStatus } from "../ui/useClientKind";
 
 /**
- * The viewer hub (server/src/StarMFD.Core/Realtime/ViewerHub.cs). Telemetry only comes to pages that
+ * The viewer hub (server/src/HorizonMFD.Core/Realtime/ViewerHub.cs). Telemetry only comes to pages that
  * ask for it (useHubTelemetry); the others just hear about layout changes.
  */
 export const HUB_URL = "/hub?telemetry=subscribe";

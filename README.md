@@ -1,8 +1,8 @@
-# StarMFD™
+# HorizonMFD™
 
 Turn a phone or tablet into a live cockpit panel for Star Citizen.
 
-StarMFD is a Windows tray app that reads the game's local telemetry stream and shows it on
+HorizonMFD is a Windows tray app that reads the game's local telemetry stream and shows it on
 layouts you design: lamps, gauges, readouts and buttons that press keys in the game. Open a layout
 on any phone, tablet or browser on your network. The same data is also available as JSON over
 plain HTTP for your own tools.
@@ -14,11 +14,11 @@ plain HTTP for your own tools.
 
 ## Install
 
-1. Download `StarMFD-win-Setup.exe` from the
-   [latest release](https://github.com/palatinus-sb/StarMFD/releases/latest) and run it.
+1. Download `HorizonMFD-win-Setup.exe` from the
+   [latest release](https://github.com/palatinus-sb/HorizonMFD/releases/latest) and run it.
    It installs per user, without admin rights. The installer isn't code-signed yet, so Windows
    SmartScreen asks for confirmation (*More info → Run anyway*). A portable zip is published next to it.
-2. StarMFD starts in the system tray and updates itself. The tray icon is **green** while
+2. HorizonMFD starts in the system tray and updates itself. The tray icon is **green** while
    telemetry arrives, **amber** while it waits for the game, and **red** when something needs attention.
 
 Updates follow the latest release. To try new versions early, choose the latest pre-release on the
@@ -52,7 +52,7 @@ To do it by hand:
 
 1. **Pair a device.** Choose *Pair a device…* in the tray menu, then scan the QR code with your
    phone or tablet (or open the address shown and enter the 6-digit code). Both must be on the same
-   network. Windows only lets devices in on networks set to *Private* unless you've allowed StarMFD
+   network. Windows only lets devices in on networks set to *Private* unless you've allowed HorizonMFD
    on Public networks too; the page offers to add the firewall rule for Private networks if needed.
 2. **Open a layout.** On the device, open `/view` and pick a layout. A sample cockpit is created on
    first run. *Add to Home Screen* makes it a full-screen app.
@@ -60,12 +60,12 @@ To do it by hand:
    they show and which key a button presses, and save; open viewers update straight away.
 
 Keys only reach Star Citizen while it is the focused window, unless you turn that check off in the
-settings. If the game runs as administrator, run StarMFD as administrator too. Keys that act on
+settings. If the game runs as administrator, run HorizonMFD as administrator too. Keys that act on
 Windows itself (the Windows keys, power, sleep and Ctrl+Esc) are blocked unless you turn off
 *Block system keys* there.
 
 Only pair devices on a network you trust, such as your home network: the connection between your
-devices and the PC isn't encrypted. To keep StarMFD off the network entirely, untick *Phones and
+devices and the PC isn't encrypted. To keep HorizonMFD off the network entirely, untick *Phones and
 tablets on this network can connect* in the settings.
 
 ## Made by the Community
@@ -76,7 +76,7 @@ tablets on this network can connect* in the settings.
 > respective owners. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered
 > trademarks of Cloud Imperium Rights LLC.
 
-- StarMFD only reads the telemetry stream the game itself offers on your PC, and presses keys with
+- HorizonMFD only reads the telemetry stream the game itself offers on your PC, and presses keys with
   Windows' standard `SendInput`, like Stream Deck and similar tools. It does not modify or inject
   anything into the game.
 - Use is subject to the [RSI Terms of Service](https://robertsspaceindustries.com/en/tos). Third-party
@@ -84,15 +84,15 @@ tablets on this network can connect* in the settings.
 
 ## License
 
-StarMFD is © 2026 ThePalatinus ([@ThePalatinus](https://github.com/palatinus-sb/StarMFD)), free
+HorizonMFD is © 2026 ThePalatinus ([@ThePalatinus](https://github.com/palatinus-sb/HorizonMFD)), free
 software under the [GNU GPL v3](LICENSE) with [additional terms](NOTICE). Forks and modified
 versions must:
 
 - stay open source under the same license, and include both `LICENSE` and `NOTICE`;
-- show *"Based on StarMFD by @ThePalatinus"*, linking here, in their user interface (on the home
+- show *"Based on HorizonMFD by @ThePalatinus"*, linking here, in their user interface (on the home
   screen, or an About screen reachable from it), as readable text that isn't hidden or faded out;
-- be marked as modified and use a name other than StarMFD.
+- be marked as modified and use a name other than HorizonMFD.
 
-The license doesn't cover the StarMFD™ name and logo: see [how you can use them](TRADEMARKS.md).
+The license doesn't cover the HorizonMFD™ name and logo: see [how you can use them](TRADEMARKS.md).
 
 The game's `.proto` files in `proto/` belong to Cloud Imperium and are not covered by this license.

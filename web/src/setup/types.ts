@@ -1,4 +1,4 @@
-// Shapes of GET /setup/checks and POST /setup/fixes/{id} (server/src/StarMFD.Core/Setup/SetupModels.cs).
+// Shapes of GET /setup/checks and POST /setup/fixes/{id} (server/src/HorizonMFD.Core/Setup/SetupModels.cs).
 
 export type CheckStatus = "ok" | "failed" | "waiting" | "skipped";
 

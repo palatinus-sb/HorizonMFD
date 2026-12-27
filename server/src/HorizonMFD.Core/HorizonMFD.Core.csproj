@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>HorizonMFD.Core</RootNamespace>
+    <!-- [LibraryImport] P/Invoke and the memory-mapped exe scan. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" />
+    <PackageReference Include="Grpc.Net.Client" />
+    <PackageReference Include="Grpc.Reflection" />
+    <PackageReference Include="Grpc.Tools" PrivateAssets="All" />
+  </ItemGroup>
+
+  <!-- Bundled protos (the last fallback, after reflection, the cache and extraction from the exe). Both client and server stubs are
+       generated so tests can host a fake GameTelemetryService. -->
+  <ItemGroup>
+    <Protobuf Include="..\..\..\proto\sc\game\telemetry\v1\*.proto"
+              ProtoRoot="..\..\..\proto"
+              GrpcServices="Both"
+              Access="Public" />
+  </ItemGroup>
+
+  <!-- Sample layouts written on first run (Layouts/LayoutStore.cs). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Layouts\Samples\*.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="HorizonMFD.Tests" />
+  </ItemGroup>
+
+</Project>

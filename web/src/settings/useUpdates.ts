@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import { requestJson, send, settle } from "../api";
 
-// GET /settings/updates, POST /settings/updates/check and /install (server/src/StarMFD.Core/Http/UpdateEndpoints.cs).
+// GET /settings/updates, POST /settings/updates/check and /install (server/src/HorizonMFD.Core/Http/UpdateEndpoints.cs).
 
 /** What the updater knows, as of its last check (UpdateState in AppUpdates.cs). */
 export interface UpdateState {

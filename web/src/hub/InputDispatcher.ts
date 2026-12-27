@@ -22,7 +22,7 @@ export const noInput: InputDispatcher = {
 
 /**
  * Why a press didn't reach the game. The first seven come from the server
- * (`server/src/StarMFD.Core/Input/InputService.cs` → `PressRejection`); `disconnected` and
+ * (`server/src/HorizonMFD.Core/Input/InputService.cs` → `PressRejection`); `disconnected` and
  * `invalid` are decided here.
  */
 export type PressRejection = "unsupported" | "gameNotRunning" | "gameElevated" | "notFocused" | "blockedKey" | "tooMany" | "unknownWidget" | "disconnected" | "invalid";

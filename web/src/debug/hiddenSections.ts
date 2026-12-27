@@ -2,7 +2,7 @@ import { useState } from "react";
 
 // The debug page's hidden sections (the events panel goes by "events"), kept in the browser between visits.
 
-const KEY = "starmfd.debug.hiddenSections";
+const KEY = "horizonmfd.debug.hiddenSections";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
