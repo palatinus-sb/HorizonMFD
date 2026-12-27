@@ -60,7 +60,7 @@ public sealed class SetupEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement;
         var checks = body.GetProperty("checks").EnumerateArray().ToArray();
-        Assert.Equal(9, checks.Length);
+        Assert.Equal(10, checks.Length);
         Assert.Equal("envVar", checks[1].GetProperty("id").GetString());
         Assert.Equal("failed", checks[1].GetProperty("status").GetString());
         Assert.Equal("envVar", checks[1].GetProperty("fix").GetProperty("id").GetString());

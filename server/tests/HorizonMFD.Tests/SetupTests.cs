@@ -171,11 +171,12 @@ public class FirewallTests
 public class UserCfgFileTests
 {
     [Fact]
-    public void Adds_both_lines_to_an_empty_file_with_markers()
+    public void Adds_the_lines_to_an_empty_file_with_markers()
     {
         var text = UserCfgFile.Apply("", defaultPort: 2942, requiredPort: null);
         Assert.Equal(
-            "-- added by HorizonMFD\r\ngrpc.client.server.port = 2942\r\n-- added by HorizonMFD\r\nserver.game.telemetry.enabled = 1\r\n",
+            "-- added by HorizonMFD\r\ngrpc.client.server.port = 2942\r\n-- added by HorizonMFD\r\nserver.game.telemetry.enabled = 1\r\n"
+            + "-- added by HorizonMFD\r\nserver.game.telemetry.trigger.actions.enabled = 1\r\n",
             text);
         Assert.True(UserCfgFile.Check(text, null).Ok);
         Assert.Equal(2942, GamePaths.ParseUserCfgPort(text));
@@ -220,7 +221,30 @@ public class UserCfgFileTests
         var first = UserCfgFile.Apply("", 2942, null);
         var second = UserCfgFile.Apply(first, 2942, requiredPort: 50051);
         Assert.Equal(50051, UserCfgFile.Check(second, 50051).Port);
-        Assert.Equal(2, second.Split(UserCfgFile.Marker).Length - 1);
+        Assert.Equal(3, second.Split(UserCfgFile.Marker).Length - 1);
+    }
+
+    [Fact]
+    public void Leaves_game_actions_as_the_user_set_them()
+    {
+        const string original = "server.game.telemetry.trigger.actions.enabled = 0\n";
+        var text = UserCfgFile.Apply(original, 2942, null);
+        Assert.True(UserCfgFile.Check(text, null).Ok);
+        Assert.Equal("0", UserCfgFile.Check(text, null).Actions);
+        // Telemetry that is set up already isn't touched, with or without the line.
+        const string complete = "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n";
+        Assert.Equal(complete, UserCfgFile.Apply(complete, 2942, null));
+    }
+
+    [Fact]
+    public void Allows_game_actions_on_request_with_only_that_line()
+    {
+        const string original = "server.game.telemetry.trigger.actions.enabled = 0\n";
+        var text = UserCfgFile.AllowActions(original);
+        Assert.Equal(original + "-- added by HorizonMFD\nserver.game.telemetry.trigger.actions.enabled = 1\n", text);
+        Assert.Equal("1", UserCfgFile.Check(text, null).Actions);
+        Assert.Equal(text, UserCfgFile.AllowActions(text));
+        Assert.Equal(original, UserCfgFile.Remove(text));
     }
 
     [Fact]
@@ -396,7 +420,7 @@ public class SetupCheckerTests
     {
         var report = Checker().Check();
         Assert.Equal(
-            [SetupIds.Install, SetupIds.EnvVar, SetupIds.LauncherRestarted, SetupIds.UserCfg, SetupIds.GameRunning,
+            [SetupIds.Install, SetupIds.EnvVar, SetupIds.LauncherRestarted, SetupIds.UserCfg, SetupIds.GameActions, SetupIds.GameRunning,
              SetupIds.ServiceRegistered, SetupIds.PortReachable, SetupIds.FramesFlowing, SetupIds.Firewall],
             report.Checks.Select(c => c.Id));
         Assert.True(report.Supported);
@@ -547,6 +571,27 @@ public class SetupCheckerTests
     }
 
     [Fact]
+    public void Game_actions_are_optional()
+    {
+        SetInstalled();
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n");
+        var report = Checker().Check();
+        var off = Get(report, SetupIds.GameActions);
+        Assert.Equal(CheckStatus.Waiting, off.Status);
+        Assert.Equal(SetupFixIds.GameActions, off.Fix?.Id);
+        Assert.Contains("LIVE", off.Detail);
+        // Not the thing to fix next: launching the game is.
+        Assert.Equal(SetupIds.GameRunning, report.FirstProblem);
+
+        // Turned on in the game's own options.
+        var profile = Path.Combine(_live, GamePaths.ProfileAttributesPath);
+        Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
+        File.WriteAllText(profile, """<Attributes><Attr name="GameTelemetryTriggerActions" value="1"/></Attributes>""");
+        Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.GameActions).Status);
+    }
+
+    [Fact]
     public void A_fixed_address_only_constrains_the_active_channel()
     {
         var ptuDir = TempDir.Create();
@@ -677,6 +722,27 @@ public class SetupFixerTests
         Assert.Equal(50051, GamePaths.ParseUserCfgPort(ptu));
         Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.UserCfg).Status);
         Assert.True(_locator.InstallScans > scans);
+    }
+
+    [Fact]
+    public async Task Allows_game_actions_only_where_they_are_off()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string telemetry = "grpc.client.server.port = 2942\r\nserver.game.telemetry.enabled = 1\r\n";
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), telemetry);
+        const string allowed = "server.game.telemetry.trigger.actions.enabled = 1";
+        File.WriteAllText(Path.Combine(_ptu, "user.cfg"), allowed);
+
+        var result = await _fixer.ApplyAsync(SetupFixIds.GameActions, ct);
+        Assert.True(result!.Ok);
+        Assert.Contains("LIVE", result.Message);
+        Assert.DoesNotContain("PTU", result.Message);
+        Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.GameActions).Status);
+        Assert.Equal(allowed, File.ReadAllText(Path.Combine(_ptu, "user.cfg")));
+
+        await _fixer.ApplyAsync(SetupFixIds.Disable, ct);
+        Assert.Equal(telemetry, File.ReadAllText(Path.Combine(_live, "user.cfg")));
+        Assert.Equal(allowed, File.ReadAllText(Path.Combine(_ptu, "user.cfg")));
     }
 
     [Fact]

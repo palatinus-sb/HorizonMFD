@@ -8,7 +8,8 @@ namespace HorizonMFD.Core.Setup;
 /// <param name="PortIsOurs">The port line was added by this app.</param>
 /// <param name="TelemetryEnabled"><c>server.game.telemetry.enabled</c> is 1.</param>
 /// <param name="RequiredPort">The port the app connects to, when fixed by <c>grpcAddress</c>; null when any port works.</param>
-public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnabled, int? RequiredPort)
+/// <param name="Actions">What <c>server.game.telemetry.trigger.actions.enabled</c> is set to; null when it isn't there.</param>
+public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnabled, int? RequiredPort, string? Actions = null)
 {
     public bool PortOk => Port is not null && (RequiredPort is null || Port == RequiredPort);
 
@@ -28,6 +29,8 @@ public static class UserCfgFile
     public const string Marker = "-- added by HorizonMFD";
     public const string PortKey = UserCfg.PortKey;
     public const string TelemetryKey = "server.game.telemetry.enabled";
+    /// <summary>Lets the app trigger game actions. Optional: telemetry works without it.</summary>
+    public const string ActionsKey = GamePaths.TriggerActionsCvar;
 
     /// <summary>Added to the file's name for the copy made before this app first changes it.</summary>
     public const string BackupSuffix = ".before-horizonmfd";
@@ -37,6 +40,7 @@ public static class UserCfgFile
         int? port = null;
         var portIsOurs = false;
         string? telemetry = null;
+        string? actions = null;
         var lines = SplitLines(text);
         for (var i = 0; i < lines.Count; i++)
         {
@@ -50,8 +54,12 @@ public static class UserCfgFile
             {
                 telemetry = entry.Value;
             }
+            else if (entry.Key.Equals(ActionsKey, StringComparison.OrdinalIgnoreCase))
+            {
+                actions = entry.Value;
+            }
         }
-        return new UserCfgState(port, portIsOurs, telemetry == "1", requiredPort);
+        return new UserCfgState(port, portIsOurs, telemetry == "1", requiredPort, actions);
     }
 
     /// <summary>
@@ -59,21 +67,33 @@ public static class UserCfgFile
     /// unless a usable one is set, and <c>server.game.telemetry.enabled 1</c>. A port line of ours with
     /// the wrong value is replaced; a conflicting line of the user's is left alone (see
     /// <see cref="UserCfgState.PortConflict"/>). Returns the text unchanged when nothing is missing.
+    /// Game actions are turned on along with it, unless the file already has a line for them.
     /// </summary>
     public static string Apply(string text, int defaultPort, int? requiredPort)
     {
         var state = Check(text, requiredPort);
         if (state.Ok || (state.PortConflict && state.TelemetryEnabled)) return text;
 
-        var newline = text.Contains("\r\n", StringComparison.Ordinal) || text.Length == 0 ? "\r\n" : "\n";
-        var addPort = !state.PortOk && !state.PortConflict;
-        var lines = SplitLines(text);
-        if (addPort) lines = RemoveOurs(lines, PortKey);
-        if (!state.TelemetryEnabled) lines = RemoveOurs(lines, TelemetryKey);
+        var set = new List<(string Key, string Value)>();
+        if (!state.PortOk && !state.PortConflict) set.Add((PortKey, $"{requiredPort ?? defaultPort}"));
+        if (!state.TelemetryEnabled) set.Add((TelemetryKey, "1"));
+        if (state.Actions is null) set.Add((ActionsKey, "1"));
+        return Set(text, set);
+    }
 
+    /// <summary>
+    /// Adds <c>server.game.telemetry.trigger.actions.enabled 1</c>, also after a line that turns it
+    /// off (the last one wins): only for a user who asked for it. Unchanged when it is on.
+    /// </summary>
+    public static string AllowActions(string text) => Check(text, null).Actions == "1" ? text : Set(text, [(ActionsKey, "1")]);
+
+    /// <summary>Adds marked lines at the end, in place of the ones this app added for the same keys.</summary>
+    private static string Set(string text, IReadOnlyList<(string Key, string Value)> entries)
+    {
+        var newline = text.Contains("\r\n", StringComparison.Ordinal) || text.Length == 0 ? "\r\n" : "\n";
+        var lines = RemoveOurs(SplitLines(text), [.. entries.Select(e => e.Key)]);
         while (lines.Count > 0 && lines[^1].Trim().Length == 0) lines.RemoveAt(lines.Count - 1);
-        if (addPort) lines.AddRange([Marker, $"{PortKey} = {requiredPort ?? defaultPort}"]);
-        if (!state.TelemetryEnabled) lines.AddRange([Marker, $"{TelemetryKey} = 1"]);
+        foreach (var (key, value) in entries) lines.AddRange([Marker, $"{key} = {value}"]);
         return string.Join(newline, lines) + newline;
     }
 
@@ -84,7 +104,7 @@ public static class UserCfgFile
     public static string Remove(string text)
     {
         var lines = SplitLines(text);
-        var kept = RemoveOurs(lines, PortKey, TelemetryKey).Where(line => !IsMarker(line)).ToList();
+        var kept = RemoveOurs(lines, PortKey, TelemetryKey, ActionsKey).Where(line => !IsMarker(line)).ToList();
         if (kept.Count == lines.Count) return text;
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         return kept.Count == 0 ? "" : string.Join(newline, kept) + newline;

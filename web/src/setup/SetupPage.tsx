@@ -13,8 +13,11 @@ const DISABLE_FIX: SetupFix = {
   id: "disable",
   label: "Disable telemetry",
   confirm:
-    "Remove the GRPC_CLIENT_SERVER_ENABLED variable and the user.cfg lines HorizonMFD added? Lines you wrote yourself are kept.",
+    "Remove the GRPC_CLIENT_SERVER_ENABLED variable and the user.cfg lines HorizonMFD added, including the one for game actions? Lines you wrote yourself are kept, and so is what you set in the game's own options.",
 };
+
+/** Telemetry flows without these: only a failure counts. The firewall is about phones and tablets. */
+const OPTIONAL = ["firewall", "gameActions"];
 
 export function SetupPage() {
   useDocumentTitle("HorizonMFD – Game setup");
@@ -22,8 +25,7 @@ export function SetupPage() {
   const { report, error, applyFix } = useSetupChecks();
   const [busy, setBusy] = useState(false);
 
-  // The firewall check is about phones and tablets, not telemetry: only a failure (blocked) counts here.
-  const allOk = !!report && report.checks.every((c) => c.status === "ok" || (c.id === "firewall" && c.status !== "failed"));
+  const allOk = !!report && report.checks.every((c) => c.status === "ok" || (OPTIONAL.includes(c.id) && c.status !== "failed"));
 
   const run = async (fix: SetupFix) => {
     setBusy(true);
@@ -68,7 +70,7 @@ export function SetupPage() {
       }
     >
       <Intro>
-        Star Citizen only sends telemetry when its gRPC server is turned on. These checks run in order and update by
+        Star Citizen only sends telemetry, and lets buttons trigger game actions, once that is turned on. These checks run in order and update by
         themselves. Fix the first one that needs attention, then carry on down the list. Nothing is changed until you
         confirm it.
       </Intro>
