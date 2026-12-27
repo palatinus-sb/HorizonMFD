@@ -3,6 +3,7 @@ import { iconImages } from "../layout/icons";
 import { renderTemplate } from "../layout/template";
 import type { TouchButton } from "../layout/types";
 import { Body, Icon, Main, Sub } from "./parts";
+import { touchVariants } from "./gameActionPresets";
 import { base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
 
 // The touchscreen button: a rounded, unfilled box with a tinted frame. Held, active and
@@ -61,12 +62,13 @@ function TouchView({ resolved }: RendererProps<TouchButton, TouchResolved>) {
 export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
   kind: "touch-button",
   label: "Touch button",
-  hint: "Presses keys; can show an in-game state",
+  hint: "Presses keys or triggers a game action",
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
   required: { label: "" },
   create: () => ({ label: "BUTTON" }),
+  variants: touchVariants(() => ({ label: "BUTTON" })),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const state = controlState(w.processing?.when, w.active?.when, ctx, o);

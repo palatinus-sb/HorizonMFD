@@ -82,6 +82,8 @@ export interface KindVariant<W extends Widget> {
   label: string;
   /** One line under the label, e.g. the field it reads. */
   hint?: string;
+  /** The heading it is listed under in the picker; variants of a group follow each other. */
+  group?: string;
   create(): WidgetOwn<W>;
 }
 

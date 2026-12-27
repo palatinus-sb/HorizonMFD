@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { renderTemplate } from "../layout/template";
 import type { Rocker, RockerSwitch, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
+import { rockerVariants } from "./gameActionPresets";
 import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, PROCESSING, STANDBY, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 import { FLEX_ALIGN } from "./parts";
 
@@ -185,6 +186,7 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
   size: { w: 1, h: 1 },
   required: { switches: [{ label: "" }] },
   create: () => ({ switches: [{ label: "ENG" }] }),
+  variants: rockerVariants(() => ({ switches: [{ label: "ENG" }] })),
   name: (w) => w.switches.map((s) => s.label).join(" / "),
   resolve: (w, ctx, o) => {
     const onColor = w.onColor ?? STANDBY;
