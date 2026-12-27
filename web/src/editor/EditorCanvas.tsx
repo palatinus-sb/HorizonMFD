@@ -2,7 +2,7 @@ import { Dropdown } from "antd";
 import { useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { isWidgetHidden } from "../layout/conditions";
 import { fitBox } from "../layout/fit";
-import { contains, groupOf, isGroupDisabled, widgetsInGroup } from "../layout/groups";
+import { contains, isGroupDisabled, isWidgetDimmed, widgetsInGroup } from "../layout/groups";
 import type { ResolveOptions } from "../widgets/kind";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
@@ -75,10 +75,7 @@ export function EditorCanvas({ layout, page, ctx, selection, preview, onSelect, 
   const dimmed = (id: string) => (mode === "widget" ? !selectedWidgets.includes(id) : mode === "group" ? !members.has(id) : false);
 
   const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
-  const optionsOf = (w: Widget): ResolveOptions => {
-    const group = groupOf(w, page.groups);
-    return { groupDisabled: group ? groupStates.get(group.id) : false, forced: preview?.id === w.id ? preview.state : undefined };
-  };
+  const optionsOf = (w: Widget): ResolveOptions => ({ dimmed: isWidgetDimmed(w, page.groups, ctx), forced: preview?.id === w.id ? preview.state : undefined });
 
   const pointCell = (clientX: number, clientY: number): GridPoint => {
     const rect = boxRef.current?.getBoundingClientRect();

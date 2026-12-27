@@ -2,13 +2,16 @@ import type { InputAction, Layout, Widget, WidgetKind } from "../layout/types";
 import { mergeValues } from "../layout/template";
 import type { ValueContext } from "../layout/values";
 import { annunciatorKind } from "./annunciator";
+import { contractKind } from "./contract";
 import { gaugeKind } from "./gauge";
 import { edgeLampKind } from "./edgeLamp";
+import { headingKind } from "./heading";
 import { hudTagKind } from "./hudTag";
 import { iconLampKind } from "./iconLamp";
 import { type KindDef, type KindGroup, type KindVariant, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
 import { labelKind } from "./label";
 import { lcdKind } from "./lcd";
+import { locationKind } from "./location";
 import { memoKind } from "./memo";
 import { apKeyKind, litKeyKind } from "./physical";
 import { quantumKind } from "./quantum";
@@ -18,6 +21,7 @@ import { splitButtonKind } from "./split";
 import { toggleKind } from "./toggle";
 import { touchButtonKind } from "./touch";
 import { vitalKind } from "./vital";
+import { weaponsKind } from "./weapons";
 
 // Every widget kind, in palette order. Generic code (viewer, editor) only goes through here.
 
@@ -43,6 +47,10 @@ export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, a
   label: labelKind,
   shield: shieldKind,
   quantum: quantumKind,
+  weapons: weaponsKind,
+  heading: headingKind,
+  location: locationKind,
+  contract: contractKind,
   vital: vitalKind,
 };
 

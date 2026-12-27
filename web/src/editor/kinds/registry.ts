@@ -1,11 +1,14 @@
 import type { Widget, WidgetKind } from "../../layout/types";
 import { annunciatorForm } from "./annunciator";
+import { contractForm } from "./contract";
 import { edgeLampForm } from "./edgeLamp";
 import { gaugeForm } from "./gauge";
+import { headingForm } from "./heading";
 import { hudTagForm } from "./hudTag";
 import { iconLampForm } from "./iconLamp";
 import { labelForm } from "./label";
 import { lcdForm } from "./lcd";
+import { locationForm } from "./location";
 import { memoForm } from "./memo";
 import { apKeyForm, litKeyForm } from "./physical";
 import { quantumForm } from "./quantum";
@@ -15,6 +18,7 @@ import { splitButtonForm } from "./split";
 import { toggleForm } from "./toggle";
 import { touchButtonForm } from "./touch";
 import { vitalForm } from "./vital";
+import { weaponsForm } from "./weapons";
 import type { KindForm } from "./form";
 
 /** Every widget kind's settings form. A kind without one doesn't compile. */
@@ -35,6 +39,10 @@ export const KIND_FORMS: { [K in WidgetKind]: KindForm<Extract<Widget, { kind: K
   label: labelForm,
   shield: shieldForm,
   quantum: quantumForm,
+  weapons: weaponsForm,
+  heading: headingForm,
+  location: locationForm,
+  contract: contractForm,
   vital: vitalForm,
 };
 

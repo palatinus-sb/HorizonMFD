@@ -7,7 +7,7 @@ import { iconGlyph } from "../layout/icons";
 import { GLYPH_NAMES, hasLevel, isGlyph } from "./glyphs";
 import { hasVariants, KINDS, resolveWidget, upgradeWidget } from "./registry";
 import { arcDash, splitRing } from "./ring";
-import { FACE_NAMES, faceArcs } from "./shield";
+import { faceArcs } from "./shield";
 import { presetPatch, VITAL_PRESET_NAMES, VITAL_PRESETS } from "./vitalPresets";
 
 const position = { x: 0, y: 0, w: 2, h: 2 };
@@ -41,7 +41,7 @@ describe("the ring", () => {
 describe("the shield", () => {
   const faces = (list: number[]) => ({ vehicle: { state: { shields: { level: 0.5, faces: list } } } });
 
-  it("reads one face per facing, with how bad each is", () => {
+  it("reads every face, with how bad each is", () => {
     const r = resolve(shield(), faces([1, 0.6, 0.4, 0.1]));
     expect(r.faces.map((f: { fraction: number }) => f.fraction)).toEqual([1, 0.6, 0.4, 0.1]);
     expect(r.faces.map((f: { severity: string }) => f.severity)).toEqual(["normal", "normal", "caution", "warning"]);
@@ -51,33 +51,36 @@ describe("the shield", () => {
   });
 
   it("puts the faces in the game's order: front, back, left, right", () => {
-    const middles = (n: 1 | 2 | 4) => faceArcs(n).map((a) => (a.from + a.to) / 2);
-    expect(FACE_NAMES[4]).toEqual(["Front", "Back", "Left", "Right"]);
+    const middles = (n: number) => faceArcs(n).map((a) => (a.from + a.to) / 2);
     // Degrees clockwise from the top.
     expect(middles(4)).toEqual([0, 180, 270, 90]);
     expect(middles(2)).toEqual([0, 180]);
     expect(middles(1)).toEqual([0]);
+    // The game sends no other number now; they'd go clockwise.
+    expect(middles(3)).toEqual([0, 120, 240]);
   });
 
   it("takes its own warning color", () => {
     expect(resolve(shield({ warningColor: "#f0f" }), faces([0.1, 1, 1, 1])).faces[0]).toMatchObject({ severity: "warning", color: "#f0f" });
   });
 
-  it("has as many arcs as facings, and reads a face's own field or none", () => {
-    expect(resolve(shield({ facings: 1 }), faces([0.3, 1])).faces).toHaveLength(1);
-    const two = resolve(shield({ facings: 2, faces: [null, { section: "vehicle", path: "state.shields.level" }] }), faces([1, 1]));
-    expect(two.faces.map((f: { fraction?: number }) => f.fraction)).toEqual([undefined, 0.5]);
+  it("has as many arcs as the ship has faces, four empty ones without any", () => {
+    for (const n of [1, 2, 3, 4]) expect(resolve(shield(), faces(new Array(n).fill(0.3))).faces, String(n)).toHaveLength(n);
+    for (const none of [{}, faces([])]) {
+      const r = resolve(shield(), none);
+      expect(r.faces.map((f: { fraction?: number }) => f.fraction)).toEqual([undefined, undefined, undefined, undefined]);
+      expect(r.missing).toBe(true);
+    }
   });
 
   it("scales faces by its range and dims without any", () => {
-    expect(resolve(shield({ facings: 1, faceRange: { min: 0, max: 200 } }), faces([50])).faces[0].fraction).toBe(0.25);
+    expect(resolve(shield({ faceRange: { min: 0, max: 200 } }), faces([50])).faces[0].fraction).toBe(0.25);
     expect(resolve(shield(), {}).missing).toBe(true);
   });
 
-  it("drops the fields of facings it no longer has", () => {
-    const saved = { ...shield({ facings: 2 }), faces: [null, null, null, null] };
-    expect((upgradeWidget(saved) as Shield).faces).toHaveLength(2);
-    expect(upgradeWidget({ ...saved, facings: 3 } as unknown as Shield).facings).toBe(4);
+  it("loads one saved with its facings and their fields set by hand", () => {
+    const saved = { ...shield(), facings: 2, faces: [null, { section: "vehicle", path: "state.shields.level" }] };
+    expect(upgradeWidget(saved)).toEqual(shield());
   });
 });
 
@@ -242,6 +245,6 @@ describe("indicator icons", () => {
     const withImage = { ...old, icon: { image: "me.png" } };
     expect(upgradeWidget(withImage)).toEqual({ id: "v", kind: "vital", position, icon: { image: "me.png" } });
     const oldShield = { id: "s", kind: "shield", position, facings: 4, glyph: "ship" } as unknown as Shield;
-    expect(upgradeWidget(oldShield)).toEqual({ id: "s", kind: "shield", position, facings: 4, icon: { glyph: "ship" } });
+    expect(upgradeWidget(oldShield)).toEqual({ id: "s", kind: "shield", position, icon: { glyph: "ship" } });
   });
 });

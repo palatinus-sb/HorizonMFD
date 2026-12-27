@@ -3,7 +3,7 @@ import { useRef, type MouseEvent, type PointerEvent } from "react";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { isWidgetHidden } from "../layout/conditions";
 import { fitBox, rotateDelta } from "../layout/fit";
-import { groupOf, isGroupDisabled } from "../layout/groups";
+import { isGroupDisabled, isWidgetDimmed } from "../layout/groups";
 import type { PendingPress } from "../widgets/kind";
 import { isControl, kindOf, resolveWidget } from "../widgets/registry";
 import type { Group, Layout, Page, Widget } from "../layout/types";
@@ -35,7 +35,7 @@ interface WidgetViewProps {
   widget: Widget;
   ctx: ValueContext;
   pending: PendingPress | undefined;
-  groupDisabled: boolean;
+  dimmed: boolean;
   /** Its last press didn't reach the game: an error, or only a warning (the game isn't focused). */
   rejected: RejectedTone | null;
   square: SquareCells | null;
@@ -43,10 +43,10 @@ interface WidgetViewProps {
   onPress: (widget: Widget, part: number) => void;
 }
 
-function WidgetView({ widget, ctx, pending, groupDisabled, rejected, square, dispatcher, onPress }: WidgetViewProps) {
+function WidgetView({ widget, ctx, pending, dimmed, rejected, square, dispatcher, onPress }: WidgetViewProps) {
   const interactive = isControl(widget);
-  const { pressed, part, handlers } = usePress(widget, groupDisabled || !interactive, dispatcher, onPress);
-  const resolved = resolveWidget(widget, ctx, { pending, groupDisabled, pressed, part });
+  const { pressed, part, handlers } = usePress(widget, dimmed || !interactive, dispatcher, onPress);
+  const resolved = resolveWidget(widget, ctx, { pending, dimmed, pressed, part });
   const { Renderer, pressFeedback = true } = kindOf(widget);
   return (
     <WidgetCell
@@ -105,11 +105,6 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, reje
 
   const groupStates = new Map(page.groups.map((g) => [g.id, isGroupDisabled(g, ctx)]));
 
-  const groupDisabled = (w: Widget) => {
-    const group = groupOf(w, page.groups);
-    return group ? (groupStates.get(group.id) ?? false) : false;
-  };
-
   // A hidden widget isn't rendered at all: one held while it hides lets go of its key (usePress).
   const shown = page.widgets.filter((w) => !isWidgetHidden(w, ctx));
 
@@ -154,7 +149,7 @@ export function ViewerGrid({ layout, page, ctx, pending, rejectedId = null, reje
                   widget={widget}
                   ctx={ctx}
                   pending={pending[widget.id]}
-                  groupDisabled={groupDisabled(widget)}
+                  dimmed={isWidgetDimmed(widget, page.groups, ctx)}
                   rejected={widget.id === rejectedId ? rejectedTone : null}
                   square={square}
                   dispatcher={dispatcher}

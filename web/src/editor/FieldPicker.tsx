@@ -165,9 +165,6 @@ interface RowProps {
 
 const keyOf = (node: FieldNode) => `${node.section}:${node.path}`;
 
-/** A list item's index, from its label ("[2]"), or undefined for other nodes. */
-const itemIndex = (node: FieldNode) => /^\[(\d+)\]$/.exec(node.label)?.[1];
-
 function OtherItem({ listKey, onAdd }: { listKey: string; onAdd: (listKey: string, index: number) => void }) {
   const [text, setText] = useState("");
   const n = Number(text);
@@ -203,11 +200,11 @@ function Row({ node, schema, sections, expanded, extra, selected, accept, fullPa
     else if (node.branch) onToggle(key);
   };
   const data = sections[node.section]?.data;
-  const liveValue = pickable || node.kind === "list" || itemIndex(node) !== undefined ? getPath(data, node.path) : undefined;
+  const liveValue = pickable || node.kind === "list" || node.item ? getPath(data, node.path) : undefined;
   const items = node.kind === "list" ? listIndexes(liveValue, extra.get(key)) : undefined;
   const children = open && node.branch ? childrenOf(schema, node, items) : [];
   const live = pickable ? shortValue(liveValue) : "";
-  const hint = !pickable && itemIndex(node) !== undefined ? itemHint(liveValue) : undefined;
+  const hint = !pickable && node.item ? itemHint(liveValue) : undefined;
   const kindLabel = node.kind === "list" && Array.isArray(liveValue) ? `list · ${liveValue.length}` : KIND_LABEL[node.kind];
 
   return (
@@ -279,7 +276,8 @@ function itemsOf(value: { section: string; path: string } | undefined): Map<stri
 
 /**
  * The telemetry fields from GET /schema, as a tree (sections → fields) with the live value next to
- * each, and a search over all paths. A list shows the items it has now; others can be added by index.
+ * each, and a search over all paths. A list shows its first and last item, its length and the items it
+ * has now; others can be added by index.
  */
 export function FieldPicker({ schema, sections, value, onPick, accept = isBindable }: Props) {
   const [query, setQuery] = useState("");
@@ -307,7 +305,7 @@ export function FieldPicker({ schema, sections, value, onPick, accept = isBindab
   return (
     <Box>
       <Input type="search" value={query} onChange={onSearch} placeholder="Search fields, e.g. gear or fuel" aria-label="Search fields" />
-      {results && results.length > 0 && <Hint>Lists show their first item here: open the list in the tree for the others.</Hint>}
+      {results && results.length > 0 && <Hint>Lists show their first item and length here: open the list in the tree for the last item and the others.</Hint>}
       <Tree role="tree">
         {results
           ? results.length === 0

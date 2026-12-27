@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contains, groupOf, isGroupDisabled, widgetsInGroup } from "./groups";
+import { contains, groupOf, isGroupDisabled, isWidgetDimmed, widgetsInGroup } from "./groups";
 import { bounds, fraction, zoneColor } from "./range";
 import { ctxWith } from "./testing";
 import type { Group, Widget } from "./types";
@@ -54,6 +54,17 @@ describe("groups", () => {
     expect(widgetsInGroup(group, [inside, across])).toEqual([inside]);
     expect(groupOf(inside, [group])).toBe(group);
     expect(groupOf(across, [group])).toBeUndefined();
+  });
+
+  it("dims a widget by its own condition or its group's", () => {
+    const seated = (is: boolean, nav: boolean) => ctxWith({ vehicle: { seated: is, nav } });
+    const own: Widget = { ...inside, dimmedWhen: { ref: { section: "vehicle", path: "nav" }, op: "truthy" } };
+    expect(isWidgetDimmed(own, [group], seated(true, true))).toBe(true);
+    expect(isWidgetDimmed(own, [group], seated(false, false))).toBe(true);
+    expect(isWidgetDimmed(own, [group], seated(false, true))).toBe(true);
+    expect(isWidgetDimmed(own, [group], seated(true, false))).toBe(false);
+    expect(isWidgetDimmed(own, [], seated(false, false))).toBe(false);
+    expect(isWidgetDimmed(own, [group], ctxWith({}))).toBe(false);
   });
 
   it("evaluates disabledWhen", () => {

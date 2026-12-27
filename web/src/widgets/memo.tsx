@@ -42,6 +42,17 @@ const Screen = styled.div`
   font-size: ${fitText(14)};
   line-height: 1.25;
   letter-spacing: 0.04em;
+
+  /* Wrapped lines often don't all fit: placed by margins, which give way, so the end is cut and never the start. */
+  &[data-wrap="true"] {
+    justify-content: flex-start;
+  }
+  &[data-wrap="true"]:not([data-valign="top"]) > :first-of-type {
+    margin-top: auto;
+  }
+  &[data-wrap="true"]:not([data-valign="bottom"]) > :last-of-type {
+    margin-bottom: auto;
+  }
 `;
 
 const Line = styled.div`
@@ -50,12 +61,20 @@ const Line = styled.div`
   white-space: pre;
   text-overflow: ellipsis;
   text-shadow: 0 0 4px color-mix(in srgb, currentColor 50%, transparent);
+
+  [data-wrap="true"] > & {
+    flex: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 `;
 
 function MemoView({ widget, resolved }: RendererProps<Memo, MemoResolved>) {
   const align = widget.align ?? "left";
+  const valign = widget.valign ?? "middle";
+  const wrap = widget.wrap ?? false;
   return (
-    <Screen style={{ alignItems: FLEX_ALIGN[align], justifyContent: FLEX_VALIGN[widget.valign ?? "middle"], textAlign: align }}>
+    <Screen data-wrap={wrap || undefined} data-valign={valign} style={{ alignItems: FLEX_ALIGN[align], justifyContent: wrap ? undefined : FLEX_VALIGN[valign], textAlign: align }}>
       {resolved.lines.map((line, i) => (
         <Line key={i} style={{ color: line.color }}>
           {line.text}

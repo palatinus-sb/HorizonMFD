@@ -11,33 +11,32 @@ import { Rings, splitRing } from "./ring";
 import { useThrottled } from "./useThrottled";
 import { boundValue } from "./value";
 
-// The ship's shields, after the game's shield display: a ship from above with an arc per facing
+// The ship's shields, after the game's shield display: a ship from above with an arc per face
 // around it (front at the top), each filled from its middle by that face's strength.
 
 const NUMBER_INTERVAL_MS = 200;
-/** Degrees between the facings' arcs. */
+/** Degrees between the faces' arcs. */
 const GAP = 8;
 
-/** The facings in the order the game lists them: two are front and back, and four add left and right. */
-export const FACE_NAMES: Record<Shield["facings"], string[]> = {
-  1: ["All round"],
-  2: ["Front", "Back"],
-  4: ["Front", "Back", "Left", "Right"],
-};
+/** The ship's shield strengths: a number per face, as many as its shields have. */
+const FACES: ValueRef = { section: "vehicle", path: "state.shields.faces" };
+/** The arcs drawn (dim) while the game sends no faces. */
+const NO_FACES = 4;
 
-/** Each facing's place around the ring, clockwise from the front (splitRing). */
-const FACE_PLACES: Record<Shield["facings"], number[]> = { 1: [0], 2: [0, 1], 4: [0, 2, 3, 1] };
+/**
+ * The game lists four faces as front, back, left and right: their places around the ring, clockwise
+ * from the front (splitRing). One goes all round, two are front and back; any other number goes clockwise as listed.
+ */
+const FOUR_PLACES = [0, 2, 3, 1];
 
-/** Each facing's arc, in the facings' order. */
-export function faceArcs(facings: Shield["facings"]): { from: number; to: number }[] {
-  const parts = splitRing(facings, facings === 1 ? 0 : GAP);
-  return FACE_PLACES[facings].map((place) => parts[place]);
+/** Each face's arc, in the order the game lists them. */
+export function faceArcs(count: number): { from: number; to: number }[] {
+  const parts = splitRing(count, count === 1 ? 0 : GAP);
+  return count === 4 ? FOUR_PLACES.map((place) => parts[place]) : parts;
 }
 
-/** What a facing reads from empty to full, unless the widget sets its own range. */
+/** What a face reads from empty to full, unless the widget sets its own range. */
 export const DEFAULT_RANGE = { min: 0, max: 1 };
-/** The field a facing reads unless the widget sets its own: vehicle › state.shields.faces.N. */
-export const defaultFace = (index: number): ValueRef => ({ section: "vehicle", path: `state.shields.faces.${index}` });
 
 interface FaceResolved {
   /** 0–1; undefined without a value. */
@@ -93,7 +92,7 @@ const Level = styled.span`
 
 function ShieldView({ widget, resolved }: RendererProps<Shield, ShieldResolved>) {
   const level = useThrottled(resolved.level, NUMBER_INTERVAL_MS);
-  const arcs = faceArcs(widget.facings).map((p, i) => ({ ...p, fraction: resolved.faces[i]?.fraction ?? 0, color: resolved.faces[i]?.color, centered: true }));
+  const arcs = faceArcs(resolved.faces.length).map((p, i) => ({ ...p, fraction: resolved.faces[i].fraction ?? 0, color: resolved.faces[i].color, centered: true }));
   return (
     <Box data-missing={resolved.missing || undefined}>
       <Rings lines={[{ radius: 45, width: 6, track: 0.22, arcs }]} />
@@ -107,39 +106,34 @@ function ShieldView({ widget, resolved }: RendererProps<Shield, ShieldResolved>)
   );
 }
 
-/** Its faces list for a number of facings: kept where it has them, cut off past the last. */
-export function facesFor(faces: Shield["faces"], facings: Shield["facings"]): Shield["faces"] {
-  return faces && faces.length > facings ? faces.slice(0, facings) : faces;
-}
-
 function faceColor(w: Shield, severity: Severity): string {
   if (severity === "warning" || severity === "critical") return w.warningColor ?? SEVERITY_DEFAULTS.warning;
   if (severity === "caution") return w.cautionColor ?? SEVERITY_DEFAULTS.caution;
   return w.color ?? themeRef("standby");
 }
 
-/** Each facing's strength: 0–1 of the range, and how bad that is. */
+/** Each face the game sends: its strength, 0–1 of the range, and how bad that is. Without any, NO_FACES empty ones. */
 export function resolveFaces(w: Shield, ctx: ValueContext): FaceResolved[] {
   const { min, max } = w.faceRange ?? DEFAULT_RANGE;
-  return Array.from({ length: w.facings }, (_, i) => {
-    const ref = w.faces?.[i] === undefined ? defaultFace(i) : w.faces[i];
-    const raw = ref ? toNumber(readValue(ctx, ref).value) : undefined;
+  const sent = readValue(ctx, FACES).value;
+  const faces: unknown[] = Array.isArray(sent) && sent.length > 0 ? sent : new Array(NO_FACES).fill(undefined);
+  return faces.map((face) => {
+    const raw = toNumber(face);
     const fraction = raw === undefined || max <= min ? undefined : Math.min(1, Math.max(0, (raw - min) / (max - min)));
     const severity = severityOf(fraction === undefined ? undefined : fraction * 100, { cautionBelow: w.cautionBelow, warningBelow: w.warningBelow });
     return { fraction, severity, color: faceColor(w, severity) };
   });
 }
 
-/** The ship's shields: an arc per facing around a ship glyph. */
+/** The ship's shields: an arc per face around a ship glyph. */
 export const shieldKind = defineKind<Shield, ShieldResolved>({
   kind: "shield",
   label: "Shields",
-  hint: "Shield strength per facing around the ship",
+  hint: "Shield strength per face around the ship",
   group: "status",
   text: "sans",
   size: { w: 2, h: 2 },
   create: () => ({
-    facings: 4,
     icon: { glyph: "ship" },
     level: { section: "vehicle", path: "state.shields.level", format: { decimals: 0, scale: 100, unit: "%" } },
     cautionBelow: 50,
@@ -158,10 +152,9 @@ export const shieldKind = defineKind<Shield, ShieldResolved>({
   },
   Renderer: ShieldView,
   images: iconImages,
+  // The number of faces and their fields used to be set by hand; now the game's list says.
   upgrade: (raw) => {
-    const facings = raw.facings === 1 || raw.facings === 2 || raw.facings === 4 ? raw.facings : 4;
-    const next: Record<string, unknown> = { ...upgradeGlyph(raw), facings };
-    if (Array.isArray(raw.faces)) next.faces = facesFor(raw.faces as Shield["faces"], facings);
-    return next;
+    const { facings: _facings, faces: _faces, ...rest } = upgradeGlyph(raw);
+    return rest;
   },
 });

@@ -17,15 +17,25 @@ export interface ReadValue {
   missing: boolean;
 }
 
-/** Walks a dot path; numeric segments index arrays. */
+/** What a path can say after a list instead of an index: its first and last item, and how many it has. */
+export const LIST_WORDS = ["first", "last", "length"] as const;
+
+function fromList(list: unknown[], segment: string): unknown {
+  if (segment === "first") return list[0];
+  if (segment === "last") return list.at(-1);
+  if (segment === "length") return list.length;
+  const index = Number(segment);
+  return Number.isInteger(index) ? list.at(index) : undefined;
+}
+
+/** Walks a dot path; after a list, a number is an index and LIST_WORDS name its ends and length. */
 export function getPath(data: unknown, path: string): unknown {
   if (path === "") return data;
   let current: unknown = data;
   for (const segment of path.split(".")) {
     if (current === null || current === undefined) return undefined;
     if (Array.isArray(current)) {
-      const index = Number(segment);
-      current = Number.isInteger(index) ? current.at(index) : undefined;
+      current = fromList(current, segment);
     } else if (typeof current === "object") {
       current = Object.prototype.hasOwnProperty.call(current, segment)
         ? (current as Record<string, unknown>)[segment]

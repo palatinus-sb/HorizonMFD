@@ -27,7 +27,7 @@ describe("the field tree", () => {
     ]);
   });
 
-  it("lists a message's fields, and a list's first item", () => {
+  it("lists a message's fields, and a list's ends, length and first item", () => {
     const vehicle = sectionNodes(schema)[0];
     const children = childrenOf(schema, vehicle);
     expect(children.map((n) => [n.path, n.kind])).toEqual([
@@ -38,13 +38,25 @@ describe("the field tree", () => {
       ["crew", "message"],
     ]);
     expect(children[1].enumValues).toEqual(["GEAR_UP", "GEAR_DOWN"]);
-    const [door] = childrenOf(schema, children[2]);
-    expect([door.label, door.path, door.kind]).toEqual(["[0]", "doors.0", "message"]);
+    const doors = childrenOf(schema, children[2]);
+    expect(doors.map((n) => [n.label, n.path, n.kind, n.branch, n.item ?? false])).toEqual([
+      ["first item", "doors.first", "message", true, true],
+      ["last item", "doors.last", "message", true, true],
+      ["length", "doors.length", "number", false, false],
+      ["[0]", "doors.0", "message", true, true],
+    ]);
+    expect(childrenOf(schema, doors[1]).map((n) => n.path)).toEqual(["doors.last.open", "doors.last.id"]);
+    const door = doors[3];
     expect(childrenOf(schema, door).map((n) => [n.path, n.kind])).toEqual([
       ["doors.0.open", "boolean"],
       ["doors.0.id", "number"],
     ]);
-    expect(childrenOf(schema, children[3]).map((n) => [n.path, n.kind])).toEqual([["tags.0", "string"]]);
+    expect(childrenOf(schema, children[3]).map((n) => [n.path, n.kind])).toEqual([
+      ["tags.first", "string"],
+      ["tags.last", "string"],
+      ["tags.length", "number"],
+      ["tags.0", "string"],
+    ]);
   });
 });
 
@@ -54,6 +66,9 @@ describe("fieldAt", () => {
     expect(fieldAt(schema, "vehicle", "gear")?.enumValues).toEqual(["GEAR_UP", "GEAR_DOWN"]);
     expect(fieldAt(schema, "vehicle", "doors")?.kind).toBe("list");
     expect(fieldAt(schema, "vehicle", "doors.2.open")?.kind).toBe("boolean");
+    expect(fieldAt(schema, "vehicle", "doors.last.open")?.kind).toBe("boolean");
+    expect(fieldAt(schema, "vehicle", "tags.first")?.kind).toBe("string");
+    expect(fieldAt(schema, "vehicle", "doors.length")?.kind).toBe("number");
     expect(fieldAt(schema, "vehicle", "crew.captain.captain.seats")?.kind).toBe("number");
     expect(fieldAt(schema, "vehicle", "")?.kind).toBe("message");
   });
@@ -62,6 +77,9 @@ describe("fieldAt", () => {
     expect(fieldAt(schema, "vehicle", "nope")).toBeUndefined();
     expect(fieldAt(schema, "vehicle", "speed.more")).toBeUndefined();
     expect(fieldAt(schema, "vehicle", "doors.x")).toBeUndefined();
+    expect(fieldAt(schema, "vehicle", "doors.length.more")).toBeUndefined();
+    expect(fieldAt(schema, "vehicle", "crew.length")).toBeUndefined();
+    expect(fieldAt(schema, "vehicle", "speed.length")).toBeUndefined();
     expect(fieldAt(schema, "nope", "speed")).toBeUndefined();
   });
 });
@@ -71,6 +89,10 @@ describe("searchFields", () => {
     expect(searchFields(schema, "open").map((n) => n.path)).toEqual(["doors.0.open"]);
     expect(searchFields(schema, "vehicle seats", { maxDepth: 3 }).map((n) => n.path)).toEqual(["crew.seats", "crew.captain.seats"]);
     expect(searchFields(schema, " ")).toEqual([]);
+  });
+
+  it("finds a list's length, and its items once", () => {
+    expect(searchFields(schema, "doors").map((n) => n.path)).toEqual(["doors.length", "doors.0.open", "doors.0.id"]);
   });
 
   it("stops at the limits", () => {
@@ -83,7 +105,7 @@ describe("list items", () => {
   it("shows the items asked for, sorted and once each", () => {
     const vehicle = sectionNodes(schema)[0];
     const doors = childrenOf(schema, vehicle)[2];
-    expect(childrenOf(schema, doors, [3, 0, 3]).map((n) => [n.label, n.path])).toEqual([
+    expect(childrenOf(schema, doors, [3, 0, 3], []).map((n) => [n.label, n.path])).toEqual([
       ["[0]", "doors.0"],
       ["[3]", "doors.3"],
     ]);
@@ -100,7 +122,7 @@ describe("list items", () => {
     expect(fieldAt(shields, "s", "flags.1")?.kind).toBe("boolean");
     expect(fieldAt(shields, "s", "ids.0")?.kind).toBe("number");
     const faces = childrenOf(shields, sectionNodes(shields)[0])[0];
-    expect(childrenOf(shields, faces, [0, 1]).map((n) => n.kind)).toEqual(["number", "number"]);
+    expect(childrenOf(shields, faces, [0, 1]).map((n) => n.kind)).toEqual(new Array(5).fill("number"));
   });
 
   it("lists a live list's items, at least the first, plus the extra ones", () => {

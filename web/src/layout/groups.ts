@@ -20,3 +20,10 @@ export function groupOf(widget: Widget, groups: Group[]): Group | undefined {
 export function isGroupDisabled(group: Group, ctx: ValueContext): boolean {
   return group.disabledWhen !== undefined && evaluate(group.disabledWhen, ctx);
 }
+
+/** Whether the widget is dimmed right now: by its own condition (dimmedWhen) or its group's. */
+export function isWidgetDimmed(widget: Widget, groups: Group[], ctx: ValueContext): boolean {
+  if (widget.dimmedWhen !== undefined && evaluate(widget.dimmedWhen, ctx)) return true;
+  const group = groupOf(widget, groups);
+  return group !== undefined && isGroupDisabled(group, ctx);
+}

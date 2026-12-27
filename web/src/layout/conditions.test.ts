@@ -23,6 +23,14 @@ describe("evaluate", () => {
     expect(evaluate({ ref: ref("lights"), op: "==", value: 0 }, ctx)).toBe(false);
   });
 
+  it("compares a list's length and last item, an empty list counting 0", () => {
+    const lists = ctxWith({ vehicle: { faces: [1, 0.5], none: [] } });
+    expect(evaluate({ ref: ref("faces.length"), op: "==", value: 2 }, lists)).toBe(true);
+    expect(evaluate({ ref: ref("faces.last"), op: "<", value: 0.6 }, lists)).toBe(true);
+    expect(evaluate({ ref: ref("none.length"), op: "==", value: 0 }, lists)).toBe(true);
+    expect(evaluate({ ref: ref("none.last"), op: "falsy" }, lists)).toBe(false);
+  });
+
   it("handles truthy and falsy", () => {
     expect(evaluate({ ref: ref("lights"), op: "falsy" }, ctx)).toBe(true);
     expect(evaluate({ ref: ref("name"), op: "truthy" }, ctx)).toBe(false);

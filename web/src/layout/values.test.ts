@@ -13,6 +13,25 @@ describe("getPath", () => {
     expect(getPath(data, "")).toBe(data);
   });
 
+  it("names a list's ends and length", () => {
+    expect(getPath(data, "list.first.amount")).toBe(3);
+    expect(getPath(data, "list.last.amount")).toBe(5);
+    expect(getPath(data, "list.length")).toBe(2);
+    expect(getPath(data, "list.length.more")).toBeUndefined();
+    const empty = { list: [] };
+    expect(getPath(empty, "list.length")).toBe(0);
+    expect(getPath(empty, "list.first")).toBeUndefined();
+    expect(getPath(empty, "list.last.amount")).toBeUndefined();
+    expect(getPath({}, "list.length")).toBeUndefined();
+  });
+
+  it("reads an object's own field of such a name, and no text's length", () => {
+    expect(getPath({ ship: { length: 80, first: "a" } }, "ship.length")).toBe(80);
+    expect(getPath({ ship: { length: 80, first: "a" } }, "ship.first")).toBe("a");
+    expect(getPath({ ship: {} }, "ship.length")).toBeUndefined();
+    expect(getPath({ name: "Galaxy" }, "name.length")).toBeUndefined();
+  });
+
   it("gives undefined for missing paths", () => {
     expect(getPath(data, "state.nope.gear")).toBeUndefined();
     expect(getPath(data, "list.x")).toBeUndefined();
