@@ -28,8 +28,21 @@ public sealed record SequenceAction(IReadOnlyList<SequenceStep> Steps) : InputAc
 
 public sealed record SequenceStep(KeyCombo Keys, int DelayMs);
 
-/// <summary>A Star Citizen action, resolved from the keybinds when sent (not built yet).</summary>
-public sealed record ScAction(string Action) : InputAction;
+/// <summary>
+/// A Star Citizen action by name (e.g. <c>v_toggle_landing_system</c>), triggered through the game's
+/// telemetry service instead of a key (<see cref="GameActionService"/>).
+/// </summary>
+/// <param name="HoldMs">How long the game holds it, for the few actions that can be held.</param>
+/// <param name="Confirm">Asks for more than a tap before it is sent.</param>
+public sealed record ScAction(string Action, int? HoldMs = null, ActionConfirm? Confirm = null) : InputAction;
+
+/// <summary>A guard against pressing a button by accident.</summary>
+/// <param name="Mode"><see cref="Hold"/>: keep it held for <paramref name="Ms"/>; <see cref="Tap"/>: tap again within <paramref name="Ms"/>.</param>
+public sealed record ActionConfirm(string Mode, int? Ms = null)
+{
+    public const string Hold = "hold";
+    public const string Tap = "tap";
+}
 
 public sealed record KeyCombo(IReadOnlyList<string>? Modifiers, string Key);
 
@@ -57,6 +70,9 @@ public sealed record ResolvedLongPress(ResolvedCombo Tap, ResolvedCombo Long, in
 
 public sealed record ResolvedSequence(IReadOnlyList<(ResolvedCombo Keys, int DelayMs)> Steps) : ResolvedAction;
 
+/// <summary>A game action that was checked, with its defaults filled in.</summary>
+public sealed record ResolvedGameAction(string Name, int? HoldMs, ActionConfirm? Confirm, int ConfirmMs);
+
 /// <summary>An action that can't be run, with a message for the viewer.</summary>
 public sealed class InvalidInputActionException(string message) : Exception(message);
 
@@ -75,8 +91,36 @@ public static class InputLimits
     /// <summary>Presses one viewer can have running at a time: more than fingers and running sequences need.</summary>
     public const int MaxPressesPerOwner = 32;
 
-    /// <summary>Checks the action against the limits above and looks up its keys.</summary>
-    /// <exception cref="InvalidInputActionException">The action is malformed or not supported yet.</exception>
+    public const int MaxActionNameLength = 64;
+    public const int MaxActionHoldMs = 5000;
+    public const int MinConfirmMs = 300;
+    public const int MaxConfirmMs = 10_000;
+    /// <summary>When the layout sets no time, as in <c>web/src/layout/gameAction.ts</c>.</summary>
+    public const int DefaultConfirmHoldMs = 1000;
+    public const int DefaultConfirmTapMs = 3000;
+
+    /// <summary>Checks a game action. Whether the game knows it is for the game to say: builds differ.</summary>
+    /// <exception cref="InvalidInputActionException">The action is malformed.</exception>
+    public static ResolvedGameAction Resolve(ScAction action)
+    {
+        if (string.IsNullOrEmpty(action.Action)) throw new InvalidInputActionException("No Star Citizen action is set.");
+        if (action.Action.Length > MaxActionNameLength || !action.Action.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        {
+            throw new InvalidInputActionException("The Star Citizen action's name isn't valid.");
+        }
+        int? holdMs = action.HoldMs is { } hold ? Range(hold, 1, MaxActionHoldMs, "holdMs") : null;
+        var confirmMs = action.Confirm switch
+        {
+            null => 0,
+            { Mode: ActionConfirm.Hold } c => Range(c.Ms ?? DefaultConfirmHoldMs, MinConfirmMs, MaxConfirmMs, "confirm.ms"),
+            { Mode: ActionConfirm.Tap } c => Range(c.Ms ?? DefaultConfirmTapMs, MinConfirmMs, MaxConfirmMs, "confirm.ms"),
+            _ => throw new InvalidInputActionException("confirm.mode must be \"hold\" or \"tap\"."),
+        };
+        return new ResolvedGameAction(action.Action, holdMs, action.Confirm, confirmMs);
+    }
+
+    /// <summary>Checks a key action against the limits above and looks up its keys.</summary>
+    /// <exception cref="InvalidInputActionException">The action is malformed, or not a key action.</exception>
     public static ResolvedAction Resolve(InputAction? action) => action switch
     {
         null => throw new InvalidInputActionException("The press has no action."),
@@ -86,7 +130,7 @@ public static class InputLimits
         HoldAction hold => new ResolvedHold(Combo(hold.Keys)),
         LongPressAction lp => new ResolvedLongPress(Combo(lp.Tap), Combo(lp.Long), Range(lp.ThresholdMs, MinThresholdMs, MaxThresholdMs, "thresholdMs")),
         SequenceAction seq => Sequence(seq),
-        ScAction => throw new InvalidInputActionException("Star Citizen actions (keybinds) aren't supported yet; use a key instead."),
+        ScAction => throw new InvalidInputActionException("A Star Citizen action has no keys to press."),
         _ => throw new InvalidInputActionException("Unknown action."),
     };
 

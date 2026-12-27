@@ -13,13 +13,15 @@ namespace HorizonMFD.Core.Realtime;
 /// <list type="bullet">
 /// <item>To connections that want telemetry (<see cref="SubscribeTelemetry"/>): <c>snapshot</c>, then <c>update</c> (≤ 10 Hz) and
 /// <c>status</c> (every second): the same JSON as the SSE stream (<see cref="TelemetryBroadcaster"/>).</item>
+/// <item><c>pressResult</c> <c>{ pressId, ok, reason, detail, armedMs }</c>: what became of a press that triggers a game
+/// action (<see cref="GameActionService"/>). The press itself returns before the game has answered.</item>
 /// <item><c>layoutChanged</c> <c>{ id, etag, deleted }</c> when a layout is saved, edited on disk or deleted (<see cref="LayoutNotifier"/>).</item>
 /// </list>
 /// Client to server: <see cref="SubscribeTelemetry"/> / <see cref="UnsubscribeTelemetry"/>, <see cref="ReportScreen"/>, and presses:
 /// <see cref="PressWidget"/> (or <see cref="Press"/>, for scripts) / <see cref="Release"/>.
 /// Who may connect is checked before the hub runs (<see cref="HubGuard"/>, <see cref="AccessControl"/>).
 /// </summary>
-public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerConnections connections, InputService inputs, WidgetActions widgets) : Hub
+public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerConnections connections, InputService inputs, GameActionService gameActions, WidgetActions widgets) : Hub
 {
     public const string Path = "/hub";
     public const string TelemetryGroup = "telemetry";
@@ -68,6 +70,7 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
         connections.Remove(Context.ConnectionId);
         // Lift every key this viewer still holds, so a closed tab or lost Wi-Fi leaves nothing stuck.
         inputs.ReleaseOwner(Context.ConnectionId);
+        gameActions.ReleaseOwner(Context.ConnectionId);
         return base.OnDisconnectedAsync(exception);
     }
 
@@ -77,7 +80,7 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     /// </summary>
     public PressResult PressWidget(WidgetPressRequest request) =>
         Run(request?.PressId, () => widgets.Find(request!.LayoutId, request.WidgetId, request.Part) is { } action
-            ? inputs.Press(Context.ConnectionId, request.PressId, action)
+            ? Send(request.PressId, action, $"{request.LayoutId}/{request.WidgetId}/{request.Part}")
             : new PressResult(false, PressRejection.UnknownWidget));
 
     /// <summary>
@@ -88,8 +91,13 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     {
         // A viewer page from before PressWidget also ends up here, and shows this message.
         if (!MaySendAnyKey()) throw new HubException("Reload this page to use its buttons. (For a script: allow this device any key on the PC's Devices page.)");
-        return Run(request?.PressId, () => inputs.Press(Context.ConnectionId, request!.PressId, request.Action));
+        return Run(request?.PressId, () => Send(request!.PressId, request.Action, "script"));
     }
+
+    /// <param name="button">Names the button, so a second tap confirms only the button of the first.</param>
+    private PressResult Send(string pressId, InputAction? action, string button) => action is ScAction gameAction
+        ? gameActions.Press(Context.ConnectionId, pressId, button, gameAction)
+        : inputs.Press(Context.ConnectionId, pressId, action);
 
     private bool MaySendAnyKey() => connections.ClientOf(Context.ConnectionId) switch
     {
@@ -116,6 +124,7 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     {
         if (string.IsNullOrEmpty(pressId)) return;
         inputs.Release(Context.ConnectionId, pressId);
+        gameActions.Release(Context.ConnectionId, pressId);
     }
 
     /// <summary>

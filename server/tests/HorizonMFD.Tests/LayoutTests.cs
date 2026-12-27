@@ -11,6 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 using HorizonMFD.Core;
 using HorizonMFD.Core.Backup;
 using HorizonMFD.Core.Game;
+using HorizonMFD.Core.Grpc;
 using HorizonMFD.Core.Input;
 using HorizonMFD.Core.Http;
 using HorizonMFD.Core.Layouts;
@@ -56,6 +57,8 @@ internal sealed class TestApp : IAsyncDisposable
 
     /// <summary>Key presses land here, never on the real keyboard.</summary>
     public RecordingSink Keys => (RecordingSink)App.Services.GetRequiredService<IInputSink>();
+    /// <summary>Game actions land here, never in a game that runs on this PC.</summary>
+    public FakeGameActions GameActions => (FakeGameActions)App.Services.GetRequiredService<IGameActions>();
     public FakeFocus Focus => (FakeFocus)App.Services.GetRequiredService<IFocusProbe>();
     public FakeLocator Game { get; }
 
@@ -89,6 +92,7 @@ internal sealed class TestApp : IAsyncDisposable
         var locator = new FakeLocator();
         builder.Services.AddSingleton<IInputSink>(new RecordingSink());
         builder.Services.AddSingleton<IFocusProbe>(new FakeFocus());
+        builder.Services.AddSingleton<IGameActions>(new FakeGameActions());
         builder.Services.AddSingleton(new GameMonitor(locator, "auto"));
         var app = builder.Build();
         TestApp? self = null;

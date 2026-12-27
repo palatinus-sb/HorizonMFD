@@ -42,6 +42,17 @@ internal static partial class UserCfg
         return match.Success ? (match.Groups[1].Value, match.Groups[2].Value) : null;
     }
 
+    /// <summary>The value <paramref name="text"/> sets <paramref name="key"/> to (the last line wins); null when it doesn't.</summary>
+    public static string? LastValue(string text, string key)
+    {
+        string? value = null;
+        foreach (var line in text.Split('\n'))
+        {
+            if (ParseLine(line) is { } entry && entry.Key.Equals(key, StringComparison.OrdinalIgnoreCase)) value = entry.Value;
+        }
+        return value;
+    }
+
     /// <summary>The port a line sets with <see cref="PortKey"/>; null for another cvar or a value that isn't a port.</summary>
     public static int? PortOf((string Key, string Value) entry) =>
         entry.Key.Equals(PortKey, StringComparison.OrdinalIgnoreCase)

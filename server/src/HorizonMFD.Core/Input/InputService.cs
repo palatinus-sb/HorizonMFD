@@ -21,6 +21,32 @@ public static class PressRejection
 
     /// <summary>The saved layout has no such button (any more). Decided by the hub, before the press gets here.</summary>
     public const string UnknownWidget = "unknownWidget";
+
+    // Game actions (GameActionService).
+
+    /// <summary>The game doesn't let other programs trigger actions (a setting, see the setup page).</summary>
+    public const string ActionsOff = "actionsOff";
+
+    /// <summary>This game build has no way to trigger actions.</summary>
+    public const string ActionsUnsupported = "actionsUnsupported";
+
+    /// <summary>The game doesn't know the action, or doesn't let other programs trigger it.</summary>
+    public const string UnknownAction = "unknownAction";
+
+    /// <summary>The action doesn't apply right now, e.g. a flight action while on foot.</summary>
+    public const string ActionUnavailable = "actionUnavailable";
+
+    /// <summary>The same action was triggered a moment ago.</summary>
+    public const string RateLimited = "rateLimited";
+
+    /// <summary>The game's telemetry service can't be reached (yet).</summary>
+    public const string NotConnected = "notConnected";
+
+    /// <summary>The game refused it for another reason, or didn't answer.</summary>
+    public const string ActionFailed = "actionFailed";
+
+    /// <summary>Let go before a hold to confirm was over.</summary>
+    public const string NotHeld = "notHeld";
 }
 
 /// <summary>What the viewer gets back for a press.</summary>

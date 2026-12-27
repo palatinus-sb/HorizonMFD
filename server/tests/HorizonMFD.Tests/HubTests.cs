@@ -1,14 +1,17 @@
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using HorizonMFD.Core.Grpc;
 using HorizonMFD.Core.Http;
 using HorizonMFD.Core.Pairing;
 using HorizonMFD.Core.Realtime;
+using Sc.Game.Telemetry.V1;
 
 namespace HorizonMFD.Tests;
 
@@ -45,7 +48,7 @@ public sealed class HubTests : IAsyncLifetime
             })
             .Build();
         var inbox = new Inbox();
-        foreach (var method in new[] { "snapshot", "update", "status", "layoutChanged" })
+        foreach (var method in new[] { "snapshot", "update", "status", "layoutChanged", "pressResult" })
         {
             connection.On<JsonElement>(method, payload => inbox.Add(method, payload));
         }
@@ -227,6 +230,90 @@ public sealed class HubTests : IAsyncLifetime
         var path = Path.Combine(_t.Layouts.Directory, "mine.json");
         await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path, Ct)).Replace("\"m\"", "\"escape\""), Ct);
         await Sends("lights", 0, "01↓", "01↑");
+    }
+
+    private const string Lights = """{ "kind": "scAction", "action": "v_lights" }""";
+
+    [Fact]
+    public async Task A_game_action_is_triggered_without_focus_and_its_outcome_follows()
+    {
+        var token = _t.PairDevice();
+        _t.Remote = TestApp.LanClient;
+        _t.RunFocusedGame();
+        _t.Focus.Focus(1);
+        var held = """{ "kind": "scAction", "action": "v_invoke_ping", "holdMs": 700 }""";
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine",
+            $$"""{ "id": "lights", "kind": "touch-button", "action": {{Lights}} }""",
+            $$"""{ "id": "pair", "kind": "rocker", "switches": [{ "label": "A" }, { "label": "B", "action": {{held}} }] }"""), out _));
+        var (connection, inbox) = await Connect(token);
+
+        await connection.InvokeAsync<JsonElement>("PressWidget", new { pressId = "p1", layoutId = "mine", widgetId = "lights", part = 0 }, Ct);
+        var outcome = await inbox.Next("pressResult");
+        Assert.Equal("p1", outcome.GetProperty("pressId").GetString());
+        Assert.True(outcome.GetProperty("ok").GetBoolean());
+        Assert.True((await PressWidget(connection, "pair", 1)).GetProperty("ok").GetBoolean());
+        await inbox.Next("pressResult");
+        Assert.Equal([("v_lights", null), ("v_invoke_ping", 700)], _t.GameActions.Triggered);
+        Assert.Empty(_t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task A_game_action_that_was_not_done_says_why()
+    {
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine", $$"""{ "id": "lights", "kind": "touch-button", "action": {{Lights}} }"""), out _));
+        var (connection, inbox) = await Connect();
+        Assert.Equal("gameNotRunning", (await PressWidget(connection, "lights")).GetProperty("reason").GetString());
+
+        _t.RunFocusedGame();
+        _t.GameActions.Answer = new TriggerAnswer(TriggerGameActionStatus.MapInactive, Message: "not in a seat");
+        await PressWidget(connection, "lights");
+        var outcome = await inbox.Next("pressResult");
+        Assert.False(outcome.GetProperty("ok").GetBoolean());
+        Assert.Equal("actionUnavailable", outcome.GetProperty("reason").GetString());
+        Assert.Equal("not in a seat", outcome.GetProperty("detail").GetString());
+    }
+
+    [Fact]
+    public async Task A_slow_game_does_not_hold_up_the_release_of_a_key()
+    {
+        _t.RunFocusedGame();
+        var answer = new TaskCompletionSource();
+        _t.GameActions.Before = () => answer.Task;
+        var (connection, _) = await Connect();
+        await connection.InvokeAsync<JsonElement>("Press", new { pressId = "key", action = Hold("n") }, Ct);
+        await Eventually(() => _t.Keys.Events.Length == 2);
+        await connection.InvokeAsync<JsonElement>("Press", new { pressId = "slow", action = new { kind = "scAction", action = "v_lights" } }, Ct);
+        await connection.SendAsync("Release", "key", Ct);
+        await Eventually(() => _t.Keys.Events.Length == 4);
+        Assert.Empty(_t.GameActions.Triggered);
+        answer.SetResult();
+        await Eventually(() => _t.GameActions.Triggered.Length == 1);
+    }
+
+    [Fact]
+    public async Task A_closed_viewer_does_not_go_on_confirming()
+    {
+        _t.RunFocusedGame();
+        var (connection, _) = await Connect();
+        var action = new { kind = "scAction", action = "v_eject", confirm = new { mode = "hold", ms = 600 } };
+        await connection.InvokeAsync<JsonElement>("Press", new { pressId = "p", action }, Ct);
+        await connection.StopAsync(Ct);
+        await Task.Delay(900, Ct);
+        Assert.Empty(_t.GameActions.Triggered);
+    }
+
+    [Fact]
+    public async Task The_action_list_is_the_games_or_the_bundled_one()
+    {
+        var bundled = await _t.Http.GetFromJsonAsync<JsonElement>("/game-actions", Ct);
+        Assert.Equal("bundled", bundled.GetProperty("source").GetString());
+        Assert.Equal(191, bundled.GetProperty("actions").GetArrayLength());
+
+        _t.GameActions.Actions = [new GameAction("v_new", "spaceship_general", false)];
+        _t.RunFocusedGame();
+        var live = await _t.Http.GetFromJsonAsync<JsonElement>("/game-actions", Ct);
+        Assert.Equal("game", live.GetProperty("source").GetString());
+        Assert.Equal("v_new", live.GetProperty("actions")[0].GetProperty("name").GetString());
     }
 
     [Fact]
