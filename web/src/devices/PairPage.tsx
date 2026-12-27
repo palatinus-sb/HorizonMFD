@@ -138,7 +138,7 @@ export function PairPage() {
         <Card>
           <Form layout="vertical" onFinish={onSubmit}>
             <Form.Item label="Code">
-              <Input.OTP length={CODE_LENGTH} value={code} onChange={setCode} formatter={digits} size="large" autoFocus />
+              <Input.OTP length={CODE_LENGTH} value={code} onChange={setCode} formatter={digits} inputMode="numeric" size="large" autoFocus />
             </Form.Item>
             <Form.Item label="Name for this device">
               <Input name="name" value={name} onChange={onName} maxLength={40} size="large" />

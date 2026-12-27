@@ -21,8 +21,23 @@ plain HTTP for your own tools.
 2. HorizonMFD starts in the system tray and updates itself. The tray icon is **green** while
    telemetry arrives, **amber** while it waits for the game, and **red** when something needs attention.
 
+Some antivirus programs run a new, unsigned installer in isolation first. It can then show *Something Went
+Wrong*, even though nothing is broken. Wait about a minute: once the check is done, the installer may start
+again by itself. If it doesn't, run it again.
+
 Updates follow the latest release. To try new versions early, choose the latest pre-release on the
 settings page (tray → *Settings…* → *Updates*). You can go back the same way.
+
+## Uninstall
+
+Exit HorizonMFD from the tray menu, then uninstall it from Windows *Settings → Apps → Installed apps*. It asks
+whether to also remove the firewall rule, the game setup and your app data (layouts, images, settings, paired
+devices and logs). Nothing is ticked at first, so you can keep everything for a later install. Backups in
+`Documents\HorizonMFD\backups` are never deleted.
+
+For the portable version, turn off *Start with Windows* in the tray menu, exit the app and delete its folder.
+Your app data stays in `%APPDATA%\HorizonMFD` until you delete that too. To undo the game setup, use *Disable
+telemetry* on the setup page before you exit.
 
 ## Game setup
 
