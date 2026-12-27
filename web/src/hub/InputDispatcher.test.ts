@@ -28,8 +28,9 @@ function setup() {
   let n = 0;
   const makeId = () => `id${++n}`;
   const waiting = new WaitingPresses();
-  const dispatcher = createHubDispatcher(hub, "mine", (r) => rejected.push(r), waiting, makeId);
-  return { hub, rejected, dispatcher, waiting, makeId };
+  const on = new Set<string>();
+  const dispatcher = createHubDispatcher(hub, "mine", (r) => rejected.push(r), waiting, (w, part) => on.has(`${w.id}${part}`), makeId);
+  return { hub, rejected, dispatcher, waiting, makeId, on };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -49,6 +50,16 @@ describe("createHubDispatcher", () => {
     ]);
   });
 
+  it("says whether its function is on, for a button that then does something else", () => {
+    const { hub, dispatcher, on } = setup();
+    const lights = (id: string, offAction?: string): Widget => ({ ...widget(id), action: { kind: "scAction", action: "v_lights_on", ...(offAction && { offAction }) } }) as Widget;
+    dispatcher.press(lights("a", "v_lights_off"), 0);
+    on.add("a0").add("b0");
+    dispatcher.press(lights("a", "v_lights_off"), 0);
+    dispatcher.press(lights("b"), 0);
+    expect(hub.calls.map((c) => (c.args[0] as { on?: boolean }).on)).toEqual([false, true, undefined]);
+  });
+
   it("releases a press only once", () => {
     const { hub, dispatcher } = setup();
     const release = dispatcher.press(widget("a"), 0);
@@ -61,7 +72,7 @@ describe("createHubDispatcher", () => {
     const { hub, dispatcher, makeId } = setup();
     const release = dispatcher.press(widget("a"), 0);
     // The viewer page builds a new dispatcher when its callbacks change; the old press must still let go.
-    createHubDispatcher(hub, "mine", () => undefined, new WaitingPresses(), makeId);
+    createHubDispatcher(hub, "mine", () => undefined, new WaitingPresses(), () => false, makeId);
     release();
     expect(hub.calls.at(-1)).toEqual({ method: "Release", args: ["id1"] });
   });

@@ -198,6 +198,7 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
   states: CONTROL_STATES,
   control: true,
   actionOf: (w, part) => w.switches[part]?.action,
+  onState: (w, part) => w.switches[part]?.active?.when,
   actions: (w) => w.switches.flatMap((s) => (s.action ? [s.action] : [])),
   pending: {
     start: (w, ctx, part = 0) => {

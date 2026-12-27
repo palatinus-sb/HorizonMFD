@@ -139,5 +139,6 @@ export const toggleKind = defineKind<Toggle, ToggleResolved>({
   control: true,
   pressFeedback: false,
   // The same conditions, in the same order, as controlState signs a pending press with.
+  onState: (w) => w.on,
   pending: pendingOn<Toggle>((w) => [w.processing, w.on], (w) => w.pendingTimeoutMs),
 });

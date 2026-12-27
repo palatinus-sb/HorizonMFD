@@ -259,6 +259,31 @@ public sealed class HubTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_button_with_two_actions_sends_the_one_for_the_state_the_viewer_shows()
+    {
+        var token = _t.PairDevice();
+        _t.Remote = TestApp.LanClient;
+        _t.RunFocusedGame();
+        var pair = """{ "kind": "scAction", "action": "v_lights_on", "offAction": "v_lights_off", "onWhen": { "ref": { "section": "vehicle", "path": "state.lights_enabled" }, "op": "truthy" } }""";
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine",
+            $$"""{ "id": "pair", "kind": "touch-button", "action": {{pair}} }""",
+            $$"""{ "id": "lights", "kind": "touch-button", "action": {{Lights}} }"""), out _));
+        var (connection, inbox) = await Connect(token);
+
+        async Task Press(object request)
+        {
+            await connection.InvokeAsync<JsonElement>("PressWidget", request, Ct);
+            Assert.True((await inbox.Next("pressResult")).GetProperty("ok").GetBoolean());
+        }
+        await Press(new { pressId = "p1", layoutId = "mine", widgetId = "pair", part = 0, on = false });
+        await Press(new { pressId = "p2", layoutId = "mine", widgetId = "pair", part = 0, on = true });
+        // A page from before this doesn't say.
+        await Press(new { pressId = "p3", layoutId = "mine", widgetId = "pair", part = 0 });
+        await Press(new { pressId = "p4", layoutId = "mine", widgetId = "lights", part = 0, on = true });
+        Assert.Equal(["v_lights_on", "v_lights_off", "v_lights_on", "v_lights"], _t.GameActions.Triggered.Select(t => t.Item1));
+    }
+
+    [Fact]
     public async Task A_sequence_of_game_actions_runs_from_the_saved_layout_and_reports_once()
     {
         _t.RunFocusedGame();

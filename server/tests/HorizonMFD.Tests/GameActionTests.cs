@@ -91,6 +91,36 @@ public sealed class GameActionServiceTests
     }
 
     [Fact]
+    public void Picks_the_off_action_only_while_on_and_only_with_one()
+    {
+        var pair = new ScAction("v_lights_on", OffAction: "v_lights_off", Confirm: new ActionConfirm(ActionConfirm.Hold));
+        Assert.Equal("v_lights_on", pair.For(false).Action);
+        Assert.Equal("v_lights_off", pair.For(true).Action);
+        Assert.Equal(pair.Confirm, pair.For(true).Confirm);
+        Assert.Equal("v_lights", new ScAction("v_lights").For(true).Action);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("v lights")]
+    public void Refuses_a_bad_off_action_before_it_is_needed(string name) =>
+        Assert.Throws<InvalidInputActionException>(() => Service().Press(Owner, "p", "a", new ScAction("v_lights_on", OffAction: name)));
+
+    [Fact]
+    public async Task Asks_again_when_the_state_changed_between_two_taps()
+    {
+        var service = Service();
+        var pair = new ScAction("v_power_set_on", OffAction: "v_power_set_off", Confirm: new ActionConfirm(ActionConfirm.Tap));
+        Assert.NotNull((await Tap(service, pair.For(true))).ArmedMs);
+        _time.Advance(500);
+        Assert.NotNull((await Tap(service, pair.For(false))).ArmedMs);
+        Assert.Empty(_game.Triggered);
+        _time.Advance(500);
+        Assert.Null((await Tap(service, pair.For(false))).ArmedMs);
+        Assert.Equal([("v_power_set_on", null)], _game.Triggered);
+    }
+
+    [Fact]
     public void Needs_a_running_game()
     {
         _running = false;

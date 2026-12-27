@@ -6,7 +6,8 @@ import type { KindVariant } from "./kind";
 // telemetry has it, shows the function's state. One catalogue for every kind of button; a new button
 // is made from an entry (the editor's variant picker) and is its own from then on.
 // The game has an action to switch most functions on, one for off and one that toggles: a button
-// takes the toggle, since it shows which of the two it is.
+// takes the toggle, which also works when the state the game reports is wrong. Sending on or off by
+// the state (`offAction`) would then keep sending the same one; the user can set that up in the editor.
 
 export interface GameActionPreset {
   id: string;
@@ -68,7 +69,6 @@ const CATALOGUE: Record<string, Entry[]> = {
     // The telemetry has it the other way round, as coupled.
     { id: "decoupled", label: "Decoupled mode", text: "DCPL", action: "v_ifcs_vector_decoupling_toggle", on: isFalse(assist("ifcs_coupled")) },
     { id: "g-safe", label: "G-force safety", text: "G-SAFE", action: "v_ifcs_toggle_gforce_safety", on: isTrue(assist("ifcs_g_safe")) },
-    { id: "esp", label: "ESP", text: "ESP", action: "v_ifcs_toggle_esp", on: isTrue(assist("ifcs_esp")) },
     { id: "gravity-compensation", label: "Gravity compensation", text: "GRAV", action: "v_ifcs_gravity_compensation_toggle", on: isTrue(assist("ifcs_gravity_compensation")) },
     { id: "wind-compensation", label: "Wind compensation", text: "WIND", action: "v_ifcs_wind_compensation_toggle", on: isTrue(assist("ifcs_wind_compensation")) },
     { id: "proximity-assist", label: "Proximity assist", text: "PROX", action: "v_ifcs_proximity_assist_toggle", on: isTrue(assist("ifcs_proximity_assist")) },

@@ -1,6 +1,7 @@
 import styled from "@emotion/styled";
 import { gameActionsOf, isRiskyAction, pressesKeys } from "../layout/gameAction";
-import type { InputAction, KeyCombo, SequenceStep } from "../layout/types";
+import type { Condition, InputAction, KeyCombo, SequenceStep } from "../layout/types";
+import type { ValueContext } from "../layout/values";
 import { ACTION_KINDS, actionOfKind, actionProblems, EMPTY_COMBO, LIMITS, type ActionKind } from "./actions";
 import { Hint, Inline, NumberField, PanelSection, Problems, Row, SelectField, PanelButton, type Option } from "./controls";
 import { ActionListHints, ActionSelect, GameActionFields } from "./GameActionFields";
@@ -36,10 +37,13 @@ type Sequence = Extract<InputAction, { kind: "sequence" }>;
 /** What pressing the widget does. Keys and game actions are sent by the PC, see InputService.cs and GameActionService.cs. */
 interface Props {
   action: InputAction | undefined;
+  /** When the button shows its function as on, if it has a lit state (registry.ts, onStateOf). */
+  onState: Condition | undefined;
+  ctx: ValueContext;
   onPatch: (patch: { action?: InputAction }, field: string) => void;
 }
 
-export function ActionPanel({ action, onPatch }: Props) {
+export function ActionPanel({ action, onState, ctx, onPatch }: Props) {
   const { keys, known, error } = useKeyNames();
   const choices: Option<Choice>[] = [
     { value: "none", label: "Nothing (display only)" },
@@ -48,7 +52,7 @@ export function ActionPanel({ action, onPatch }: Props) {
 
   const set = (next: InputAction | undefined, field: string) => onPatch({ action: next }, `action.${field}`);
   const onKind = (kind: Choice) => set(kind === "none" ? undefined : actionOfKind(kind, action), "kind");
-  const problems = action ? actionProblems(action, known) : [];
+  const problems = action ? actionProblems(action, known, onState !== undefined) : [];
 
   return (
     <PanelSection>
@@ -59,7 +63,7 @@ export function ActionPanel({ action, onPatch }: Props) {
       {action?.kind === "hold" && <HoldFields keysValue={action.keys} keys={keys} onChange={set} />}
       {action?.kind === "longPress" && <LongPressFields action={action} keys={keys} onChange={set} />}
       {action?.kind === "sequence" && <SequenceFields action={action} keys={keys} onChange={set} />}
-      {action?.kind === "scAction" && <GameActionFields action={action} onChange={set} />}
+      {action?.kind === "scAction" && <GameActionFields action={action} onState={onState} ctx={ctx} onChange={set} />}
       {problems.length > 0 && (
         <Problems aria-label="Problems with this action">
           {problems.map((p) => (

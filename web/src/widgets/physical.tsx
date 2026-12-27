@@ -143,6 +143,7 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
   Renderer: LitKeyView,
   states: CONTROL_STATES,
   control: true,
+  onState: (w) => w.active?.when,
   pending: pendingOn<LitKey>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
 });
 
@@ -233,5 +234,6 @@ export const apKeyKind = defineKind<ApKey, KeyResolved>({
   Renderer: ApKeyView,
   states: CONTROL_STATES,
   control: true,
+  onState: (w) => w.active?.when,
   pending: pendingOn<ApKey>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
 });

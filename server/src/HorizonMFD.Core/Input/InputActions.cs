@@ -36,7 +36,12 @@ public sealed record SequenceStep(KeyCombo? Keys, int DelayMs, string? Action = 
 /// </summary>
 /// <param name="HoldMs">How long the game holds it, for the few actions that can be held.</param>
 /// <param name="Confirm">Asks for more than a tap before it is sent.</param>
-public sealed record ScAction(string Action, int? HoldMs = null, ActionConfirm? Confirm = null) : InputAction;
+/// <param name="OffAction">Sent instead of <paramref name="Action"/> while the function is on. The viewer says whether it is (<see cref="WidgetPressRequest.On"/>).</param>
+public sealed record ScAction(string Action, int? HoldMs = null, ActionConfirm? Confirm = null, string? OffAction = null) : InputAction
+{
+    /// <summary>The one to send: <see cref="OffAction"/> when the function is on and there is one.</summary>
+    public ScAction For(bool on) => on && OffAction is not null ? this with { Action = OffAction, OffAction = null } : this;
+}
 
 /// <summary>A guard against pressing a button by accident.</summary>
 /// <param name="Mode"><see cref="Hold"/>: keep it held for <paramref name="Ms"/>; <see cref="Tap"/>: tap again within <paramref name="Ms"/>.</param>
@@ -50,7 +55,8 @@ public sealed record KeyCombo(IReadOnlyList<string>? Modifiers, string Key);
 
 /// <summary>A button pressed in the viewer: an id chosen by the viewer (to pair the press with its release) and which button.</summary>
 /// <param name="Part">Which control of the widget, for one with several (a rocker's switches).</param>
-public sealed record WidgetPressRequest(string PressId, string? LayoutId, string? WidgetId, int Part = 0);
+/// <param name="On">Whether the button shows its function as on, for one that then does something else (<see cref="ScAction.OffAction"/>).</param>
+public sealed record WidgetPressRequest(string PressId, string? LayoutId, string? WidgetId, int Part = 0, bool On = false);
 
 /// <summary>A press from a script: an id it chose (to pair the press with its release) and the action itself.</summary>
 public sealed record PressRequest(string PressId, InputAction? Action);
@@ -115,11 +121,8 @@ public static class InputLimits
     /// <exception cref="InvalidInputActionException">The action is malformed.</exception>
     public static ResolvedGameAction Resolve(ScAction action)
     {
-        if (string.IsNullOrEmpty(action.Action)) throw new InvalidInputActionException("No Star Citizen action is set.");
-        if (action.Action.Length > MaxActionNameLength || !action.Action.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
-        {
-            throw new InvalidInputActionException("The Star Citizen action's name isn't valid.");
-        }
+        CheckName(action.Action);
+        if (action.OffAction is { } off) CheckName(off);
         int? holdMs = action.HoldMs is { } hold ? Range(hold, 1, MaxActionHoldMs, "holdMs") : null;
         var confirmMs = action.Confirm switch
         {
@@ -129,6 +132,15 @@ public static class InputLimits
             _ => throw new InvalidInputActionException("confirm.mode must be \"hold\" or \"tap\"."),
         };
         return new ResolvedGameAction(action.Action, holdMs, action.Confirm, confirmMs);
+    }
+
+    private static void CheckName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) throw new InvalidInputActionException("No Star Citizen action is set.");
+        if (name.Length > MaxActionNameLength || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        {
+            throw new InvalidInputActionException("The Star Citizen action's name isn't valid.");
+        }
     }
 
     /// <summary>Checks a key action against the limits above and looks up its keys.</summary>

@@ -32,6 +32,7 @@ it("tells which actions trigger the game's, and which press keys", () => {
   const sequence = (...steps: Extract<InputAction, { kind: "sequence" }>["steps"]): InputAction => ({ kind: "sequence", steps });
   const looks = (a: InputAction) => [gameActionsOf(a), pressesKeys(a)];
   expect(looks({ kind: "scAction", action: "v_lights" })).toEqual([["v_lights"], false]);
+  expect(looks({ kind: "scAction", action: "v_lights_on", offAction: "v_lights_off" })).toEqual([["v_lights_on", "v_lights_off"], false]);
   expect(looks({ kind: "tap", keys: key.keys })).toEqual([[], true]);
   expect(looks(sequence(key))).toEqual([[], true]);
   expect(looks(sequence(nav))).toEqual([["v_master_mode_set_nav"], false]);

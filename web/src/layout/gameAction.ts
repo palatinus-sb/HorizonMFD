@@ -5,9 +5,9 @@ import type { ActionConfirm, InputAction } from "./types";
 
 export type GameAction = Extract<InputAction, { kind: "scAction" }>;
 
-/** The game actions pressing a button triggers: its own, or a sequence's steps. */
+/** The game actions pressing a button can trigger: its own (and the one for when it's on), or a sequence's steps. */
 export function gameActionsOf(action: InputAction | undefined): string[] {
-  if (action?.kind === "scAction") return [action.action];
+  if (action?.kind === "scAction") return action.offAction === undefined ? [action.action] : [action.action, action.offAction];
   return action?.kind === "sequence" && Array.isArray(action.steps) ? action.steps.flatMap((s) => ("action" in s ? [s.action] : [])) : [];
 }
 

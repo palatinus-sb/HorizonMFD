@@ -10,7 +10,7 @@ import { useHubTelemetry } from "../hub/useHubTelemetry";
 import { screenSize, useScreenReport } from "../hub/useScreenReport";
 import { madeForAnother, needsRotation, VIEWER_TOOLBAR_HEIGHT, type Size } from "../layout/fit";
 import type { PendingPress } from "../widgets/kind";
-import { actionOf, isPendingOver, startPending } from "../widgets/registry";
+import { actionOf, isOn, isPendingOver, startPending } from "../widgets/registry";
 import { matchingPages, pageToSwitchTo } from "../layout/pageSwitch";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
@@ -228,7 +228,7 @@ export function ViewerPage() {
     if (action?.kind === "scAction" && action.confirm) startWaiting(widget, part);
   });
 
-  const dispatcher = connection ? createHubDispatcher(connection, id, onRejected, waiting) : noInput;
+  const dispatcher = connection ? createHubDispatcher(connection, id, onRejected, waiting, (widget, part) => isOn(widget, part, ctx)) : noInput;
 
   // Drop pending presses that are over, so they don't linger in state.
   const dropOver = useEffectEvent(() => {

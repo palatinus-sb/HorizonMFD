@@ -80,7 +80,7 @@ public sealed class ViewerHub(TelemetryStore store, DeviceStore devices, ViewerC
     /// </summary>
     public PressResult PressWidget(WidgetPressRequest request) =>
         Run(request?.PressId, () => widgets.Find(request!.LayoutId, request.WidgetId, request.Part) is { } action
-            ? Send(request.PressId, action, $"{request.LayoutId}/{request.WidgetId}/{request.Part}")
+            ? Send(request.PressId, action is ScAction gameAction ? gameAction.For(request.On) : action, $"{request.LayoutId}/{request.WidgetId}/{request.Part}")
             : new PressResult(false, PressRejection.UnknownWidget));
 
     /// <summary>

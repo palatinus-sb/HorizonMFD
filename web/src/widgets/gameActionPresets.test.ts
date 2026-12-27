@@ -3,9 +3,9 @@ import api from "../../../proto/sc/game/telemetry/v1/api.proto?raw";
 import types from "../../../proto/sc/game/telemetry/v1/types.proto?raw";
 import actions from "../../../server/src/HorizonMFD.Core/Input/game-actions.json";
 import { ctxWith } from "../layout/testing";
-import type { Condition, Toggle, TouchButton, ValueRef, Widget, WidgetKind } from "../layout/types";
+import type { Condition, InputAction, Toggle, TouchButton, ValueRef, Widget, WidgetKind } from "../layout/types";
 import { GAME_ACTION_PRESETS } from "./gameActionPresets";
-import { KINDS, kindVariants, resolveWidget, widgetActions } from "./registry";
+import { isOn, KINDS, kindVariants, resolveWidget, widgetActions } from "./registry";
 
 /** The proto's messages (field name → type) and enums (their values), nested ones by their last name. */
 function parseProto(text: string) {
@@ -84,8 +84,35 @@ it("asks to confirm only what can't be undone", () => {
   expect(confirmed.map((v) => v.id)).toEqual(["eject", "self-destruct", "jettison-cargo"]);
 });
 
+const made = (kind: WidgetKind, id: string) => ({ id, kind, position: { x: 0, y: 0, w: 1, h: 1 }, ...kindVariants(kind).find((v) => v.id === id)!.create() }) as Widget;
+
+it.each(BUTTON_KINDS)("a %s with another action for on goes by the state it shows", (kind) => {
+  const lights = made(kind, "lights");
+  const lit = (on: boolean) => ctxWith({ vehicle: { state: { lights_enabled: on } } });
+  // One the game doesn't report counts as off.
+  expect([lit(false), lit(true), ctxWith({})].map((ctx) => isOn(lights, 0, ctx))).toEqual([false, true, false]);
+});
+
+it("takes the toggle where the game has one", () => {
+  const names = new Set(actions.map((a) => a.name));
+  const oneWay = GAME_ACTION_PRESETS.filter((p) => /_(on|off)$/.test(p.action) && names.has(p.action.replace(/_(on|off)$/, "_toggle")));
+  expect(oneWay).toEqual([]);
+  expect(GAME_ACTION_PRESETS.flatMap((p) => ("offAction" in p ? [p.id] : []))).toEqual([]);
+});
+
+it("goes by an action's own condition over the lit state, which a split button doesn't have", () => {
+  const position = { x: 0, y: 0, w: 1, h: 1 };
+  const when = (path: string): Condition => ({ ref: { section: "vehicle", path }, op: "truthy" });
+  const action: InputAction = { kind: "scAction", action: "v_vtol_on", offAction: "v_vtol_off" };
+  const key = { id: "k", kind: "lit-key", position, label: "K", active: { when: when("lit") }, action } as Widget;
+  const split = { id: "s", kind: "split-button", position, top: { text: "A", litWhen: when("lit") }, bottom: { text: "B" }, action } as Widget;
+  const own = (w: Widget) => ({ ...w, action: { ...action, onWhen: when("own") } }) as Widget;
+  const ctx = ctxWith({ vehicle: { lit: true, own: false } });
+  const other = ctxWith({ vehicle: { lit: false, own: true } });
+  expect([key, own(key), split, own(split)].map((w) => [isOn(w, 0, ctx), isOn(w, 0, other)])).toEqual([[true, false], [false, true], [false, false], [false, true]]);
+});
+
 it("shows the state the game reports", () => {
-  const made = (kind: WidgetKind, id: string) => ({ id, kind, position: { x: 0, y: 0, w: 1, h: 1 }, ...kindVariants(kind).find((v) => v.id === id)!.create() }) as Widget;
   const gear = (state: string) => ctxWith({ vehicle: { state: { flight: { state: { gear: `VEHICLE_COMPONENT_DEPLOYMENT_STATE_${state}` } } } } });
   const states = (kind: WidgetKind) => ["RETRACTED", "DEPLOYING", "DEPLOYED"].map((s) => resolveWidget(made(kind, "gear"), gear(s)).state);
   for (const kind of BUTTON_KINDS) expect(states(kind), kind).toEqual(["idle", "processing", "active"]);

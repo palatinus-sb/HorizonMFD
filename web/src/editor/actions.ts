@@ -122,10 +122,10 @@ function stepProblems(step: SequenceStep, label: string, keys: ReadonlySet<strin
 }
 
 /**
- * What would make the PC refuse this action. `keys`: the key names it knows (GET /input/keys), or
- * null while they load.
+ * What would make the PC refuse this action, or leave it half set. `keys`: the key names it knows
+ * (GET /input/keys), or null while they load. `hasState`: whether the button has a lit state of its own.
  */
-export function actionProblems(action: InputAction, keys: ReadonlySet<string> | null): string[] {
+export function actionProblems(action: InputAction, keys: ReadonlySet<string> | null, hasState = false): string[] {
   switch (action.kind) {
     case "tap":
       return [...comboProblems(action.keys, "Key", keys), ...between(action.durationMs, 0, LIMITS.maxTapMs, "Duration")];
@@ -149,6 +149,8 @@ export function actionProblems(action: InputAction, keys: ReadonlySet<string> | 
     case "scAction":
       return [
         ...gameActionProblems(action.action, action.holdMs),
+        ...(action.offAction === undefined ? [] : gameActionProblems(action.offAction, undefined).map((p) => `While it's on: ${p}`)),
+        ...(action.offAction === undefined || action.onWhen || hasState ? [] : ["Nothing says when it's on, so its other action is never sent."]),
         ...between(action.confirm?.ms, LIMITS.minConfirmMs, LIMITS.maxConfirmMs, "The time to confirm"),
       ];
   }

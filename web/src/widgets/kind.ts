@@ -138,6 +138,8 @@ export interface KindDef<W extends Widget, R extends Resolved> {
    */
   actionOf?(widget: W, part: number): InputAction | undefined;
   actions?(widget: W): InputAction[];
+  /** When the control (or one of its parts) shows its function as on: which of an action's two is sent goes by it (registry.ts, isOn). */
+  onState?(widget: W, part: number): Condition | undefined;
   /** Brings a saved widget of this kind from an older shape to the current one (normalize.ts). */
   upgrade?(raw: Record<string, unknown>): Record<string, unknown>;
 }

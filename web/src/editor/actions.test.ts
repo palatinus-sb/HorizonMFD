@@ -43,6 +43,11 @@ describe("actionProblems", () => {
       "Step 1 delay must be between 0 and 10000 ms.",
     ]);
     expect(actionProblems({ kind: "scAction", action: "" }, keys)).toEqual(["No action is chosen."]);
+    const pair = { kind: "scAction" as const, action: "v_lights_on", offAction: "v_lights_off" };
+    expect(actionProblems(pair, keys, true)).toEqual([]);
+    expect(actionProblems({ ...pair, onWhen: { ref: { section: "vehicle", path: "state.lights_enabled" }, op: "truthy" } }, keys)).toEqual([]);
+    expect(actionProblems(pair, keys)).toEqual(["Nothing says when it's on, so its other action is never sent."]);
+    expect(actionProblems({ ...pair, offAction: "" }, keys, true)).toEqual(["While it's on: No action is chosen."]);
     expect(actionProblems({ kind: "scAction", action: "v lights" }, keys)).toEqual(['"v lights" isn\'t a Star Citizen action.']);
     expect(actionProblems({ kind: "scAction", action: "v_lights", holdMs: 0, confirm: { mode: "tap", ms: 100 } }, keys)).toEqual([
       "Held for must be between 1 and 5000 ms.",

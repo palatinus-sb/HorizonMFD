@@ -87,6 +87,7 @@ export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
   Renderer: TouchView,
   states: CONTROL_STATES,
   control: true,
+  onState: (w) => w.active?.when,
   pending: pendingOn<TouchButton>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
   images: iconImages,
 });

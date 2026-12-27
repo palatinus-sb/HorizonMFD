@@ -77,6 +77,9 @@ export function completeAction(raw: unknown): InputAction | null {
     case "scAction":
       // Not repaired: a guard that can't be read mustn't turn into a button without one.
       if (raw.confirm !== undefined && !isConfirm(raw.confirm)) return null;
+      // Nor may one that switches off turn into one that only switches on.
+      if (raw.offAction !== undefined && typeof raw.offAction !== "string") return null;
+      if (raw.onWhen !== undefined && !isCondition(raw.onWhen)) return null;
       return typeof raw.action === "string" && isOptionalNumber(raw.holdMs) ? (raw as InputAction) : null;
     default:
       return null;

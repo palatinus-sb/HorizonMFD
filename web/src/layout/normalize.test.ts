@@ -113,6 +113,13 @@ describe("widgets from a hand-written layout", () => {
     ]);
   });
 
+  it("keeps a button's on and off actions, and drops the button's action when one can't be read", () => {
+    const pair = { kind: "scAction", action: "v_lights_on", offAction: "v_lights_off", onWhen: { ref: { section: "vehicle", path: "state.lights_enabled" }, op: "truthy" } };
+    const button = (x: number, action: unknown) => ({ id: `b${x}`, kind: "touch-button", position: { ...position, x }, label: "B", action });
+    const { widgets } = pageOf(widgetsOf(button(0, pair), button(1, { ...pair, offAction: 5 }), button(2, { ...pair, onWhen: { op: "truthy" } })));
+    expect(widgets.map((w) => widgetActions(w)[0])).toEqual([pair, undefined, undefined]);
+  });
+
   it("skips one it can't work out instead of failing the page", () => {
     const { layout, warnings } = widgetsOf(
       { id: "bad", kind: "touch-button", position, label: "A", namedValues: [], sublabel: { nested: true } },

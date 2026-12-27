@@ -762,8 +762,12 @@ export type InputAction =
   | { kind: "hold"; keys: KeyCombo }
   | { kind: "longPress"; tap: KeyCombo; long: KeyCombo; thresholdMs: number }
   | { kind: "sequence"; steps: SequenceStep[] }
-  /** Triggers a Star Citizen action by name, without a key. `holdMs`: how long the game holds it, for the few that can be. */
-  | { kind: "scAction"; action: string; holdMs?: number; confirm?: ActionConfirm };
+  /**
+   * Triggers a Star Citizen action by name, without a key. `offAction` is sent instead while the
+   * function is on: while `onWhen` matches, or without it while the button shows its lit state
+   * (KindDef.onState). `holdMs`: how long the game holds it, for the few that can be.
+   */
+  | { kind: "scAction"; action: string; offAction?: string; onWhen?: Condition; holdMs?: number; confirm?: ActionConfirm };
 
 /**
  * A guard against pressing a button by accident, checked on the PC: `hold` sends once it was held for

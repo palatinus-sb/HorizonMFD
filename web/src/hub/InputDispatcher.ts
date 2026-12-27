@@ -127,12 +127,14 @@ function serverMessage(error: unknown): string | undefined {
  * while a finger is still down (it's rebuilt when its callbacks change), and that one doesn't know
  * the press. Messages on one connection arrive in order, so a quick tap's release never overtakes
  * its press. A press that triggers a game action is put in `waiting` until its `pressResult` comes.
+ * `isOn`: whether the button's function is on, sent along for one that then triggers another action.
  */
 export function createHubDispatcher(
   connection: HubLike,
   layoutId: string,
   onRejected: (rejected: RejectedPress) => void,
   waiting: WaitingPresses,
+  isOn: (widget: Widget, part: number) => boolean,
   makeId: () => string = newPressId,
 ): InputDispatcher {
   const connected = () => connection.state === HubConnectionState.Connected;
@@ -145,8 +147,10 @@ export function createHubDispatcher(
       }
       const pressId = makeId();
       // Before sending: the outcome can come before the answer to the press.
-      if (gameActionsOf(actionOf(widget, part)).length > 0) waiting.add(pressId, { widget, part });
-      connection.invoke<PressResult>("PressWidget", { pressId, layoutId, widgetId: widget.id, part }).then(
+      const action = actionOf(widget, part);
+      if (gameActionsOf(action).length > 0) waiting.add(pressId, { widget, part });
+      const state = action?.kind === "scAction" && action.offAction !== undefined ? { on: isOn(widget, part) } : {};
+      connection.invoke<PressResult>("PressWidget", { pressId, layoutId, widgetId: widget.id, part, ...state }).then(
         (result) => {
           if (result.ok) return;
           waiting.take(pressId);
