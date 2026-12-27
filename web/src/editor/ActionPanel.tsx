@@ -2,6 +2,7 @@ import styled from "@emotion/styled";
 import type { InputAction, KeyCombo } from "../layout/types";
 import { ACTION_KINDS, actionOfKind, actionProblems, EMPTY_COMBO, LIMITS, type ActionKind } from "./actions";
 import { Hint, Inline, NumberField, PanelSection, Problems, Row, SelectField, PanelButton, type Option } from "./controls";
+import { GameActionFields } from "./GameActionFields";
 import { KeyComboField } from "./KeyComboField";
 import { useKeyNames } from "./useServerData";
 
@@ -31,7 +32,7 @@ type Tap = Extract<InputAction, { kind: "tap" }>;
 type LongPress = Extract<InputAction, { kind: "longPress" }>;
 type Sequence = Extract<InputAction, { kind: "sequence" }>;
 
-/** What pressing the widget does on the PC . The keys run on the PC, see InputService.cs. */
+/** What pressing the widget does. Keys and game actions are sent by the PC, see InputService.cs and GameActionService.cs. */
 interface Props {
   action: InputAction | undefined;
   onPatch: (patch: { action?: InputAction }, field: string) => void;
@@ -41,7 +42,7 @@ export function ActionPanel({ action, onPatch }: Props) {
   const { keys, known, error } = useKeyNames();
   const choices: Option<Choice>[] = [
     { value: "none", label: "Nothing (display only)" },
-    ...ACTION_KINDS.map(({ kind, label }) => ({ value: kind, label: kind === "scAction" ? `${label} (with keybinds, later)` : label, disabled: kind === "scAction" && action?.kind !== "scAction" })),
+    ...ACTION_KINDS.map(({ kind, label }) => ({ value: kind, label })),
   ];
 
   const set = (next: InputAction | undefined, field: string) => onPatch({ action: next }, `action.${field}`);
@@ -57,7 +58,7 @@ export function ActionPanel({ action, onPatch }: Props) {
       {action?.kind === "hold" && <HoldFields keysValue={action.keys} keys={keys} onChange={set} />}
       {action?.kind === "longPress" && <LongPressFields action={action} keys={keys} onChange={set} />}
       {action?.kind === "sequence" && <SequenceFields action={action} keys={keys} onChange={set} />}
-      {action?.kind === "scAction" && <Hint>Star Citizen action “{action.action}”: these work once keybinds are supported. Pick a key for now.</Hint>}
+      {action?.kind === "scAction" && <GameActionFields action={action} onChange={set} />}
       {problems.length > 0 && (
         <Problems aria-label="Problems with this action">
           {problems.map((p) => (
@@ -65,7 +66,11 @@ export function ActionPanel({ action, onPatch }: Props) {
           ))}
         </Problems>
       )}
-      <Hint>Presses are only sent while Star Citizen is the focused window on the PC, unless Settings → Buttons allows them anytime.</Hint>
+      {action?.kind === "scAction" ? (
+        <Hint>HorizonMFD asks the game to do this, whatever your keybinds are. Game actions have to be allowed: the Game setup page shows whether they are.</Hint>
+      ) : (
+        <Hint>Presses are only sent while Star Citizen is the focused window on the PC, unless Settings → Buttons allows them anytime.</Hint>
+      )}
     </PanelSection>
   );
 }

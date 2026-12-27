@@ -1,3 +1,4 @@
+import { actionLabel, isRiskyAction } from "../layout/gameAction";
 import type { InputAction, KeyCombo, Layout } from "../layout/types";
 import { widgetActions } from "../widgets/registry";
 import { formatCombo, MAX_MODIFIERS } from "./keyCapture";
@@ -13,6 +14,10 @@ export const LIMITS = {
   maxThresholdMs: 5000,
   maxSequenceSteps: 32,
   maxStepDelayMs: 10_000,
+  minActionHoldMs: 1,
+  maxActionHoldMs: 5000,
+  minConfirmMs: 300,
+  maxConfirmMs: 10_000,
 } as const;
 
 export type ActionKind = InputAction["kind"];
@@ -82,6 +87,13 @@ export function layoutKeys(layout: Layout): string[] {
   return [...new Set(combos.map(formatCombo))];
 }
 
+/** The game actions a layout's buttons trigger, each once, in words; the ones that can't be undone are marked and come first. */
+export function layoutGameActions(layout: Layout): string[] {
+  const names = layout.pages.flatMap((p) => p.widgets.flatMap((w) => widgetActions(w).flatMap((a) => (a.kind === "scAction" && a.action ? [a.action] : []))));
+  const each = [...new Set(names)];
+  return [...each.filter(isRiskyAction).map((name) => `${actionLabel(name)} (can't be undone)`), ...each.filter((name) => !isRiskyAction(name)).map(actionLabel)];
+}
+
 function comboProblems(combo: KeyCombo, label: string, keys: ReadonlySet<string> | null): string[] {
   const problems: string[] = [];
   if (!combo.key) problems.push(`${label}: no key is set.`);
@@ -121,6 +133,10 @@ export function actionProblems(action: InputAction, keys: ReadonlySet<string> | 
         ]),
       ];
     case "scAction":
-      return ["Star Citizen actions come with keybind support in a later version; use a key for now."];
+      return [
+        ...(/^[A-Za-z0-9_]{1,64}$/.test(action.action) ? [] : [action.action ? `"${action.action}" isn't a Star Citizen action.` : "No action is chosen."]),
+        ...between(action.holdMs, LIMITS.minActionHoldMs, LIMITS.maxActionHoldMs, "Held for"),
+        ...between(action.confirm?.ms, LIMITS.minConfirmMs, LIMITS.maxConfirmMs, "The time to confirm"),
+      ];
   }
 }

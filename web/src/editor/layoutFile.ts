@@ -4,7 +4,7 @@ import { iconImage } from "../layout/icons";
 import { normalizeLayout } from "../layout/normalize";
 import type { Layout, Widget } from "../layout/types";
 import { widgetImages } from "../widgets/registry";
-import { layoutKeys } from "./actions";
+import { layoutGameActions, layoutKeys } from "./actions";
 
 // Exported layouts: `<id>.json`, or `<id>.zip` with the uploaded images its icons use. The zip has
 // `layout.json` and `images/<name>`. fflate is only loaded when there is a zip to make or read.
@@ -28,6 +28,8 @@ export interface ImportedLayout {
   warnings: string[];
   /** The keys its buttons press (layoutKeys). */
   keys: string[];
+  /** The game actions they trigger (layoutGameActions). */
+  gameActions: string[];
 }
 
 /** The uploaded images a layout's widgets show, each once. */
@@ -147,7 +149,7 @@ export async function importLayout(file: File, taken: readonly string[]): Promis
       if (!existing.has(saved.value.name)) added.push(saved.value.name);
     }
     const id = await saveNewLayout({ ...renameImages(layout, names), name }, taken);
-    return { id, name, warnings, keys: layoutKeys(layout) };
+    return { id, name, warnings, keys: layoutKeys(layout), gameActions: layoutGameActions(layout) };
   } catch (e) {
     for (const image of added) await deleteImage(image);
     throw e;
