@@ -138,7 +138,7 @@ export function HomePage() {
   };
 
   return (
-    <AppShell title="StarMFD">
+    <AppShell title="StarMFD™">
       <Intro>
         {local
           ? "Star Citizen telemetry on your phones and tablets. Start with the game setup, then pair a device and give it a layout."

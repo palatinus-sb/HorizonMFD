@@ -1,4 +1,4 @@
-# StarMFD
+# StarMFD™
 
 Turn a phone or tablet into a live cockpit panel for Star Citizen.
 
@@ -92,5 +92,7 @@ versions must:
 - show *"Based on StarMFD by @ThePalatinus"*, linking here, in their user interface (on the home
   screen, or an About screen reachable from it), as readable text that isn't hidden or faded out;
 - be marked as modified and use a name other than StarMFD.
+
+The license doesn't cover the StarMFD™ name and logo: see [how you can use them](TRADEMARKS.md).
 
 The game's `.proto` files in `proto/` belong to Cloud Imperium and are not covered by this license.
