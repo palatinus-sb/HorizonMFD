@@ -5,6 +5,17 @@ import type { ActionConfirm, InputAction } from "./types";
 
 export type GameAction = Extract<InputAction, { kind: "scAction" }>;
 
+/** The game actions pressing a button triggers: its own, or a sequence's steps. */
+export function gameActionsOf(action: InputAction | undefined): string[] {
+  if (action?.kind === "scAction") return [action.action];
+  return action?.kind === "sequence" && Array.isArray(action.steps) ? action.steps.flatMap((s) => ("action" in s ? [s.action] : [])) : [];
+}
+
+/** Whether it presses a key, for which the game has to be in front. */
+export function pressesKeys(action: InputAction): boolean {
+  return action.kind === "sequence" ? action.steps.some((s) => "keys" in s) : action.kind !== "scAction";
+}
+
 /** ms, when `confirm.ms` isn't set: as on the PC (InputActions.cs, InputLimits). */
 export const CONFIRM_DEFAULT_MS: Record<ActionConfirm["mode"], number> = { hold: 1000, tap: 3000 };
 

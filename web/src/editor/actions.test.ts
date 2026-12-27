@@ -12,6 +12,14 @@ describe("actionOfKind", () => {
     expect(actionOfKind("sequence", tap)).toEqual({ kind: "sequence", steps: [{ keys: tap.keys, delayMs: 0 }] });
     expect(actionOfKind("tap")).toEqual({ kind: "tap", keys: { modifiers: [], key: "" } });
   });
+
+  it("keeps the game action between a button's own and a sequence's", () => {
+    const eject = { kind: "scAction" as const, action: "v_eject" };
+    const sequence = { kind: "sequence" as const, steps: [{ action: "v_eject", delayMs: 0 }] };
+    expect(actionOfKind("sequence", eject)).toEqual(sequence);
+    expect(actionOfKind("scAction", sequence)).toEqual({ ...eject, confirm: { mode: "hold" } });
+    expect(actionOfKind("tap", sequence)).toEqual({ kind: "tap", keys: { modifiers: [], key: "" } });
+  });
 });
 
 describe("actionProblems", () => {
@@ -40,6 +48,11 @@ describe("actionProblems", () => {
       "Held for must be between 1 and 5000 ms.",
       "The time to confirm must be between 300 and 10000 ms.",
     ]);
+  });
+
+  it("checks a sequence's game actions like a button's", () => {
+    const steps = [{ action: "v_set_guns_mode", delayMs: 500 }, { action: "", delayMs: 0 }, { action: "v_lights", holdMs: 9000, delayMs: 0 }];
+    expect(actionProblems({ kind: "sequence", steps }, keys)).toEqual(["Step 2: No action is chosen.", "Step 3: Held for must be between 1 and 5000 ms."]);
   });
 
   it("doesn't judge key names before they have loaded", () => {
@@ -79,10 +92,11 @@ describe("layoutKeys", () => {
       button("b", { kind: "scAction", action: "v_eject" }),
       button("c", { kind: "scAction", action: "v_lights" }),
       button("d", { kind: "scAction", action: "" }),
+      button("f", { kind: "sequence", steps: [{ action: "v_set_guns_mode", delayMs: 0 }, { keys: { modifiers: [], key: "c" }, delayMs: 0 }] }),
       button("e", { kind: "tap", keys: { modifiers: [], key: "n" } }),
     );
-    expect(layoutGameActions(buttons)).toEqual(["Eject (can't be undone)", "Lights"]);
-    expect(layoutKeys(buttons)).toEqual(["N"]);
+    expect(layoutGameActions(buttons)).toEqual(["Eject (can't be undone)", "Lights", "Set guns mode"]);
+    expect(layoutKeys(buttons)).toEqual(["C", "N"]);
   });
 
   it("copes with actions that have parts missing", () => {

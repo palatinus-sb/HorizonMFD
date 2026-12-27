@@ -1,5 +1,5 @@
 import { isCondition } from "./conditions";
-import type { ActionConfirm, InputAction, KeyCombo } from "./types";
+import type { ActionConfirm, InputAction, KeyCombo, SequenceStep } from "./types";
 
 // Checks for parts of a hand-written (or pasted, or imported) layout, for normalize.ts. Each takes
 // anything and returns something the viewer and editor can use.
@@ -44,6 +44,17 @@ function isConfirm(raw: unknown): raw is ActionConfirm {
   return isObject(raw) && (raw.mode === "hold" || raw.mode === "tap") && isOptionalNumber(raw.ms);
 }
 
+function completeStep(raw: unknown): SequenceStep | null {
+  if (!isObject(raw)) return null;
+  const delayMs = typeof raw.delayMs === "number" ? raw.delayMs : 0;
+  if (raw.action !== undefined) {
+    if (typeof raw.action !== "string" || raw.keys !== undefined || !isOptionalNumber(raw.holdMs)) return null;
+    return { action: raw.action, ...(raw.holdMs !== undefined && { holdMs: raw.holdMs }), delayMs };
+  }
+  const keys = comboOf(raw.keys);
+  return keys && { keys, delayMs };
+}
+
 /** A button's action with its lists and times filled in, or null when it isn't one. What it sends is checked on the PC. */
 export function completeAction(raw: unknown): InputAction | null {
   if (!isObject(raw)) return null;
@@ -60,10 +71,7 @@ export function completeAction(raw: unknown): InputAction | null {
     }
     case "sequence": {
       if (!Array.isArray(raw.steps)) return null;
-      const steps = raw.steps.map((step: unknown) => {
-        const keys = isObject(step) ? comboOf(step.keys) : null;
-        return keys && { keys, delayMs: isObject(step) && typeof step.delayMs === "number" ? step.delayMs : 0 };
-      });
+      const steps = raw.steps.map(completeStep);
       return steps.every((step) => step !== null) ? ({ ...raw, steps } as InputAction) : null;
     }
     case "scAction":

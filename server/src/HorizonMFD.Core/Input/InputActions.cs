@@ -23,10 +23,12 @@ public sealed record HoldAction(KeyCombo Keys) : InputAction;
 /// <summary>Released before <see cref="ThresholdMs"/>: taps <see cref="Tap"/>. Held longer: holds <see cref="Long"/> until released.</summary>
 public sealed record LongPressAction(KeyCombo Tap, KeyCombo Long, int ThresholdMs) : InputAction;
 
-/// <summary>Taps each step in order, waiting its <see cref="SequenceStep.DelayMs"/> first.</summary>
+/// <summary>Runs each step in order, waiting its <see cref="SequenceStep.DelayMs"/> first.</summary>
 public sealed record SequenceAction(IReadOnlyList<SequenceStep> Steps) : InputAction;
 
-public sealed record SequenceStep(KeyCombo Keys, int DelayMs);
+/// <summary>Taps <paramref name="Keys"/>, or triggers the Star Citizen action <paramref name="Action"/>: one of the two.</summary>
+/// <param name="HoldMs">As in <see cref="ScAction"/>.</param>
+public sealed record SequenceStep(KeyCombo? Keys, int DelayMs, string? Action = null, int? HoldMs = null);
 
 /// <summary>
 /// A Star Citizen action by name (e.g. <c>v_toggle_landing_system</c>), triggered through the game's
@@ -68,7 +70,17 @@ public sealed record ResolvedHold(ResolvedCombo Keys) : ResolvedAction;
 
 public sealed record ResolvedLongPress(ResolvedCombo Tap, ResolvedCombo Long, int ThresholdMs) : ResolvedAction;
 
-public sealed record ResolvedSequence(IReadOnlyList<(ResolvedCombo Keys, int DelayMs)> Steps) : ResolvedAction;
+public sealed record ResolvedSequence(IReadOnlyList<ResolvedStep> Steps) : ResolvedAction
+{
+    /// <summary>A step presses a key, so the game has to be in front.</summary>
+    public bool PressesKeys => Steps.Any(s => s.Keys is not null);
+
+    /// <summary>A step triggers a game action, whose answer comes later.</summary>
+    public bool TriggersActions => Steps.Any(s => s.Action is not null);
+}
+
+/// <summary>Exactly one of <paramref name="Keys"/> and <paramref name="Action"/> is set.</summary>
+public sealed record ResolvedStep(ResolvedCombo? Keys, ResolvedGameAction? Action, int DelayMs);
 
 /// <summary>A game action that was checked, with its defaults filled in.</summary>
 public sealed record ResolvedGameAction(string Name, int? HoldMs, ActionConfirm? Confirm, int ConfirmMs);
@@ -138,9 +150,16 @@ public static class InputLimits
     {
         if (seq.Steps is not { Count: > 0 } steps) throw new InvalidInputActionException("A sequence needs at least one step.");
         if (steps.Count > MaxSequenceSteps) throw new InvalidInputActionException($"A sequence can have at most {MaxSequenceSteps} steps.");
-        return new ResolvedSequence([.. steps.Select(s => s is null
-            ? throw new InvalidInputActionException("A sequence step is empty.")
-            : (Combo(s.Keys), Range(s.DelayMs, 0, MaxStepDelayMs, "delayMs")))]);
+        return new ResolvedSequence([.. steps.Select(Step)]);
+    }
+
+    private static ResolvedStep Step(SequenceStep? step)
+    {
+        if (step is null) throw new InvalidInputActionException("A sequence step is empty.");
+        var delay = Range(step.DelayMs, 0, MaxStepDelayMs, "delayMs");
+        if (step.Action is null) return new ResolvedStep(Combo(step.Keys), null, delay);
+        if (step.Keys is not null) throw new InvalidInputActionException("A sequence step has either keys or an action, not both.");
+        return new ResolvedStep(null, Resolve(new ScAction(step.Action, step.HoldMs)), delay);
     }
 
     private static ResolvedCombo Combo(KeyCombo? combo)

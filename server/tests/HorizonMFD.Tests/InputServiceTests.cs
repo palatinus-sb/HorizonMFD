@@ -255,6 +255,121 @@ public sealed class InputServiceTests
         Assert.Equal(["02↓", "02↑"], _sink.Events);
     }
 
+    // ---- Sequences with game actions ----
+
+    private readonly FakeGameActions _actions = new();
+    private readonly System.Collections.Concurrent.ConcurrentQueue<PressOutcome> _outcomes = new();
+
+    private InputService WithActions(Func<bool>? gameRunning = null) =>
+        new(_sink, _focus, _game, gameActions: new GameActionService(_actions, gameRunning ?? (() => true), () => true, (_, outcome) =>
+        {
+            _outcomes.Enqueue(outcome);
+            return Task.CompletedTask;
+        }));
+
+    private static SequenceStep Does(string action, int delayMs = 0, int? holdMs = null) => new(null, delayMs, action, holdMs);
+
+    [Fact]
+    public async Task Sequence_of_game_actions_needs_no_focus_and_reports_once()
+    {
+        _focus.Focus(1);
+        var service = WithActions();
+        Assert.True(service.Press(Owner, "p1", new SequenceAction([Does("v_master_mode_set_nav"), Does("v_set_quantum_mode", 20, 300)])).Ok);
+        service.Release(Owner, "p1");
+        await Eventually(() => !_outcomes.IsEmpty && service.ActivePresses == 0);
+        Assert.Equal([("v_master_mode_set_nav", null), ("v_set_quantum_mode", 300)], _actions.Triggered);
+        Assert.Equal([new PressOutcome("p1", true)], _outcomes);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public async Task Sequence_mixes_actions_and_keys_in_order()
+    {
+        var service = WithActions();
+        var keysAtAction = -1;
+        _actions.Before = () =>
+        {
+            keysAtAction = _sink.Events.Length;
+            return Task.CompletedTask;
+        };
+        service.Press(Owner, "p1", new SequenceAction([Does("v_master_mode_set_scm"), new SequenceStep(Keys("2"), 20)]));
+        await Eventually(() => !_outcomes.IsEmpty);
+        Assert.Equal(0, keysAtAction);
+        Assert.Equal(["03↓", "03↑"], _sink.Events);
+        Assert.True(_outcomes.Single().Ok);
+    }
+
+    [Fact]
+    public void Sequence_with_a_key_does_nothing_at_all_without_focus()
+    {
+        _focus.Focus(1);
+        var service = WithActions();
+        Assert.Equal(PressRejection.NotFocused, service.Press(Owner, "p1", new SequenceAction([Does("v_master_mode_set_scm"), new SequenceStep(Keys("2"), 0)])).Reason);
+        Assert.Empty(_actions.Triggered);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public async Task Sequence_stops_at_the_step_the_game_refuses()
+    {
+        _actions.Answer = new(Sc.Game.Telemetry.V1.TriggerGameActionStatus.MapInactive);
+        var service = WithActions();
+        service.Press(Owner, "p1", new SequenceAction([Does("v_master_mode_set_scm"), Does("v_set_guns_mode"), new SequenceStep(Keys("2"), 0)]));
+        await Eventually(() => !_outcomes.IsEmpty);
+        Assert.Equal(PressRejection.ActionUnavailable, _outcomes.Single().Reason);
+        Assert.Single(_actions.Triggered);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public async Task Sequence_reports_a_key_that_can_no_longer_be_sent()
+    {
+        var service = WithActions();
+        service.Press(Owner, "p1", new SequenceAction([Does("v_master_mode_set_scm"), new SequenceStep(Keys("2"), 200)]));
+        await Eventually(() => _actions.Triggered.Length == 1);
+        _focus.Focus(1);
+        await Eventually(() => !_outcomes.IsEmpty);
+        Assert.Equal(PressRejection.NotFocused, _outcomes.Single().Reason);
+        Assert.Empty(_sink.Events);
+    }
+
+    [Fact]
+    public async Task Sequence_of_game_actions_ends_with_its_connection()
+    {
+        var service = WithActions();
+        service.Press(Owner, "p1", new SequenceAction([Does("v_master_mode_set_scm"), Does("v_set_guns_mode", 200)]));
+        await Eventually(() => _actions.Triggered.Length == 1);
+        service.ReleaseOwner(Owner);
+        await Eventually(() => service.ActivePresses == 0);
+        await Task.Delay(300, TestContext.Current.CancellationToken);
+        Assert.Single(_actions.Triggered);
+        Assert.Empty(_outcomes);
+    }
+
+    [Fact]
+    public void Sequence_of_game_actions_needs_a_game() =>
+        Assert.Equal(PressRejection.GameNotRunning, WithActions(() => false).Press(Owner, "p1", new SequenceAction([Does("v_lights")])).Reason);
+
+    [Fact]
+    public async Task Sequence_of_keys_reports_nothing()
+    {
+        var service = WithActions();
+        service.Press(Owner, "p1", new SequenceAction([new SequenceStep(Keys("1"), 0)]));
+        await Eventually(() => service.ActivePresses == 0 && _sink.Events.Length == 2);
+        Assert.Empty(_outcomes);
+    }
+
+    [Fact]
+    public void Sequence_steps_have_either_keys_or_an_action()
+    {
+        var service = WithActions();
+        foreach (var step in new[] { new SequenceStep(Keys("1"), 0, "v_lights"), new SequenceStep(null, 0), Does(""), Does("v lights"), Does("v_lights", holdMs: 0) })
+        {
+            Assert.Throws<InvalidInputActionException>(() => service.Press(Owner, "p1", new SequenceAction([step])));
+        }
+        Assert.Empty(_actions.Triggered);
+    }
+
     [Fact]
     public async Task Shared_modifiers_stay_down_until_the_last_press_lets_go()
     {

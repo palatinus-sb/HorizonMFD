@@ -1,8 +1,9 @@
 import styled from "@emotion/styled";
-import type { InputAction, KeyCombo } from "../layout/types";
+import { gameActionsOf, isRiskyAction, pressesKeys } from "../layout/gameAction";
+import type { InputAction, KeyCombo, SequenceStep } from "../layout/types";
 import { ACTION_KINDS, actionOfKind, actionProblems, EMPTY_COMBO, LIMITS, type ActionKind } from "./actions";
 import { Hint, Inline, NumberField, PanelSection, Problems, Row, SelectField, PanelButton, type Option } from "./controls";
-import { GameActionFields } from "./GameActionFields";
+import { ActionListHints, ActionSelect, GameActionFields } from "./GameActionFields";
 import { KeyComboField } from "./KeyComboField";
 import { useKeyNames } from "./useServerData";
 
@@ -66,11 +67,10 @@ export function ActionPanel({ action, onPatch }: Props) {
           ))}
         </Problems>
       )}
-      {action?.kind === "scAction" ? (
-        <Hint>HorizonMFD asks the game to do this, whatever your keybinds are. Game actions have to be allowed: the Game setup page shows whether they are.</Hint>
-      ) : (
-        <Hint>Presses are only sent while Star Citizen is the focused window on the PC, unless Settings → Buttons allows them anytime.</Hint>
+      {gameActionsOf(action).length > 0 && (
+        <Hint>HorizonMFD asks the game to do {action?.kind === "sequence" ? "these actions" : "this"}, whatever your keybinds are. Game actions have to be allowed: the Game setup page shows whether they are.</Hint>
       )}
+      {(!action || pressesKeys(action)) && <Hint>Presses are only sent while Star Citizen is the focused window on the PC, unless Settings → Buttons allows them anytime.</Hint>}
     </PanelSection>
   );
 }
@@ -122,13 +122,18 @@ function LongPressFields({ action, keys, onChange }: FieldsProps<LongPress>) {
 
 function SequenceFields({ action, keys, onChange }: FieldsProps<Sequence>) {
   const setSteps = (steps: Sequence["steps"], field: string) => onChange({ kind: "sequence", steps }, field);
-  const add = () => setSteps([...action.steps, { keys: EMPTY_COMBO, delayMs: 100 }], "steps.add");
+  // One more of the same kind as the last.
+  const last = action.steps.at(-1);
+  const add = () => setSteps([...action.steps, last && "action" in last ? { action: "", delayMs: 500 } : { keys: EMPTY_COMBO, delayMs: 100 }], "steps.add");
+  const names = gameActionsOf(action);
   return (
     <>
-      <Hint>Each key is tapped after its wait. Lifting the finger doesn't stop the sequence.</Hint>
+      <Hint>Each step taps a key or triggers a Star Citizen action, after its wait. Lifting the finger doesn't stop the sequence; a step that can't be sent does.</Hint>
       {action.steps.map((step, i) => (
         <StepFields key={i} index={i} steps={action.steps} keys={keys} onChange={setSteps} />
       ))}
+      {names.length > 0 && <ActionListHints names={names} />}
+      {names.some(isRiskyAction) && <Hint>A step here can't be undone in the game, and a sequence doesn't ask to be confirmed. A button of its own can.</Hint>}
       <Inline>
         <PanelButton type="button" onClick={add} disabled={action.steps.length >= LIMITS.maxSequenceSteps}>
           Add a step
@@ -137,6 +142,13 @@ function SequenceFields({ action, keys, onChange }: FieldsProps<Sequence>) {
     </>
   );
 }
+
+type StepKind = "key" | "action";
+
+const STEP_KINDS: Option<StepKind>[] = [
+  { value: "key", label: "A key" },
+  { value: "action", label: "A Star Citizen action" },
+];
 
 interface StepProps {
   index: number;
@@ -147,9 +159,12 @@ interface StepProps {
 
 function StepFields({ index, steps, keys, onChange }: StepProps) {
   const step = steps[index];
-  const replace = (patch: Partial<Sequence["steps"][number]>, field: string) => onChange(steps.map((s, i) => (i === index ? { ...s, ...patch } : s)), `steps.${index}.${field}`);
-  const onKeys = (combo: KeyCombo) => replace({ keys: combo }, "keys");
-  const onDelay = (delayMs: number | undefined) => replace({ delayMs: delayMs ?? 0 }, "delay");
+  const { delayMs } = step;
+  const replace = (next: SequenceStep, field: string) => onChange(steps.map((s, i) => (i === index ? next : s)), `steps.${index}.${field}`);
+  const onKeys = (keys: KeyCombo) => replace({ keys, delayMs }, "keys");
+  const onAction = (action: string) => replace({ action, delayMs }, "action");
+  const onKind = (kind: StepKind) => replace(kind === "action" ? { action: "", delayMs } : { keys: EMPTY_COMBO, delayMs }, "kind");
+  const onDelay = (ms: number | undefined) => replace({ ...step, delayMs: ms ?? 0 }, "delay");
   const move = (to: number) => {
     const next = [...steps];
     [next[index], next[to]] = [next[to], next[index]];
@@ -172,8 +187,13 @@ function StepFields({ index, steps, keys, onChange }: StepProps) {
           ×
         </PanelButton>
       </header>
-      <Row label="Wait (ms)">{(id) => <NumberField id={id} value={step.delayMs} onChange={onDelay} min={0} max={LIMITS.maxStepDelayMs} integer />}</Row>
-      <KeyComboField value={step.keys} onChange={onKeys} keys={keys} label={`Step ${index + 1} key`} />
+      <Row label="Wait (ms)">{(id) => <NumberField id={id} value={delayMs} onChange={onDelay} min={0} max={LIMITS.maxStepDelayMs} integer />}</Row>
+      <Row label="Sends">{(id) => <SelectField id={id} value={"action" in step ? "action" : "key"} options={STEP_KINDS} onChange={onKind} />}</Row>
+      {"action" in step ? (
+        <Row label="Does">{(id) => <ActionSelect id={id} value={step.action} onChange={onAction} />}</Row>
+      ) : (
+        <KeyComboField value={step.keys} onChange={onKeys} keys={keys} label={`Step ${index + 1} key`} />
+      )}
     </Step>
   );
 }

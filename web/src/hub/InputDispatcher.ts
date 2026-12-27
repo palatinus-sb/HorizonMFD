@@ -1,4 +1,5 @@
 import { HubConnectionState } from "@microsoft/signalr";
+import { gameActionsOf } from "../layout/gameAction";
 import type { Widget } from "../layout/types";
 import { actionOf } from "../widgets/registry";
 
@@ -144,7 +145,7 @@ export function createHubDispatcher(
       }
       const pressId = makeId();
       // Before sending: the outcome can come before the answer to the press.
-      if (actionOf(widget, part)?.kind === "scAction") waiting.add(pressId, { widget, part });
+      if (gameActionsOf(actionOf(widget, part)).length > 0) waiting.add(pressId, { widget, part });
       connection.invoke<PressResult>("PressWidget", { pressId, layoutId, widgetId: widget.id, part }).then(
         (result) => {
           if (result.ok) return;

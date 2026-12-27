@@ -94,6 +94,25 @@ describe("widgets from a hand-written layout", () => {
     expect(widgets.slice(1).flatMap(widgetActions)).toEqual([]);
   });
 
+  it("keeps a sequence's game actions, and drops one with a step that is neither or both", () => {
+    const keys = { modifiers: [], key: "n" };
+    const button = (id: string, x: number, ...steps: unknown[]) => ({ id, kind: "touch-button", position: { ...position, x }, label: id, action: { kind: "sequence", steps } });
+    const { widgets } = pageOf(
+      widgetsOf(
+        button("a", 0, { action: "v_master_mode_set_scm" }, { keys, delayMs: 500 }),
+        button("b", 1, { action: "v_lights", holdMs: 200, delayMs: 5 }),
+        button("c", 2, { action: "v_lights", keys }),
+        button("d", 3, { delayMs: 5 }),
+      ),
+    );
+    expect(widgets.map((w) => widgetActions(w)[0])).toEqual([
+      { kind: "sequence", steps: [{ action: "v_master_mode_set_scm", delayMs: 0 }, { keys, delayMs: 500 }] },
+      { kind: "sequence", steps: [{ action: "v_lights", holdMs: 200, delayMs: 5 }] },
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("skips one it can't work out instead of failing the page", () => {
     const { layout, warnings } = widgetsOf(
       { id: "bad", kind: "touch-button", position, label: "A", namedValues: [], sublabel: { nested: true } },

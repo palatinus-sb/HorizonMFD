@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import actions from "../../../server/src/HorizonMFD.Core/Input/game-actions.json";
-import { actionLabel, categoryLabel, categoryOrder, confirmMs, defaultConfirm } from "./gameAction";
+import { actionLabel, categoryLabel, categoryOrder, confirmMs, defaultConfirm, gameActionsOf, pressesKeys } from "./gameAction";
+import type { InputAction } from "./types";
 
 describe("actionLabel", () => {
   it.each([
@@ -23,6 +24,19 @@ it("has a name for each of the game's categories, and copes with new ones", () =
   for (const { category } of actions) expect(categoryOrder(category), category).toBeLessThan(100);
   expect(categoryLabel("spaceship_new_thing")).toBe("Spaceship new thing");
   expect(categoryOrder("spaceship_new_thing")).toBeGreaterThan(100);
+});
+
+it("tells which actions trigger the game's, and which press keys", () => {
+  const key = { keys: { modifiers: [], key: "n" }, delayMs: 0 };
+  const nav = { action: "v_master_mode_set_nav", delayMs: 0 };
+  const sequence = (...steps: Extract<InputAction, { kind: "sequence" }>["steps"]): InputAction => ({ kind: "sequence", steps });
+  const looks = (a: InputAction) => [gameActionsOf(a), pressesKeys(a)];
+  expect(looks({ kind: "scAction", action: "v_lights" })).toEqual([["v_lights"], false]);
+  expect(looks({ kind: "tap", keys: key.keys })).toEqual([[], true]);
+  expect(looks(sequence(key))).toEqual([[], true]);
+  expect(looks(sequence(nav))).toEqual([["v_master_mode_set_nav"], false]);
+  expect(looks(sequence(nav, key))).toEqual([["v_master_mode_set_nav"], true]);
+  expect(gameActionsOf(undefined)).toEqual([]);
 });
 
 it("asks to confirm the actions that can't be undone", () => {

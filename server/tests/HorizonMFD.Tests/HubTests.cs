@@ -233,6 +233,7 @@ public sealed class HubTests : IAsyncLifetime
     }
 
     private const string Lights = """{ "kind": "scAction", "action": "v_lights" }""";
+    private const string Quantum = """{ "kind": "sequence", "steps": [{ "action": "v_master_mode_set_nav", "delayMs": 0 }, { "action": "v_set_quantum_mode", "delayMs": 10 }] }""";
 
     [Fact]
     public async Task A_game_action_is_triggered_without_focus_and_its_outcome_follows()
@@ -255,6 +256,20 @@ public sealed class HubTests : IAsyncLifetime
         await inbox.Next("pressResult");
         Assert.Equal([("v_lights", null), ("v_invoke_ping", 700)], _t.GameActions.Triggered);
         Assert.Empty(_t.Keys.Events);
+    }
+
+    [Fact]
+    public async Task A_sequence_of_game_actions_runs_from_the_saved_layout_and_reports_once()
+    {
+        _t.RunFocusedGame();
+        _t.Focus.Focus(1);
+        Assert.Null(_t.Layouts.Put("mine", WithWidgets("mine", $$"""{ "id": "qt", "kind": "ap-key", "action": {{Quantum}} }"""), out _));
+        var (connection, inbox) = await Connect();
+        await connection.InvokeAsync<JsonElement>("PressWidget", new { pressId = "p1", layoutId = "mine", widgetId = "qt", part = 0 }, Ct);
+        var outcome = await inbox.Next("pressResult");
+        Assert.Equal("p1", outcome.GetProperty("pressId").GetString());
+        Assert.True(outcome.GetProperty("ok").GetBoolean());
+        Assert.Equal(["v_master_mode_set_nav", "v_set_quantum_mode"], _t.GameActions.Triggered.Select(a => a.Name));
     }
 
     [Fact]

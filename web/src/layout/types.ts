@@ -754,11 +754,14 @@ export interface KeyCombo {
   key: string;
 }
 
+/** A step taps a key or triggers a Star Citizen action, `delayMs` after the one before it. */
+export type SequenceStep = { keys: KeyCombo; delayMs: number } | { action: string; holdMs?: number; delayMs: number };
+
 export type InputAction =
   | { kind: "tap"; keys: KeyCombo; durationMs?: number }
   | { kind: "hold"; keys: KeyCombo }
   | { kind: "longPress"; tap: KeyCombo; long: KeyCombo; thresholdMs: number }
-  | { kind: "sequence"; steps: Array<{ keys: KeyCombo; delayMs: number }> }
+  | { kind: "sequence"; steps: SequenceStep[] }
   /** Triggers a Star Citizen action by name, without a key. `holdMs`: how long the game holds it, for the few that can be. */
   | { kind: "scAction"; action: string; holdMs?: number; confirm?: ActionConfirm };
 

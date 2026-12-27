@@ -59,7 +59,8 @@ public static class CoreServices
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ILogger<InputService>>(),
                 skipFocusCheck: () => settingsStore.Current.SendWhenNotFocused,
-                blockSystemKeys: () => settingsStore.Current.BlockSystemKeys);
+                blockSystemKeys: () => settingsStore.Current.BlockSystemKeys,
+                gameActions: sp.GetRequiredService<GameActionService>());
             // The status says whether the focus check is on, and that setting applies at once.
             settingsStore.Saved += input.RefreshStatus;
             return input;

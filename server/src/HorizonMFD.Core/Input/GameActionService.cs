@@ -131,14 +131,7 @@ public sealed class GameActionService(
         lock (_gate) _presses.Remove((press.Owner, press.Id));
         if (outcome is null) return;
         if (!outcome.Ok) logger?.LogInformation("[actions] {Action} not done: {Reason} {Detail}", action.Name, outcome.Reason, outcome.Detail);
-        try
-        {
-            await report(press.Owner, outcome);
-        }
-        catch (Exception ex)
-        {
-            logger?.LogDebug(ex, "[actions] could not report {PressId}", press.Id);
-        }
+        await Report(press.Owner, outcome);
     }
 
     /// <summary>Null when the owner went away before it was sent.</summary>
@@ -156,11 +149,36 @@ public sealed class GameActionService(
             if (!gameRunning()) return new PressOutcome(press.Id, false, PressRejection.GameNotRunning);
         }
         if (press.Gone.Task.IsCompleted) return null;
-        logger?.LogDebug("[actions] {Action} ({PressId})", action.Name, press.Id);
+        return await Send(press.Id, action);
+    }
+
+    /// <summary>Whether there is a game to ask.</summary>
+    public bool HasGame => gameRunning();
+
+    /// <summary>
+    /// Triggers an action and waits for the game's answer. Without confirming: that is for a button
+    /// (<see cref="Press"/>), not for a step of a sequence (<see cref="InputService"/>).
+    /// </summary>
+    public async Task<PressOutcome> Send(string pressId, ResolvedGameAction action)
+    {
+        logger?.LogDebug("[actions] {Action} ({PressId})", action.Name, pressId);
         var answer = await game.TriggerAsync(action.Name, action.HoldMs, CancellationToken.None);
         return ReasonOf(answer) is { } reason
-            ? new PressOutcome(press.Id, false, reason, answer.Message)
-            : new PressOutcome(press.Id, true);
+            ? new PressOutcome(pressId, false, reason, answer.Message)
+            : new PressOutcome(pressId, true);
+    }
+
+    /// <summary>Tells an owner what became of its press.</summary>
+    public async Task Report(string owner, PressOutcome outcome)
+    {
+        try
+        {
+            await report(owner, outcome);
+        }
+        catch (Exception ex)
+        {
+            logger?.LogDebug(ex, "[actions] could not report {PressId}", outcome.PressId);
+        }
     }
 
     /// <summary>Why the game didn't do it; null when it did.</summary>

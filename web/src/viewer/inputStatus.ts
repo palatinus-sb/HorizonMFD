@@ -1,11 +1,12 @@
 import type { PressRejection } from "../hub/InputDispatcher";
+import { pressesKeys } from "../layout/gameAction";
 import type { Layout } from "../layout/types";
 import { widgetActions } from "../widgets/registry";
 import type { Status } from "../types";
 
 /** True when any widget on any page presses keys. Game actions don't need the game's focus or its rights. */
 export function hasKeyActions(layout: Layout): boolean {
-  return layout.pages.some((page) => page.widgets.some((w) => widgetActions(w).some((a) => a.kind !== "scAction")));
+  return layout.pages.some((page) => page.widgets.some((w) => widgetActions(w).some(pressesKeys)));
 }
 
 /**

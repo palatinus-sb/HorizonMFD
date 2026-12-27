@@ -101,10 +101,15 @@ describe("createHubDispatcher", () => {
     expect(waiting.take("id2")).toEqual({ widget: lights, part: 0 });
     expect(waiting.take("id2")).toBeUndefined();
 
+    const mode: Widget = { ...widget("m"), action: { kind: "sequence", steps: [{ action: "v_master_mode_set_nav", delayMs: 0 }] } } as Widget;
+    dispatcher.press(mode, 0);
+    await flush();
+    expect(waiting.take("id3")).toEqual({ widget: mode, part: 0 });
+
     hub.result = { ok: false, reason: "gameNotRunning" };
     dispatcher.press(lights, 0);
     await flush();
-    expect(waiting.take("id3")).toBeUndefined();
+    expect(waiting.take("id4")).toBeUndefined();
     expect(rejected.map((r) => r.reason)).toEqual(["gameNotRunning"]);
   });
 
