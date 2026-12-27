@@ -48,7 +48,7 @@ public sealed partial class ImageStore
 
     public string Directory => _dir;
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,47}\\.(png|jpg|gif|webp|svg)$")]
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,47}\\.(png|jpg|gif|webp|svg)\\z")]
     private static partial Regex NamePattern();
 
     [GeneratedRegex("[^a-z0-9]+")]
