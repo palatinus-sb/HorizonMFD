@@ -191,6 +191,11 @@ public sealed class BackupTests : IAsyncLifetime
         Assert.False(BackupService.IsValidName("other-backup-2020-01-01_00-00-00.zip"));
     }
 
+    [Theory]
+    [InlineData("..\\StarMFD-backup-2020-01-01_00-00-00.zip")]
+    [InlineData("StarMFD-backup-2020-01-01_00-00-00.zip\n")]
+    public void Other_names_are_not_backups(string name) => Assert.False(BackupService.IsValidName(name));
+
     [Fact]
     public async Task Open_folder_asks_the_app()
     {

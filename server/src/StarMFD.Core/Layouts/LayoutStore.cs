@@ -81,7 +81,7 @@ public sealed partial class LayoutStore : IDisposable
     /// <summary>Raised after a layout is written or deleted, through this store or on disk.</summary>
     public event Action<LayoutChange>? Changed;
 
-    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,63}$")]
+    [GeneratedRegex("^[a-z0-9][a-z0-9-]{0,63}\\z")]
     private static partial Regex IdPattern();
 
     public static bool IsValidId(string? id) => id is not null && IdPattern().IsMatch(id);

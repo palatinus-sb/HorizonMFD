@@ -193,6 +193,7 @@ public sealed class LayoutStoreTests
     [InlineData("../devices")]
     [InlineData("UPPER")]
     [InlineData("-dash-first")]
+    [InlineData("line-break\n")]
     [InlineData("")]
     public void Rejects_bad_ids(string id)
     {

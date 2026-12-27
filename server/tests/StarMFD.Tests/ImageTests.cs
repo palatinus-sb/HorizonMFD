@@ -47,6 +47,12 @@ public sealed class ImageStoreTests
     [InlineData("console.png", "console")]
     public void Makes_safe_names(string? fileName, string stem) => Assert.Equal(stem, ImageStore.StemOf(fileName));
 
+    [Theory]
+    [InlineData("gear.png", true)]
+    [InlineData("../gear.png", false)]
+    [InlineData("gear.png\n", false)]
+    public void Accepts_only_its_own_names(string name, bool valid) => Assert.Equal(valid, ImageStore.IsValidName(name));
+
     [Fact]
     public void Names_by_the_detected_type_and_numbers_clashes()
     {
