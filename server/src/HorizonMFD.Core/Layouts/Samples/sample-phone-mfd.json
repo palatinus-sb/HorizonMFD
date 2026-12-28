@@ -1,0 +1,808 @@
+{
+  "id": "sample-phone-mfd",
+  "version": 2,
+  "name": "Sample Phone MFD",
+  "grid": {
+    "columns": 4,
+    "rows": 8,
+    "gap": 8
+  },
+  "target": {
+    "width": 393,
+    "height": 873,
+    "orientation": "portrait"
+  },
+  "pages": [
+    {
+      "id": "page-1",
+      "name": "Character",
+      "widgets": [
+        {
+          "id": "label",
+          "kind": "label",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 1
+          },
+          "text": "{actor.state.player_name}",
+          "valign": "bottom",
+          "fit": true,
+          "font": {
+            "size": 200
+          }
+        },
+        {
+          "id": "gauge",
+          "kind": "gauge",
+          "position": {
+            "x": 0,
+            "y": 5,
+            "w": 3,
+            "h": 1
+          },
+          "orientation": "horizontal",
+          "pattern": "solid",
+          "marker": true,
+          "label": "HEALTH",
+          "showValue": "label",
+          "value": {
+            "section": "actor",
+            "path": "vitals.health.current",
+            "range": {
+              "min": 0,
+              "max": 100
+            },
+            "format": {
+              "decimals": 0,
+              "unit": "%"
+            }
+          },
+          "font": {
+            "size": 125
+          }
+        },
+        {
+          "id": "vital",
+          "kind": "vital",
+          "position": {
+            "x": 0,
+            "y": 6,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "thirst",
+          "icon": {
+            "glyph": "thirst"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.thirst.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.thirst.max"
+              }
+            }
+          },
+          "indicator": "bar",
+          "sublabel": "WATER",
+          "cautionBelow": 30,
+          "warningBelow": 10,
+          "criticalBelow": 3
+        },
+        {
+          "id": "vital-2",
+          "kind": "vital",
+          "position": {
+            "x": 1,
+            "y": 6,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "hunger",
+          "icon": {
+            "glyph": "hunger"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.hunger.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.hunger.max"
+              }
+            }
+          },
+          "indicator": "bar",
+          "sublabel": "FOOD",
+          "cautionBelow": 30,
+          "warningBelow": 10,
+          "criticalBelow": 3
+        },
+        {
+          "id": "vital-3",
+          "kind": "vital",
+          "position": {
+            "x": 3,
+            "y": 6,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "body-temperature",
+          "icon": {
+            "glyph": "body-temp"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.body_temperature.current",
+            "format": {
+              "decimals": 1,
+              "unit": "°C"
+            },
+            "range": {
+              "min": 30,
+              "max": 42
+            }
+          },
+          "indicator": "glyph",
+          "sublabel": "BODY TEMP",
+          "cautionBelow": 35,
+          "cautionAbove": 38.5,
+          "warningBelow": 34,
+          "warningAbove": 40,
+          "criticalBelow": 32,
+          "criticalAbove": 41
+        },
+        {
+          "id": "vital-4",
+          "kind": "vital",
+          "position": {
+            "x": 2,
+            "y": 6,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "intoxication",
+          "icon": {
+            "glyph": "pill"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.intoxication_level",
+            "format": {
+              "decimals": 0
+            }
+          },
+          "sublabel": "INTOX",
+          "cautionAbove": 0,
+          "warningAbove": 2,
+          "criticalAbove": 4
+        },
+        {
+          "id": "vital-6",
+          "kind": "vital",
+          "position": {
+            "x": 3,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "external-temperature",
+          "icon": {
+            "glyph": "thermometer"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.external_temperature",
+            "format": {
+              "decimals": 0,
+              "unit": "°C"
+            },
+            "range": {
+              "min": -100,
+              "max": 150
+            }
+          },
+          "sublabel": "OUTSIDE",
+          "cautionAbove": 50,
+          "warningAbove": 100,
+          "criticalAbove": 200
+        },
+        {
+          "id": "vital-5",
+          "kind": "vital",
+          "position": {
+            "x": 1,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "gravity",
+          "icon": {
+            "glyph": "gravity"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.gravity",
+            "format": {
+              "decimals": 2
+            }
+          },
+          "sublabel": "GRAVITY"
+        },
+        {
+          "id": "vital-7",
+          "kind": "vital",
+          "position": {
+            "x": 0,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "breathable-air",
+          "icon": {
+            "glyph": "lungs"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.breathable_atmosphere",
+            "format": {
+              "enumLabels": {
+                "true": "SAFE",
+                "false": "UNSAFE"
+              }
+            }
+          },
+          "sublabel": "AIR",
+          "warningBelow": 1
+        },
+        {
+          "id": "vital-8",
+          "kind": "vital",
+          "position": {
+            "x": 2,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "radiation",
+          "icon": {
+            "glyph": "radiation"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.ambient_radiation_rate",
+            "format": {
+              "decimals": 0,
+              "unit": "R/s"
+            }
+          },
+          "sublabel": "RADIATION",
+          "cautionAbove": 0,
+          "warningAbove": 125,
+          "criticalAbove": 175
+        },
+        {
+          "id": "vital-9",
+          "kind": "vital",
+          "position": {
+            "x": 3,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "heart-rate",
+          "icon": {
+            "glyph": "pulse"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.heart_rate",
+            "format": {
+              "decimals": 0,
+              "unit": "bpm"
+            }
+          },
+          "cautionAbove": 150,
+          "warningAbove": 180,
+          "criticalAbove": 200
+        },
+        {
+          "id": "location",
+          "kind": "location",
+          "position": {
+            "x": 0,
+            "y": 1,
+            "w": 4,
+            "h": 1
+          },
+          "align": "center",
+          "showArmistice": false,
+          "font": {
+            "size": 105
+          }
+        },
+        {
+          "id": "contract",
+          "kind": "contract",
+          "position": {
+            "x": 0,
+            "y": 2,
+            "w": 4,
+            "h": 2
+          },
+          "label": "CONTRACT",
+          "font": {
+            "size": 105
+          }
+        }
+      ],
+      "groups": [
+        {
+          "id": "group",
+          "position": {
+            "x": 0,
+            "y": 6,
+            "w": 4,
+            "h": 1
+          },
+          "titleUpper": true,
+          "titleColor": "var(--theme-text)",
+          "title": "SELF",
+          "style": {
+            "borderWidth": 2,
+            "background": "#00000000",
+            "border": "var(--theme-muted)"
+          },
+          "frame": "line",
+          "font": {
+            "size": 125
+          }
+        },
+        {
+          "id": "group-2",
+          "position": {
+            "x": 0,
+            "y": 7,
+            "w": 4,
+            "h": 1
+          },
+          "titleColor": "var(--theme-text)",
+          "titleUpper": true,
+          "title": "OUTSIDE",
+          "style": {
+            "border": "var(--theme-muted)",
+            "background": "#00000000",
+            "borderWidth": 2
+          },
+          "frame": "line",
+          "font": {
+            "size": 125
+          }
+        },
+        {
+          "id": "group-3",
+          "position": {
+            "x": 0,
+            "y": 2,
+            "w": 4,
+            "h": 2
+          },
+          "frame": "chamfer"
+        }
+      ]
+    },
+    {
+      "id": "page-2",
+      "name": "FLIGHT",
+      "widgets": [
+        {
+          "id": "quantum",
+          "kind": "quantum",
+          "position": {
+            "x": 0,
+            "y": 3,
+            "w": 4,
+            "h": 2
+          },
+          "label": "QT",
+          "dimmedWhen": {
+            "not": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_NAVIGATION"
+            }
+          },
+          "font": {
+            "size": 105
+          }
+        },
+        {
+          "id": "label-2",
+          "kind": "label",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 1
+          },
+          "text": "{vehicle.state.name}",
+          "wrap": true,
+          "valign": "bottom",
+          "font": {
+            "size": 200
+          }
+        },
+        {
+          "id": "location-2",
+          "kind": "location",
+          "position": {
+            "x": 0,
+            "y": 1,
+            "w": 4,
+            "h": 1
+          },
+          "showArmistice": false,
+          "align": "center"
+        },
+        {
+          "id": "shield",
+          "kind": "shield",
+          "position": {
+            "x": 1,
+            "y": 5,
+            "w": 2,
+            "h": 2
+          },
+          "icon": {
+            "glyph": "ship"
+          },
+          "level": {
+            "section": "vehicle",
+            "path": "state.shields.level",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            }
+          },
+          "cautionBelow": 50,
+          "warningBelow": 25
+        },
+        {
+          "id": "lit-key",
+          "kind": "lit-key",
+          "position": {
+            "x": 1,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "label": "GEAR",
+          "action": {
+            "kind": "scAction",
+            "action": "v_toggle_landing_system"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.state.gear"
+              },
+              "op": "==",
+              "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+            }
+          },
+          "processing": {
+            "when": {
+              "any": [
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.gear"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING"
+                },
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.gear"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "lit-key-2",
+          "kind": "lit-key",
+          "position": {
+            "x": 0,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "label": "CPLD",
+          "action": {
+            "kind": "scAction",
+            "action": "v_ifcs_vector_decoupling_toggle"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.ifcs_coupled.enabled"
+              },
+              "op": "truthy"
+            }
+          }
+        },
+        {
+          "id": "lit-key-3",
+          "kind": "lit-key",
+          "position": {
+            "x": 3,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "label": "LIGHT",
+          "action": {
+            "kind": "scAction",
+            "action": "v_lights"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.lights_enabled"
+              },
+              "op": "truthy"
+            }
+          }
+        },
+        {
+          "id": "ap-key",
+          "kind": "ap-key",
+          "position": {
+            "x": 1,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "SCM",
+          "action": {
+            "kind": "scAction",
+            "action": "v_master_mode_set_scm"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_SCM"
+            }
+          }
+        },
+        {
+          "id": "ap-key-2",
+          "kind": "ap-key",
+          "position": {
+            "x": 2,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "NAV",
+          "action": {
+            "kind": "scAction",
+            "action": "v_master_mode_set_nav"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_NAVIGATION"
+            }
+          }
+        },
+        {
+          "id": "lit-key-4",
+          "kind": "lit-key",
+          "position": {
+            "x": 2,
+            "y": 7,
+            "w": 1,
+            "h": 1
+          },
+          "label": "VTOL",
+          "action": {
+            "kind": "scAction",
+            "action": "v_vtol_toggle"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.state.vtol"
+              },
+              "op": "==",
+              "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+            }
+          },
+          "processing": {
+            "when": {
+              "any": [
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.vtol"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING"
+                },
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.vtol"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "edge-lamp",
+          "kind": "edge-lamp",
+          "position": {
+            "x": 0,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "PWR",
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.power.powerplants"
+            },
+            "op": "truthy"
+          },
+          "edge": "right",
+          "edgeLength": "content"
+        },
+        {
+          "id": "edge-lamp-2",
+          "kind": "edge-lamp",
+          "position": {
+            "x": 3,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "WPN",
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.power.weapons"
+            },
+            "op": "truthy"
+          },
+          "dimmedWhen": {
+            "not": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_SCM"
+            }
+          },
+          "edgeLength": "content"
+        },
+        {
+          "id": "edge-lamp-3",
+          "kind": "edge-lamp",
+          "position": {
+            "x": 3,
+            "y": 6,
+            "w": 1,
+            "h": 1
+          },
+          "label": "SHLD",
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.power.shield_generators"
+            },
+            "op": "truthy"
+          },
+          "dimmedWhen": {
+            "not": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_SCM"
+            }
+          },
+          "edgeLength": "content"
+        },
+        {
+          "id": "edge-lamp-4",
+          "kind": "edge-lamp",
+          "position": {
+            "x": 0,
+            "y": 6,
+            "w": 1,
+            "h": 1
+          },
+          "label": "THR",
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.power.engines"
+            },
+            "op": "truthy"
+          },
+          "edge": "right",
+          "edgeLength": "content"
+        }
+      ],
+      "groups": [
+        {
+          "id": "group-4",
+          "position": {
+            "x": 1,
+            "y": 2,
+            "w": 2,
+            "h": 1
+          },
+          "frame": "hazard"
+        },
+        {
+          "id": "group-5",
+          "position": {
+            "x": 0,
+            "y": 7,
+            "w": 4,
+            "h": 1
+          },
+          "style": {
+            "border": "var(--theme-muted)"
+          },
+          "frame": "brackets"
+        }
+      ]
+    }
+  ],
+  "font": {
+    "size": 115
+  },
+  "squareCells": true,
+  "themeFromVehicle": true
+}

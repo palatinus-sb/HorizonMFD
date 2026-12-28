@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using HorizonMFD.Core.Input;
 using HorizonMFD.Core.Layouts;
 
@@ -35,12 +36,14 @@ public sealed class WidgetActionsTests : IDisposable
                 var action = actions.Find(layoutId, id, part);
                 Assert.Equal(expected[part], action is not null);
                 if (action is null) continue;
-                InputLimits.Resolve(action);
+                // Checked as a press is (ViewerHub.Send).
+                if (action is ScAction gameAction) InputLimits.Resolve(gameAction);
+                else InputLimits.Resolve(action);
                 found++;
             }
         }
-        // As many as the file has, wherever they are.
-        Assert.Equal(sample.RootElement.GetRawText().Split("\"action\":").Length - 1, found);
+        // As many as the file has, wherever they are. A game action's own "action" is its name, not an object.
+        Assert.Equal(Regex.Count(sample.RootElement.GetRawText(), "\"action\":\\s*\\{"), found);
         return found;
     }
 
