@@ -9,14 +9,20 @@ namespace HorizonMFD.Core.Setup;
 /// <param name="TelemetryEnabled"><c>server.game.telemetry.enabled</c> is 1.</param>
 /// <param name="RequiredPort">The port the app connects to, when fixed by <c>grpcAddress</c>; null when any port works.</param>
 /// <param name="Actions">What <c>server.game.telemetry.trigger.actions.enabled</c> is set to; null when it isn't there.</param>
-public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnabled, int? RequiredPort, string? Actions = null)
+/// <param name="ActionsInGame">The game's own options allow game actions, so <c>user.cfg</c> needs no line for them.</param>
+public sealed record UserCfgState(int? Port, bool PortIsOurs, bool TelemetryEnabled, int? RequiredPort, string? Actions = null, bool ActionsInGame = false)
 {
     public bool PortOk => Port is not null && (RequiredPort is null || Port == RequiredPort);
 
     /// <summary>A line the user wrote sets a different port than <c>grpcAddress</c>: not changed automatically.</summary>
     public bool PortConflict => Port is not null && !PortIsOurs && RequiredPort is { } required && Port != required;
 
-    public bool Ok => PortOk && TelemetryEnabled;
+    public bool TelemetryOk => PortOk && TelemetryEnabled;
+
+    /// <summary>Game actions are allowed, or the user has a line that turns them off.</summary>
+    public bool ActionsOk => Actions is not null || ActionsInGame;
+
+    public bool Ok => TelemetryOk && ActionsOk;
 }
 
 /// <summary>
@@ -29,13 +35,13 @@ public static class UserCfgFile
     public const string Marker = "-- added by HorizonMFD";
     public const string PortKey = UserCfg.PortKey;
     public const string TelemetryKey = "server.game.telemetry.enabled";
-    /// <summary>Lets the app trigger game actions. Optional: telemetry works without it.</summary>
+    /// <summary>Lets the app trigger game actions. Setup adds it unless the file says 0; telemetry works without it.</summary>
     public const string ActionsKey = GamePaths.TriggerActionsCvar;
 
     /// <summary>Added to the file's name for the copy made before this app first changes it.</summary>
     public const string BackupSuffix = ".before-horizonmfd";
 
-    public static UserCfgState Check(string text, int? requiredPort)
+    public static UserCfgState Check(string text, int? requiredPort, bool actionsInGame = false)
     {
         int? port = null;
         var portIsOurs = false;
@@ -59,7 +65,7 @@ public static class UserCfgFile
                 actions = entry.Value;
             }
         }
-        return new UserCfgState(port, portIsOurs, telemetry == "1", requiredPort, actions);
+        return new UserCfgState(port, portIsOurs, telemetry == "1", requiredPort, actions, actionsInGame);
     }
 
     /// <summary>
@@ -67,17 +73,18 @@ public static class UserCfgFile
     /// unless a usable one is set, and <c>server.game.telemetry.enabled 1</c>. A port line of ours with
     /// the wrong value is replaced; a conflicting line of the user's is left alone (see
     /// <see cref="UserCfgState.PortConflict"/>). Returns the text unchanged when nothing is missing.
-    /// Game actions are turned on along with it, unless the file already has a line for them.
+    /// Game actions are turned on too, unless the file already has a line for them or the game's own
+    /// options allow them (<paramref name="actionsInGame"/>).
     /// </summary>
-    public static string Apply(string text, int defaultPort, int? requiredPort)
+    public static string Apply(string text, int defaultPort, int? requiredPort, bool actionsInGame = false)
     {
-        var state = Check(text, requiredPort);
+        var state = Check(text, requiredPort, actionsInGame);
         if (state.Ok || (state.PortConflict && state.TelemetryEnabled)) return text;
 
         var set = new List<(string Key, string Value)>();
         if (!state.PortOk && !state.PortConflict) set.Add((PortKey, $"{requiredPort ?? defaultPort}"));
         if (!state.TelemetryEnabled) set.Add((TelemetryKey, "1"));
-        if (state.Actions is null) set.Add((ActionsKey, "1"));
+        if (!state.ActionsOk) set.Add((ActionsKey, "1"));
         return Set(text, set);
     }
 

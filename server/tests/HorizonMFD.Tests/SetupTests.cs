@@ -231,9 +231,23 @@ public class UserCfgFileTests
         var text = UserCfgFile.Apply(original, 2942, null);
         Assert.True(UserCfgFile.Check(text, null).Ok);
         Assert.Equal("0", UserCfgFile.Check(text, null).Actions);
-        // Telemetry that is set up already isn't touched, with or without the line.
-        const string complete = "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n";
-        Assert.Equal(complete, UserCfgFile.Apply(complete, 2942, null));
+        Assert.Equal(text, UserCfgFile.Apply(text, 2942, null));
+    }
+
+    [Fact]
+    public void Adds_only_the_game_actions_line_where_telemetry_is_on()
+    {
+        const string telemetry = "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n";
+        var state = UserCfgFile.Check(telemetry, null);
+        Assert.True(state.TelemetryOk);
+        Assert.False(state.Ok);
+        var text = UserCfgFile.Apply(telemetry, 2942, null);
+        Assert.Equal(telemetry + "-- added by HorizonMFD\nserver.game.telemetry.trigger.actions.enabled = 1\n", text);
+        Assert.True(UserCfgFile.Check(text, null).Ok);
+
+        // Allowed in the game's own options: nothing to add.
+        Assert.True(UserCfgFile.Check(telemetry, null, actionsInGame: true).Ok);
+        Assert.Equal(telemetry, UserCfgFile.Apply(telemetry, 2942, null, actionsInGame: true));
     }
 
     [Fact]
@@ -561,7 +575,7 @@ public class SetupCheckerTests
         Assert.Equal(SetupFixIds.UserCfg, missing.Fix?.Id);
         Assert.Contains("LIVE", missing.Detail);
 
-        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 4000\nserver.game.telemetry.enabled = 1\n");
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 4000\nserver.game.telemetry.enabled = 1\nserver.game.telemetry.trigger.actions.enabled = 1\n");
         Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.UserCfg).Status);
 
         var conflict = Get(Checker("127.0.0.1:2942").Check(), SetupIds.UserCfg);
@@ -570,12 +584,39 @@ public class SetupCheckerTests
         Assert.Contains("4000", conflict.Detail);
     }
 
+    /// <summary>Set up before the app knew game actions: the same step and fix as for telemetry.</summary>
     [Fact]
-    public void Game_actions_are_optional()
+    public void User_cfg_check_asks_for_the_game_actions_line_where_telemetry_is_on()
     {
         SetInstalled();
         _env.Vars[SetupChecker.EnvVar] = "true";
-        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n");
+        const string telemetry = "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n";
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), telemetry);
+        var report = Checker().Check();
+        Assert.Equal(SetupIds.UserCfg, report.FirstProblem);
+        var check = Get(report, SetupIds.UserCfg);
+        Assert.Equal(CheckStatus.Failed, check.Status);
+        Assert.Equal(SetupFixIds.UserCfg, check.Fix?.Id);
+        Assert.Contains("Telemetry is on for LIVE", check.Detail);
+        // Only the line that is missing.
+        var step = Assert.Single(check.Manual);
+        Assert.Contains(UserCfgFile.ActionsKey, step);
+        Assert.DoesNotContain(UserCfgFile.PortKey, step);
+        Assert.Equal(CheckStatus.Skipped, Get(report, SetupIds.GameActions).Status);
+
+        foreach (var value in new[] { "0", "1" })
+        {
+            File.WriteAllText(Path.Combine(_live, "user.cfg"), $"{telemetry}{UserCfgFile.ActionsKey} = {value}\n");
+            Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.UserCfg).Status);
+        }
+    }
+
+    [Fact]
+    public void Game_actions_can_stay_off()
+    {
+        SetInstalled();
+        _env.Vars[SetupChecker.EnvVar] = "true";
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\nserver.game.telemetry.trigger.actions.enabled = 0\n");
         var report = Checker().Check();
         var off = Get(report, SetupIds.GameActions);
         Assert.Equal(CheckStatus.Waiting, off.Status);
@@ -584,19 +625,21 @@ public class SetupCheckerTests
         // Not the thing to fix next: launching the game is.
         Assert.Equal(SetupIds.GameRunning, report.FirstProblem);
 
-        // Turned on in the game's own options.
+        // Turned on in the game's own options: no line needed.
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n");
         var profile = Path.Combine(_live, GamePaths.ProfileAttributesPath);
         Directory.CreateDirectory(Path.GetDirectoryName(profile)!);
         File.WriteAllText(profile, """<Attributes><Attr name="GameTelemetryTriggerActions" value="1"/></Attributes>""");
         Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.GameActions).Status);
+        Assert.Equal(CheckStatus.Ok, Get(Checker().Check(), SetupIds.UserCfg).Status);
     }
 
     [Fact]
     public void A_fixed_address_only_constrains_the_active_channel()
     {
         var ptuDir = TempDir.Create();
-        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\n");
-        File.WriteAllText(Path.Combine(ptuDir, "USER.cfg"), "grpc.client.server.port = 50051\nserver.game.telemetry.enabled = 1\n");
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), "grpc.client.server.port = 2942\nserver.game.telemetry.enabled = 1\nserver.game.telemetry.trigger.actions.enabled = 1\n");
+        File.WriteAllText(Path.Combine(ptuDir, "USER.cfg"), "grpc.client.server.port = 50051\nserver.game.telemetry.enabled = 1\nserver.game.telemetry.trigger.actions.enabled = 1\n");
         _locator.Installs = [LiveInstall(), new("PTU", ptuDir, Path.Combine(ptuDir, "Bin64", "StarCitizen.exe"), null, null)];
         _monitor.Refresh(rescanInstalls: true);
 
@@ -722,6 +765,26 @@ public class SetupFixerTests
         Assert.Equal(50051, GamePaths.ParseUserCfgPort(ptu));
         Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.UserCfg).Status);
         Assert.True(_locator.InstallScans > scans);
+    }
+
+    [Fact]
+    public async Task Adds_the_game_actions_line_to_an_earlier_setup()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string telemetry = "grpc.client.server.port = 2942\r\nserver.game.telemetry.enabled = 1\r\n";
+        const string off = telemetry + "server.game.telemetry.trigger.actions.enabled = 0\r\n";
+        File.WriteAllText(Path.Combine(_live, "user.cfg"), telemetry);
+        File.WriteAllText(Path.Combine(_ptu, "user.cfg"), off);
+
+        var result = await _fixer.ApplyAsync(SetupFixIds.UserCfg, ct);
+        Assert.True(result!.Ok);
+        Assert.Contains("LIVE", result.Message);
+        Assert.Equal(CheckStatus.Ok, Get(result.Report, SetupIds.UserCfg).Status);
+        Assert.True(GamePaths.ReadTriggerActions(_live));
+        Assert.Equal(off, File.ReadAllText(Path.Combine(_ptu, "user.cfg")));
+
+        await _fixer.ApplyAsync(SetupFixIds.Disable, ct);
+        Assert.Equal(telemetry, File.ReadAllText(Path.Combine(_live, "user.cfg")));
     }
 
     [Fact]

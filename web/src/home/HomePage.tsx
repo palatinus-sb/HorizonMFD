@@ -53,7 +53,7 @@ const SETUP_LINES: Record<string, { failed: string; waiting: string }> = {
   install: { failed: "Star Citizen install not found", waiting: "Looking for the Star Citizen install" },
   envVar: { failed: "Telemetry switch (GRPC_CLIENT_SERVER_ENABLED) is off", waiting: "Checking the telemetry switch" },
   launcherRestarted: { failed: "Restart the RSI Launcher (or the game) to turn telemetry on", waiting: "Waiting for the RSI Launcher to restart" },
-  userCfg: { failed: "Telemetry not enabled in user.cfg", waiting: "Checking user.cfg" },
+  userCfg: { failed: "Lines missing in user.cfg", waiting: "Checking user.cfg" },
   gameRunning: { failed: "Star Citizen isn't running", waiting: "Waiting for you to start the game" },
   serviceRegistered: { failed: "The game's telemetry service didn't start", waiting: "Game started, waiting for its telemetry service" },
   portReachable: { failed: "Can't connect to the game", waiting: "Waiting to connect (it starts once you're in-game)" },

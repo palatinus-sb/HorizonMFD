@@ -59,8 +59,9 @@ public sealed class SetupChecker(
         var envVar = CheckEnvVar();
         checks.Add(envVar);
         checks.Add(CheckRestarts(state, envVar.Status == CheckStatus.Ok, registered));
-        checks.Add(CheckUserCfg(state));
-        checks.Add(CheckGameActions(state));
+        var userCfg = CheckUserCfg(state);
+        checks.Add(userCfg);
+        checks.Add(CheckGameActions(state, linesMissing: userCfg.Fix is not null));
         checks.Add(CheckRunning(state));
         checks.Add(CheckRegistered(state, registered, now));
         checks.Add(CheckPort(state, status, registered));
@@ -71,7 +72,7 @@ public sealed class SetupChecker(
             firewall is { LanEnabled: true, ExePath: { } exe } ? ReadFirewall(exe, firewall.Port, now) : null,
             lanActivity?.Last));
 
-        // Game actions are optional: everything else works without them.
+        // Someone who turned game actions off may keep them off: everything else works without them.
         var problem = checks.FirstOrDefault(c => c.Status is CheckStatus.Failed or CheckStatus.Waiting && c.Id != SetupIds.GameActions);
         return new SetupReport(checks, problem?.Id, environment.IsSupported);
     }
@@ -145,43 +146,52 @@ public sealed class SetupChecker(
 
     private SetupCheck CheckUserCfg(GameState state)
     {
-        const string title = "Telemetry enabled in user.cfg";
+        const string title = "Telemetry and game actions set in user.cfg";
         if (state.Installs.Count == 0) return new(SetupIds.UserCfg, CheckStatus.Skipped, title, "Needs the game install first.", []);
 
         var missing = new List<string>();
+        var noActions = new List<string>();
         var conflicts = new List<string>();
         var manual = new List<string>();
         foreach (var install in state.Installs)
         {
             var required = RequiredPortFor(install, state);
-            var cfg = UserCfgFile.Check(ReadCfg(install.Dir), required);
+            var cfg = UserCfgFile.Check(ReadCfg(install.Dir), required, GamePaths.ReadTriggerActions(install.Dir) == true);
             if (cfg.Ok) continue;
             var port = required ?? cfg.Port ?? GamePaths.DefaultGrpcPort(install.Channel);
-            manual.Add($"Add to {Path.Combine(install.Dir, "user.cfg")}: \"{UserCfgFile.PortKey} = {port}\" and \"{UserCfgFile.TelemetryKey} = 1\"");
+            string[] lines =
+            [
+                .. cfg.TelemetryOk ? Array.Empty<string>() : [$"\"{UserCfgFile.PortKey} = {port}\"", $"\"{UserCfgFile.TelemetryKey} = 1\""],
+                .. cfg.ActionsOk ? Array.Empty<string>() : [$"\"{UserCfgFile.ActionsKey} = 1\" (or 0 to keep buttons from triggering game actions)"],
+            ];
+            manual.Add($"Add to {Path.Combine(install.Dir, "user.cfg")}: {string.Join(", ", lines)}");
             if (cfg.PortConflict) conflicts.Add($"{install.Channel} sets port {cfg.Port}, but grpcAddress uses {required}");
+            else if (cfg.TelemetryOk) noActions.Add(install.Channel);
             else missing.Add(install.Channel);
         }
-        if (missing.Count == 0 && conflicts.Count == 0)
+        if (missing.Count == 0 && noActions.Count == 0 && conflicts.Count == 0)
         {
             return new(SetupIds.UserCfg, CheckStatus.Ok, title, $"Set for {string.Join(", ", state.Installs.Select(i => i.Channel))}.", []);
         }
         var detail = string.Join(". ", new[]
         {
             missing.Count > 0 ? $"Missing for {string.Join(", ", missing)}" : null,
+            noActions.Count > 0 ? $"Telemetry is on for {string.Join(", ", noActions)}, but the line that lets buttons trigger game actions is missing" : null,
             conflicts.Count > 0 ? $"{string.Join("; ", conflicts)}: change one of them" : null,
         }.OfType<string>()) + ".";
         return new(SetupIds.UserCfg, CheckStatus.Failed, title, detail, manual,
-            missing.Count > 0
+            missing.Count + noActions.Count > 0
                 ? new SetupFix(SetupFixIds.UserCfg, "Add the lines",
-                    $"Add the telemetry lines to user.cfg for {string.Join(", ", missing)}? They also let buttons trigger game actions. Existing lines are kept, and the added ones are marked so they can be removed again.")
+                    $"Add the missing lines to user.cfg for {string.Join(", ", missing.Concat(noActions))}? They turn on telemetry and let buttons trigger game actions. Existing lines are kept, and the added ones are marked so they can be removed again.")
                 : null);
     }
 
     /// <summary>
     /// Whether the game lets buttons trigger its actions: a line in <c>user.cfg</c>, or the same setting
-    /// in the game's own options. Never failed: buttons can press keys instead.
+    /// in the game's own options. The lines <see cref="CheckUserCfg"/> asks for turn it on, so this is only
+    /// off for someone who turned it off. Never failed: buttons can press keys instead.
     /// </summary>
-    private static SetupCheck CheckGameActions(GameState state)
+    private static SetupCheck CheckGameActions(GameState state, bool linesMissing)
     {
         const string title = "Game actions allowed (optional)";
         if (state.Installs.Count == 0) return new(SetupIds.GameActions, CheckStatus.Skipped, title, "Needs the game install first.", []);
@@ -190,6 +200,7 @@ public sealed class SetupChecker(
         {
             return new(SetupIds.GameActions, CheckStatus.Ok, title, $"Buttons can trigger game actions in {string.Join(", ", state.Installs.Select(i => i.Channel))}.", []);
         }
+        if (linesMissing) return new(SetupIds.GameActions, CheckStatus.Skipped, title, "Needs the user.cfg lines first.", []);
         var channels = string.Join(", ", off.Select(i => i.Channel));
         return new(SetupIds.GameActions, CheckStatus.Waiting, title,
             $"Off for {channels}. Buttons can press keys; turn this on for buttons that trigger a game action directly, without a keybind or the game being in front.",

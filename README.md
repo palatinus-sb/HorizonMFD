@@ -59,7 +59,7 @@ To do it by hand:
    server.game.telemetry.enabled = 1
    server.game.telemetry.trigger.actions.enabled = 1
    ```
-   The last line lets buttons trigger game actions. Leave it out if you only want telemetry and key presses.
+   The last line lets buttons trigger game actions. Set it to `0` if you only want telemetry and key presses.
    PTU and the other test channels use port `50051`.
 4. Launch the game. `Game.log` should contain
    `Service 'sc.game.telemetry.v1.GameTelemetryService' registered`.

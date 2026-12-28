@@ -60,7 +60,8 @@ public sealed class SetupFixer(
     private (bool, string) AddUserCfgLines()
     {
         var state = game.Current;
-        var changed = EditUserCfg((install, text) => UserCfgFile.Apply(text, GamePaths.DefaultGrpcPort(install.Channel), checker.RequiredPortFor(install, state)));
+        var changed = EditUserCfg((install, text) => UserCfgFile.Apply(
+            text, GamePaths.DefaultGrpcPort(install.Channel), checker.RequiredPortFor(install, state), GamePaths.ReadTriggerActions(install.Dir) == true));
         // The gRPC address follows the port in user.cfg.
         game.Refresh(rescanInstalls: true);
         return changed.Count > 0
