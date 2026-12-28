@@ -137,7 +137,9 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const { state, look } = keyState(w, ctx, o);
-    const color = look?.color ?? (state === "processing" ? PROCESSING : (w.color ?? (state === "active" ? ACTIVE : STANDBY)));
+    // Held looks like on.
+    const own = state === "pressed" ? w.active?.color : look?.color;
+    const color = own ?? (state === "processing" ? PROCESSING : (w.color ?? (state === "idle" ? STANDBY : ACTIVE)));
     return { ...base(state, o, { color, animation: look?.animation ?? "none" }), ...keyText(w, look, ctx), litLegend: w.litLegend ?? false };
   },
   Renderer: LitKeyView,

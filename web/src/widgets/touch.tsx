@@ -73,8 +73,9 @@ export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
   resolve: (w, ctx, o) => {
     const state = controlState(w.processing?.when, w.active?.when, ctx, o);
     const look = state === "active" ? w.active : state === "processing" ? w.processing : undefined;
-    const standby = w.color ?? STANDBY;
-    const color = look?.color ?? (state === "processing" ? PROCESSING : state === "pressed" ? (w.pressedColor ?? standby) : state === "active" ? (w.color ?? ACTIVE) : standby);
+    // Held looks like on, unless it has a color of its own.
+    const own = state === "pressed" ? (w.pressedColor ?? w.active?.color) : look?.color;
+    const color = own ?? (state === "processing" ? PROCESSING : (w.color ?? (state === "idle" ? STANDBY : ACTIVE)));
     const label = look?.label ?? w.label;
     const sublabel = look?.sublabel ?? w.sublabel;
     return {

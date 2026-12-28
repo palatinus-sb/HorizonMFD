@@ -15,7 +15,7 @@ function TouchLook({ widget, ctx, theme, onPatch }: EditorProps<TouchButton>) {
         <TemplateHint />
         <IconField value={widget.icon} onChange={(icon) => onPatch({ icon }, "icon")} />
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-        <ColorRow label="Held" value={widget.pressedColor} onChange={(pressedColor) => onPatch({ pressedColor }, "pressedColor")} theme={theme} defaultLabel="As the frame" defaultColor={widget.color ?? STANDBY} />
+        <ColorRow label="Held" value={widget.pressedColor} onChange={(pressedColor) => onPatch({ pressedColor }, "pressedColor")} theme={theme} defaultLabel="As active" defaultColor={widget.active?.color ?? widget.color ?? ACTIVE} />
       </PanelSection>
       <StateLookSection name="active" state={widget.active} defaultLabel={widget.color ? "As the frame" : "Active"} defaultColor={widget.color ?? ACTIVE} ctx={ctx} theme={theme} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
       <StateLookSection name="processing" state={widget.processing} defaultLabel="Processing" defaultColor={PROCESSING} ctx={ctx} theme={theme} onChange={(processing, field) => onPatch({ processing }, `processing.${field}`)} />

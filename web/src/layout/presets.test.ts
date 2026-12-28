@@ -14,6 +14,22 @@ const layout = (theme?: Record<string, string>, themeFromVehicle?: boolean): Lay
   ...(themeFromVehicle ? { themeFromVehicle } : {}),
 });
 
+/** How different two colors look: their distance in OKLab, where 0.02 is barely visible. */
+function distance(a: string, b: string): number {
+  const lab = (hex: string) => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * bl);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * bl);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * bl);
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s];
+  };
+  const [p, q] = [lab(a), lab(b)];
+  return Math.hypot(...p.map((v, i) => v - q[i]));
+}
+
 const id = (text: string) => presetForManufacturer(text)?.id;
 
 describe("theme presets", () => {
@@ -23,6 +39,13 @@ describe("theme presets", () => {
     for (const p of THEME_PRESETS) {
       expect(Object.keys(p.roles).sort()).toEqual([...THEME_ROLES].sort());
       if (p.id !== "default") expect(p.match.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("tell a light that is on from plain text and from one at rest", () => {
+    for (const { id, roles } of THEME_PRESETS) {
+      expect(distance(roles.active, roles.text), `${id}: active and text`).toBeGreaterThan(0.1);
+      expect(distance(roles.active, roles.standby), `${id}: active and standby`).toBeGreaterThan(0.1);
     }
   });
 

@@ -2,7 +2,7 @@ import { themeRef } from "../../layout/theme";
 import type { Location } from "../../layout/types";
 import { DEFAULT_ARMISTICE } from "../../widgets/location";
 import { CheckField, Hint, PanelSection, Row, SelectField, type Option } from "../controls";
-import { ColorRow } from "../fields";
+import { AlignRow, ColorRow } from "../fields";
 import type { EditorProps, KindForm } from "./form";
 
 const LOOKS: Option<NonNullable<Location["look"]>>[] = [
@@ -16,6 +16,7 @@ function LocationLook({ widget, theme, onPatch }: EditorProps<Location>) {
       <PanelSection>
         <h3>Location</h3>
         <Row label="Style">{(id) => <SelectField id={id} value={widget.look ?? "place"} options={LOOKS} onChange={(next) => onPatch({ look: next === "place" ? undefined : next }, "look")} />}</Row>
+        <AlignRow value={widget.align} fallback="left" onChange={(align) => onPatch({ align }, "align")} />
         <CheckField checked={widget.showSystem !== false} onChange={(on) => onPatch({ showSystem: on ? undefined : false }, "showSystem")} label="Star system" />
         <CheckField checked={widget.showBetween !== false} onChange={(on) => onPatch({ showBetween: on ? undefined : false }, "showBetween")} label="Places in between (planet, moon…)" />
         <CheckField checked={widget.showPlace !== false} onChange={(on) => onPatch({ showPlace: on ? undefined : false }, "showPlace")} label="Where you are" />

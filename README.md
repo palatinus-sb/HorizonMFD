@@ -41,9 +41,10 @@ telemetry* on the setup page before you exit.
 
 ## Game setup
 
-The game only sends telemetry, and only takes game actions from buttons, once that is enabled. The app's **setup page** opens on first run
-(or click the tray icon, or go to http://127.0.0.1:29100/setup). It checks each step and fixes
-what it can with one click after you confirm. *Disable telemetry* on the same page undoes it.
+The game only sends telemetry, and only takes game actions from buttons, once that is enabled. The
+app's **setup page** opens each time you start the app until setup is done. You can also open it from
+the tray icon while something needs attention, or at http://127.0.0.1:29100/setup. It checks each step
+and fixes what it can with one click after you confirm. *Disable telemetry* on the same page undoes it.
 
 To do it by hand:
 
@@ -58,7 +59,7 @@ To do it by hand:
    server.game.telemetry.enabled = 1
    server.game.telemetry.trigger.actions.enabled = 1
    ```
-   The last line lets buttons trigger game actions. Leave it out if you only want telemetry and key presses.
+   The last line lets buttons trigger game actions. Set it to `0` if you only want telemetry and key presses.
    PTU and the other test channels use port `50051`.
 4. Launch the game. `Game.log` should contain
    `Service 'sc.game.telemetry.v1.GameTelemetryService' registered`.
@@ -71,11 +72,12 @@ To do it by hand:
    phone or tablet (or open the address shown and enter the 6-digit code). Both must be on the same
    network. Windows only lets devices in on networks set to *Private* unless you've allowed HorizonMFD
    on Public networks too; the page offers to add the firewall rule for Private networks if needed.
-2. **Open a layout.** On the device, open `/view` and pick a layout. A sample cockpit is created on
+2. **Open a layout.** On the device, open `/view` and pick a layout. Sample cockpits are added on
    first run. *Add to Home Screen* makes it a full-screen app.
-3. **Make your own.** Choose *Open editor* in the tray menu. Add widgets from the palette, set what
-   they show and what a button does, and save; open viewers update straight away. Buttons come
-   ready-made for many functions (landing gear, lights, power, …), with their in-game state already set.
+3. **Make your own.** Choose *Open editor* in the tray menu, then start with an empty layout or
+   *Add a sample*. Add widgets from the palette, set what they show and what a button does, and save;
+   open viewers update straight away. Buttons come ready-made for many functions (landing gear, lights,
+   power, …), with their in-game state already set.
 
 A button can press a key or trigger a **game action**. Game actions go straight to the game, so they
 need no keybind, but the game only offers some functions that way: firing, targeting and steering

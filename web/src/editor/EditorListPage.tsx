@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
+import { AppstoreAddOutlined, DeleteOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
 import { App, Button, Card, Empty, Flex, List, Spin, Typography, Upload } from "antd";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -13,6 +13,7 @@ import { useDocumentTitle } from "../useDocumentTitle";
 import { useLayouts } from "../viewer/useLayouts";
 import { exportLayout, importLayout } from "./layoutFile";
 import { NewLayoutModal, type NewLayoutRequest } from "./NewLayoutModal";
+import { SamplesModal } from "./SamplesModal";
 
 /** How many keys, and how many game actions, the note after an import names. */
 const MAX_LISTED = 30;
@@ -121,12 +122,13 @@ function LayoutRow({ layout, taken, onError, onProblems }: LayoutRowProps) {
   );
 }
 
-/** /edit: the layouts to edit, and new ones (blank for a screen size, or imported from a file). */
+/** /edit: the layouts to edit, and new ones (blank for a screen size, a bundled sample, or imported from a file). */
 export function EditorListPage() {
   useDocumentTitle("HorizonMFD – Edit layouts");
   const navigate = useNavigate();
   const { layouts, error: listError } = useLayouts();
   const [creating, setCreating] = useState(false);
+  const [choosingSample, setChoosingSample] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [problems, setProblems] = useState<FileProblems | null>(null);
@@ -155,20 +157,25 @@ export function EditorListPage() {
 
   const openCreate = () => setCreating(true);
   const closeCreate = () => setCreating(false);
+  const openSamples = () => setChoosingSample(true);
+  const closeSamples = () => setChoosingSample(false);
+  /** Saves a new layout and opens it in the editor. False when it couldn't be saved. */
+  const saveAndOpen = async (layout: Layout): Promise<boolean> => {
+    setBusy(true);
+    setError(null);
+    const saved = await settle(() => saveNewLayout(layout, taken));
+    setBusy(false);
+    if (saved.ok) void navigate(`/edit/${encodeURIComponent(saved.value)}`);
+    else setError(saved.error);
+    return saved.ok;
+  };
   // The modal stays open on a failure, with what was entered, so it can be tried again.
   const create = async ({ name, screen, grid, device }: NewLayoutRequest) => {
     if (!layouts) return;
-    setBusy(true);
-    setError(null);
-    const layout = newLayoutFor("", name, { ...screen, orientation: orientationOf(screen), ...device }, grid);
-    const saved = await settle(() => saveNewLayout(layout, taken));
-    setBusy(false);
-    if (saved.ok) {
-      setCreating(false);
-      void navigate(`/edit/${encodeURIComponent(saved.value)}`);
-    } else {
-      setError(saved.error);
-    }
+    if (await saveAndOpen(newLayoutFor("", name, { ...screen, orientation: orientationOf(screen), ...device }, grid))) setCreating(false);
+  };
+  const addSample = async (sample: Layout) => {
+    if (await saveAndOpen(sample)) setChoosingSample(false);
   };
 
   const importFile = async (chosen: File) => {
@@ -205,9 +212,12 @@ export function EditorListPage() {
           title="New layout"
           styles={{ body: { display: "none" } }}
           extra={
-            <Flex gap={8}>
+            <Flex gap={8} wrap justify="end">
               <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!layouts}>
                 Create
+              </Button>
+              <Button icon={<AppstoreAddOutlined />} onClick={openSamples} disabled={!layouts}>
+                Add a sample
               </Button>
               <Upload accept="application/json,.json,application/zip,.zip" showUploadList={false} beforeUpload={beforeUpload} disabled={!layouts}>
                 <Button icon={<UploadOutlined />} disabled={!layouts}>
@@ -229,6 +239,7 @@ export function EditorListPage() {
         </Card>
       </Flex>
       <NewLayoutModal open={creating} busy={busy} onCreate={create} onCancel={closeCreate} />
+      <SamplesModal open={choosingSample} busy={busy} onAdd={addSample} onCancel={closeSamples} />
     </AppShell>
   );
 }

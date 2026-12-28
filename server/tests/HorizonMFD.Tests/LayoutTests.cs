@@ -146,13 +146,39 @@ public sealed class LayoutStoreTests
         using (var store = NewStore())
         {
             var list = store.List();
-            var sample = Assert.Single(list);
-            Assert.Equal("sample-cockpit", sample.Id);
-            Assert.Equal(3, sample.Pages);
-            Assert.True(store.Delete("sample-cockpit"));
+            // Every bundled file is valid, or it would be missing here.
+            Assert.Equal(BundledSamples().Select(s => s.Id).Order(StringComparer.Ordinal), list.Select(l => l.Id).Order(StringComparer.Ordinal));
+            Assert.NotEmpty(list);
+            foreach (var sample in list) Assert.True(store.Delete(sample.Id));
         }
         using var again = NewStore();
         Assert.Empty(again.List());
+    }
+
+    /// <summary>The bundled samples: the id each file's name stands for, and its text.</summary>
+    private static IEnumerable<(string Id, string Text)> BundledSamples()
+    {
+        const string prefix = ".Layouts.Samples.";
+        var assembly = typeof(LayoutStore).Assembly;
+        foreach (var name in assembly.GetManifestResourceNames())
+        {
+            var at = name.IndexOf(prefix, StringComparison.Ordinal);
+            if (at < 0) continue;
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!);
+            yield return (name[(at + prefix.Length)..^".json".Length], reader.ReadToEnd());
+        }
+    }
+
+    /// <summary>The samples are public: an exported layout names the device it was made for, and images aren't bundled.</summary>
+    [Fact]
+    public void The_samples_name_no_device_and_no_uploaded_image()
+    {
+        foreach (var (id, text) in BundledSamples())
+        {
+            Assert.True(!text.Contains("\"deviceId\"", StringComparison.Ordinal), $"{id} has a deviceId");
+            Assert.True(!text.Contains("\"deviceName\"", StringComparison.Ordinal), $"{id} has a deviceName");
+            Assert.True(!text.Contains("\"image\"", StringComparison.Ordinal), $"{id} uses an uploaded image");
+        }
     }
 
     [Fact]
@@ -350,18 +376,21 @@ public sealed class LayoutEndpointTests : IAsyncLifetime
     [Fact]
     public async Task Lists_and_gets_layouts_with_an_etag_and_no_cors()
     {
+        foreach (var sample in _t.Layouts.List()) _t.Layouts.Delete(sample.Id);
+        Assert.Null(_t.Layouts.Put("mine", SampleLayouts.Minimal("mine", "Mine"), out _));
+
         var list = await _t.Http.GetAsync("/layouts", Ct);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         Assert.False(list.Headers.Contains("Access-Control-Allow-Origin"));
         var body = await list.Content.ReadFromJsonAsync<JsonElement>(Ct);
-        Assert.Equal("sample-cockpit", body.GetProperty("layouts")[0].GetProperty("id").GetString());
+        Assert.Equal("mine", body.GetProperty("layouts")[0].GetProperty("id").GetString());
 
-        var get = await _t.Http.GetAsync("/layouts/sample-cockpit", Ct);
+        var get = await _t.Http.GetAsync("/layouts/mine", Ct);
         Assert.Equal(HttpStatusCode.OK, get.StatusCode);
         var etag = get.Headers.ETag!.Tag;
-        Assert.Equal("Sample cockpit", (await get.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("name").GetString());
+        Assert.Equal("Mine", (await get.Content.ReadFromJsonAsync<JsonElement>(Ct)).GetProperty("name").GetString());
 
-        var again = new HttpRequestMessage(HttpMethod.Get, "/layouts/sample-cockpit");
+        var again = new HttpRequestMessage(HttpMethod.Get, "/layouts/mine");
         again.Headers.TryAddWithoutValidation("If-None-Match", etag);
         Assert.Equal(HttpStatusCode.NotModified, (await _t.Http.SendAsync(again, Ct)).StatusCode);
 
@@ -463,9 +492,9 @@ public sealed class LayoutEndpointTests : IAsyncLifetime
 
     [Theory]
     [InlineData("/view")]
-    [InlineData("/view/sample-cockpit")]
+    [InlineData("/view/mine")]
     [InlineData("/edit")]
-    [InlineData("/edit/sample-cockpit")]
+    [InlineData("/edit/mine")]
     public async Task Viewer_pages_serve_the_app(string url)
     {
         var response = await _t.Http.GetAsync(url, Ct);

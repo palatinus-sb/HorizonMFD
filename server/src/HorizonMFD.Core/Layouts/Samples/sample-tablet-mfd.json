@@ -1,0 +1,1567 @@
+{
+  "id": "sample-tablet-mfd",
+  "version": 2,
+  "name": "Sample Tablet MFD",
+  "grid": {
+    "columns": 11,
+    "rows": 6,
+    "gap": 8
+  },
+  "target": {
+    "width": 1280,
+    "height": 800,
+    "orientation": "landscape"
+  },
+  "pages": [
+    {
+      "id": "page-2",
+      "name": "Character",
+      "widgets": [
+        {
+          "id": "label-2",
+          "kind": "label",
+          "position": {
+            "x": 4,
+            "y": 0,
+            "w": 3,
+            "h": 1
+          },
+          "text": "{actor.state.player_name}",
+          "fit": true,
+          "font": {
+            "size": 200
+          }
+        },
+        {
+          "id": "contract-2",
+          "kind": "contract",
+          "position": {
+            "x": 7,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "label": "CONTRACT",
+          "font": {
+            "size": 105
+          }
+        },
+        {
+          "id": "location-2",
+          "kind": "location",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "align": "center",
+          "showArmistice": false,
+          "font": {
+            "size": 105
+          }
+        },
+        {
+          "id": "vital",
+          "kind": "vital",
+          "position": {
+            "x": 3,
+            "y": 4,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "thirst",
+          "icon": {
+            "glyph": "thirst"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.thirst.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.thirst.max"
+              }
+            }
+          },
+          "indicator": "bar",
+          "sublabel": "WATER",
+          "cautionBelow": 30,
+          "warningBelow": 10,
+          "criticalBelow": 3
+        },
+        {
+          "id": "vital-2",
+          "kind": "vital",
+          "position": {
+            "x": 4,
+            "y": 4,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "hunger",
+          "icon": {
+            "glyph": "hunger"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.hunger.current",
+            "format": {
+              "decimals": 0
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.hunger.max"
+              }
+            }
+          },
+          "indicator": "bar",
+          "sublabel": "FOOD",
+          "cautionBelow": 30,
+          "warningBelow": 10,
+          "criticalBelow": 3
+        },
+        {
+          "id": "vital-3",
+          "kind": "vital",
+          "position": {
+            "x": 7,
+            "y": 4,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "body-temperature",
+          "icon": {
+            "glyph": "body-temp"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.body_temperature.current",
+            "format": {
+              "decimals": 1,
+              "unit": "°C"
+            },
+            "range": {
+              "min": 30,
+              "max": 42
+            }
+          },
+          "indicator": "glyph",
+          "sublabel": "BODY TEMP",
+          "cautionBelow": 35,
+          "cautionAbove": 38.5,
+          "warningBelow": 34,
+          "warningAbove": 40,
+          "criticalBelow": 32,
+          "criticalAbove": 41
+        },
+        {
+          "id": "vital-4",
+          "kind": "vital",
+          "position": {
+            "x": 6,
+            "y": 4,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "intoxication",
+          "icon": {
+            "glyph": "pill"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.intoxication_level",
+            "format": {
+              "decimals": 0
+            }
+          },
+          "sublabel": "INTOX",
+          "cautionAbove": 0,
+          "warningAbove": 2,
+          "criticalAbove": 4
+        },
+        {
+          "id": "vital-5",
+          "kind": "vital",
+          "position": {
+            "x": 7,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "external-temperature",
+          "icon": {
+            "glyph": "thermometer"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.external_temperature",
+            "format": {
+              "decimals": 0,
+              "unit": "°C"
+            },
+            "range": {
+              "min": -100,
+              "max": 150
+            }
+          },
+          "sublabel": "OUTSIDE",
+          "cautionAbove": 50,
+          "warningAbove": 100,
+          "criticalAbove": 200
+        },
+        {
+          "id": "vital-6",
+          "kind": "vital",
+          "position": {
+            "x": 4,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "gravity",
+          "icon": {
+            "glyph": "gravity"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.gravity",
+            "format": {
+              "decimals": 2
+            }
+          },
+          "sublabel": "GRAVITY"
+        },
+        {
+          "id": "vital-7",
+          "kind": "vital",
+          "position": {
+            "x": 3,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "breathable-air",
+          "icon": {
+            "glyph": "lungs"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.breathable_atmosphere",
+            "format": {
+              "enumLabels": {
+                "true": "SAFE",
+                "false": "UNSAFE"
+              }
+            }
+          },
+          "sublabel": "AIR",
+          "warningBelow": 1
+        },
+        {
+          "id": "vital-8",
+          "kind": "vital",
+          "position": {
+            "x": 6,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "radiation",
+          "icon": {
+            "glyph": "radiation"
+          },
+          "value": {
+            "section": "actor",
+            "path": "environment.ambient_radiation_rate",
+            "format": {
+              "decimals": 0,
+              "unit": "R/s"
+            }
+          },
+          "sublabel": "RADIATION",
+          "cautionAbove": 0,
+          "warningAbove": 125,
+          "criticalAbove": 175
+        },
+        {
+          "id": "heading-2",
+          "kind": "heading",
+          "position": {
+            "x": 4,
+            "y": 1,
+            "w": 3,
+            "h": 1
+          },
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.heading",
+            "format": {
+              "decimals": 0
+            }
+          }
+        },
+        {
+          "id": "vital-9",
+          "kind": "vital",
+          "position": {
+            "x": 5,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "pressure",
+          "icon": {
+            "glyph": "pressure"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.pressure",
+            "format": {
+              "decimals": 1
+            }
+          },
+          "sublabel": "PRESSURE"
+        },
+        {
+          "id": "vital-10",
+          "kind": "vital",
+          "position": {
+            "x": 5,
+            "y": 4,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "oxygen",
+          "icon": {
+            "glyph": "oxygen"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.oxygen.current",
+            "format": {
+              "scale": 100,
+              "decimals": 0,
+              "unit": "%"
+            },
+            "range": {
+              "min": 0,
+              "max": {
+                "section": "actor",
+                "path": "vitals.oxygen.max"
+              }
+            }
+          },
+          "indicator": "arc",
+          "sublabel": "O₂",
+          "cautionBelow": 0.3,
+          "warningBelow": 0.15,
+          "criticalBelow": 0.05
+        },
+        {
+          "id": "gauge",
+          "kind": "gauge",
+          "position": {
+            "x": 3,
+            "y": 3,
+            "w": 4,
+            "h": 1
+          },
+          "orientation": "horizontal",
+          "pattern": "solid",
+          "marker": true,
+          "label": "HEALTH",
+          "showValue": "label",
+          "value": {
+            "section": "actor",
+            "path": "vitals.health.current",
+            "range": {
+              "min": 0,
+              "max": 100
+            },
+            "format": {
+              "decimals": 0,
+              "unit": "%"
+            }
+          },
+          "font": {
+            "size": 125
+          }
+        },
+        {
+          "id": "vital-11",
+          "kind": "vital",
+          "position": {
+            "x": 7,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "preset": "heart-rate",
+          "icon": {
+            "glyph": "pulse"
+          },
+          "value": {
+            "section": "actor",
+            "path": "vitals.heart_rate",
+            "format": {
+              "decimals": 0,
+              "unit": "bpm"
+            }
+          },
+          "cautionAbove": 150,
+          "warningAbove": 180,
+          "criticalAbove": 200
+        }
+      ],
+      "groups": [
+        {
+          "id": "group-6",
+          "position": {
+            "x": 7,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "frame": "chamfer"
+        },
+        {
+          "id": "group-7",
+          "position": {
+            "x": 3,
+            "y": 4,
+            "w": 5,
+            "h": 1
+          },
+          "titleUpper": true,
+          "titleColor": "var(--theme-text)",
+          "title": "SELF",
+          "style": {
+            "borderWidth": 2,
+            "background": "#00000000",
+            "border": "var(--theme-muted)"
+          },
+          "frame": "line",
+          "font": {
+            "size": 125
+          }
+        },
+        {
+          "id": "group-8",
+          "position": {
+            "x": 3,
+            "y": 5,
+            "w": 5,
+            "h": 1
+          },
+          "titleColor": "var(--theme-text)",
+          "titleUpper": true,
+          "title": "OUTSIDE",
+          "style": {
+            "border": "var(--theme-muted)",
+            "background": "#00000000",
+            "borderWidth": 2
+          },
+          "frame": "line",
+          "font": {
+            "size": 125
+          }
+        },
+        {
+          "id": "group-9",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "frame": "chamfer"
+        }
+      ]
+    },
+    {
+      "id": "page-1",
+      "name": "Flight",
+      "widgets": [
+        {
+          "id": "lit-key",
+          "kind": "lit-key",
+          "position": {
+            "x": 0,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "PWR",
+          "action": {
+            "kind": "scAction",
+            "action": "v_power_toggle"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.power.powerplants"
+              },
+              "op": "truthy"
+            }
+          },
+          "pendingTimeoutMs": 3000
+        },
+        {
+          "id": "lit-key-2",
+          "kind": "lit-key",
+          "position": {
+            "x": 1,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "THR",
+          "action": {
+            "kind": "scAction",
+            "action": "v_power_toggle_thrusters"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.power.engines"
+              },
+              "op": "truthy"
+            }
+          },
+          "pendingTimeoutMs": 3000
+        },
+        {
+          "id": "lit-key-3",
+          "kind": "lit-key",
+          "position": {
+            "x": 2,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "SHLD",
+          "action": {
+            "kind": "scAction",
+            "action": "v_power_toggle_shields"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.power.shield_generators"
+              },
+              "op": "truthy"
+            }
+          },
+          "pendingTimeoutMs": 500
+        },
+        {
+          "id": "lit-key-4",
+          "kind": "lit-key",
+          "position": {
+            "x": 3,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "WPN",
+          "action": {
+            "kind": "scAction",
+            "action": "v_power_toggle_weapons"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.power.weapons"
+              },
+              "op": "truthy"
+            }
+          },
+          "pendingTimeoutMs": 500
+        },
+        {
+          "id": "contract",
+          "kind": "contract",
+          "position": {
+            "x": 7,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "label": "CONTRACT",
+          "font": {
+            "size": 105
+          }
+        },
+        {
+          "id": "heading",
+          "kind": "heading",
+          "position": {
+            "x": 4,
+            "y": 1,
+            "w": 3,
+            "h": 1
+          },
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.heading",
+            "format": {
+              "decimals": 0
+            }
+          }
+        },
+        {
+          "id": "location",
+          "kind": "location",
+          "position": {
+            "x": 0,
+            "y": 4,
+            "w": 4,
+            "h": 1
+          },
+          "font": {
+            "size": 105
+          },
+          "align": "center"
+        },
+        {
+          "id": "lit-key-5",
+          "kind": "lit-key",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "label": "CPLD",
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.ifcs_coupled.enabled"
+              },
+              "op": "truthy"
+            }
+          },
+          "action": {
+            "kind": "scAction",
+            "action": "v_ifcs_vector_decoupling_toggle"
+          }
+        },
+        {
+          "id": "lit-key-6",
+          "kind": "lit-key",
+          "position": {
+            "x": 1,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "label": "SPD",
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.ifcs_speed_limiter.enabled"
+              },
+              "op": "truthy"
+            }
+          },
+          "sublabel": "LMT",
+          "action": {
+            "kind": "scAction",
+            "action": "v_ifcs_speed_limiter_toggle"
+          }
+        },
+        {
+          "id": "lit-key-7",
+          "kind": "lit-key",
+          "position": {
+            "x": 3,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "label": "GSAFE",
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.ifcs_g_safe.enabled"
+              },
+              "op": "truthy"
+            }
+          },
+          "action": {
+            "kind": "scAction",
+            "action": "v_ifcs_toggle_gforce_safety"
+          }
+        },
+        {
+          "id": "lit-key-8",
+          "kind": "lit-key",
+          "position": {
+            "x": 2,
+            "y": 0,
+            "w": 1,
+            "h": 1
+          },
+          "label": "ESP",
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.ifcs_esp.enabled"
+              },
+              "op": "truthy"
+            }
+          },
+          "action": {
+            "kind": "tap",
+            "keys": {
+              "modifiers": [],
+              "key": "semicolon"
+            }
+          }
+        },
+        {
+          "id": "lit-key-9",
+          "kind": "lit-key",
+          "position": {
+            "x": 0,
+            "y": 1,
+            "w": 1,
+            "h": 1
+          },
+          "label": "GEAR",
+          "action": {
+            "kind": "scAction",
+            "action": "v_toggle_landing_system"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.state.gear"
+              },
+              "op": "==",
+              "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+            }
+          },
+          "processing": {
+            "when": {
+              "any": [
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.gear"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING"
+                },
+                {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.flight.state.gear"
+                  },
+                  "op": "==",
+                  "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTING"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "lit-key-10",
+          "kind": "lit-key",
+          "position": {
+            "x": 1,
+            "y": 1,
+            "w": 1,
+            "h": 1
+          },
+          "label": "VTOL",
+          "action": {
+            "kind": "scAction",
+            "action": "v_vtol_toggle"
+          },
+          "pendingTimeoutMs": 2500,
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.state.vtol"
+              },
+              "op": "==",
+              "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+            }
+          }
+        },
+        {
+          "id": "lit-key-11",
+          "kind": "lit-key",
+          "position": {
+            "x": 2,
+            "y": 1,
+            "w": 1,
+            "h": 1
+          },
+          "label": "CYCLE",
+          "sublabel": "CNFG",
+          "pendingTimeoutMs": 2500,
+          "action": {
+            "kind": "scAction",
+            "action": "v_transform_cycle"
+          }
+        },
+        {
+          "id": "lit-key-12",
+          "kind": "lit-key",
+          "position": {
+            "x": 3,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "LIGHT",
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.lights_enabled"
+              },
+              "op": "truthy"
+            }
+          },
+          "action": {
+            "kind": "scAction",
+            "action": "v_lights"
+          }
+        },
+        {
+          "id": "lit-key-13",
+          "kind": "lit-key",
+          "position": {
+            "x": 1,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "OPEN",
+          "sublabel": "EXT",
+          "action": {
+            "kind": "scAction",
+            "action": "v_open_all_doors"
+          },
+          "pendingTimeoutMs": 5000
+        },
+        {
+          "id": "lit-key-14",
+          "kind": "lit-key",
+          "position": {
+            "x": 2,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "LAMP",
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.flight.settings.flight_light_amplification"
+              },
+              "op": "truthy"
+            }
+          },
+          "action": {
+            "kind": "scAction",
+            "action": "v_light_amplification_toggle"
+          }
+        },
+        {
+          "id": "lit-key-15",
+          "kind": "lit-key",
+          "position": {
+            "x": 0,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "CLOSE",
+          "sublabel": "EXT",
+          "action": {
+            "kind": "scAction",
+            "action": "v_close_all_doors"
+          },
+          "pendingTimeoutMs": 5000
+        },
+        {
+          "id": "lit-key-16",
+          "kind": "lit-key",
+          "position": {
+            "x": 3,
+            "y": 1,
+            "w": 1,
+            "h": 1
+          },
+          "label": "ENTER",
+          "sublabel": "TURRET",
+          "action": {
+            "kind": "scAction",
+            "action": "v_enter_remote_turret_1"
+          }
+        },
+        {
+          "id": "hud-tag",
+          "kind": "hud-tag",
+          "position": {
+            "x": 7,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "H2 FUEL",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.hydrogen_fuel",
+            "format": {
+              "scale": 100,
+              "decimals": 0,
+              "unit": "%"
+            }
+          },
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.power.engines"
+            },
+            "op": "truthy"
+          },
+          "color": "var(--theme-standby)",
+          "unlit": {
+            "color": "var(--theme-standby)"
+          },
+          "font": {
+            "size": 115
+          }
+        },
+        {
+          "id": "hud-tag-2",
+          "kind": "hud-tag",
+          "position": {
+            "x": 9,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "R-ALT",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.radar_altitude",
+            "format": {
+              "decimals": 0,
+              "showMax": 100000,
+              "unit": "m"
+            }
+          },
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.flight.instruments.radar_altitude"
+            },
+            "op": "<",
+            "value": 100000
+          },
+          "color": "var(--theme-standby)",
+          "unlit": {
+            "color": "var(--theme-muted)"
+          },
+          "font": {
+            "size": 115
+          }
+        },
+        {
+          "id": "hud-tag-3",
+          "kind": "hud-tag",
+          "position": {
+            "x": 10,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "VSI",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.vertical_speed_indicator",
+            "format": {
+              "decimals": 0,
+              "unit": "m/s",
+              "showAbsolute": true,
+              "showMin": 0.1
+            }
+          },
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.flight.instruments.radar_altitude"
+            },
+            "op": "<",
+            "value": 100000
+          },
+          "color": "var(--theme-standby)",
+          "unlit": {
+            "color": "var(--theme-muted)"
+          },
+          "font": {
+            "size": 115
+          }
+        },
+        {
+          "id": "hud-tag-4",
+          "kind": "hud-tag",
+          "position": {
+            "x": 8,
+            "y": 5,
+            "w": 1,
+            "h": 1
+          },
+          "label": "QT FUEL",
+          "value": {
+            "section": "vehicle",
+            "path": "state.flight.instruments.quantum_fuel",
+            "format": {
+              "scale": 100,
+              "decimals": 0,
+              "unit": "%"
+            }
+          },
+          "lit": {
+            "ref": {
+              "section": "vehicle",
+              "path": "state.power.engines"
+            },
+            "op": "truthy"
+          },
+          "unlit": {
+            "color": "var(--theme-standby)"
+          },
+          "color": "var(--theme-standby)",
+          "font": {
+            "size": 115
+          }
+        },
+        {
+          "id": "quantum",
+          "kind": "quantum",
+          "position": {
+            "x": 4,
+            "y": 4,
+            "w": 3,
+            "h": 2
+          },
+          "label": "QT",
+          "dimmedWhen": {
+            "not": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_NAVIGATION"
+            }
+          },
+          "font": {
+            "size": 105
+          }
+        },
+        {
+          "id": "shield",
+          "kind": "shield",
+          "position": {
+            "x": 4,
+            "y": 2,
+            "w": 3,
+            "h": 2
+          },
+          "icon": {
+            "glyph": "ship"
+          },
+          "level": {
+            "section": "vehicle",
+            "path": "state.shields.level",
+            "format": {
+              "decimals": 0,
+              "scale": 100,
+              "unit": "%"
+            }
+          },
+          "cautionBelow": 50,
+          "warningBelow": 25
+        },
+        {
+          "id": "ap-key",
+          "kind": "ap-key",
+          "position": {
+            "x": 7,
+            "y": 2,
+            "w": 1,
+            "h": 1
+          },
+          "label": "SCM",
+          "action": {
+            "kind": "scAction",
+            "action": "v_master_mode_set_scm"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_SCM"
+            }
+          }
+        },
+        {
+          "id": "ap-key-2",
+          "kind": "ap-key",
+          "position": {
+            "x": 7,
+            "y": 3,
+            "w": 1,
+            "h": 1
+          },
+          "label": "NAV",
+          "action": {
+            "kind": "scAction",
+            "action": "v_master_mode_set_nav"
+          },
+          "active": {
+            "when": {
+              "ref": {
+                "section": "vehicle",
+                "path": "state.master_mode.mode"
+              },
+              "op": "==",
+              "value": "VEHICLE_MASTER_MODE_NAVIGATION"
+            }
+          }
+        },
+        {
+          "id": "memo",
+          "kind": "memo",
+          "position": {
+            "x": 8,
+            "y": 2,
+            "w": 3,
+            "h": 2
+          },
+          "lines": [
+            {
+              "text": "MAIN POWER OFFLINE",
+              "color": "var(--theme-rejected)",
+              "when": {
+                "not": {
+                  "ref": {
+                    "section": "vehicle",
+                    "path": "state.power.powerplants"
+                  },
+                  "op": "truthy"
+                }
+              }
+            },
+            {
+              "text": "COOLER FAILURE",
+              "color": "var(--theme-rejected)",
+              "when": {
+                "all": [
+                  {
+                    "not": {
+                      "ref": {
+                        "section": "vehicle",
+                        "path": "state.power.coolers"
+                      },
+                      "op": "truthy"
+                    }
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.powerplants"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "CHECK COOLER",
+              "color": "var(--theme-processing)",
+              "when": {
+                "all": [
+                  {
+                    "not": {
+                      "ref": {
+                        "section": "vehicle",
+                        "path": "state.annunciators.cool"
+                      },
+                      "op": "==",
+                      "value": "ANNUNCIATOR_STATE_OFF"
+                    }
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.coolers"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "PARKING BRAKE ON",
+              "color": "var(--theme-processing)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.state.is_landed"
+                    },
+                    "op": "truthy"
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.powerplants"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "GEAR DOWN",
+              "color": "var(--theme-processing)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.state.gear"
+                    },
+                    "op": "==",
+                    "value": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"
+                  },
+                  {
+                    "not": {
+                      "ref": {
+                        "section": "vehicle",
+                        "path": "state.flight.state.is_landed"
+                      },
+                      "op": "truthy"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "text": "ENGINES ARMED",
+              "color": "var(--theme-processing)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.state.is_landed"
+                    },
+                    "op": "truthy"
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.engines"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "H2 FUEL LOW",
+              "color": "var(--theme-rejected)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.instruments.hydrogen_fuel"
+                    },
+                    "op": "<",
+                    "value": 0.25
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.engines"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "QUANTUM FUEL LOW",
+              "color": "var(--theme-rejected)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.instruments.quantum_fuel"
+                    },
+                    "op": "<",
+                    "value": 0.25
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.engines"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "H2 FUEL LOW",
+              "color": "var(--theme-processing)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.instruments.hydrogen_fuel"
+                    },
+                    "op": "<",
+                    "value": 0.5
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.instruments.hydrogen_fuel"
+                    },
+                    "op": ">=",
+                    "value": 0.25
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.engines"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "QUANTUM FUEL LOW",
+              "color": "var(--theme-processing)",
+              "when": {
+                "all": [
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.instruments.quantum_fuel"
+                    },
+                    "op": "<",
+                    "value": 0.5
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.flight.instruments.quantum_fuel"
+                    },
+                    "op": ">=",
+                    "value": 0.25
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.engines"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "LIFE SUPPORT OFFLINE",
+              "color": "var(--theme-rejected)",
+              "when": {
+                "all": [
+                  {
+                    "not": {
+                      "ref": {
+                        "section": "vehicle",
+                        "path": "state.power.life_support"
+                      },
+                      "op": "truthy"
+                    }
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.powerplants"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            },
+            {
+              "text": "RADAR OFFLINE",
+              "color": "var(--theme-rejected)",
+              "when": {
+                "all": [
+                  {
+                    "not": {
+                      "ref": {
+                        "section": "vehicle",
+                        "path": "state.power.sensors"
+                      },
+                      "op": "truthy"
+                    }
+                  },
+                  {
+                    "ref": {
+                      "section": "vehicle",
+                      "path": "state.power.powerplants"
+                    },
+                    "op": "truthy"
+                  }
+                ]
+              }
+            }
+          ],
+          "valign": "top",
+          "font": {
+            "size": 120
+          }
+        },
+        {
+          "id": "label",
+          "kind": "label",
+          "position": {
+            "x": 4,
+            "y": 0,
+            "w": 3,
+            "h": 1
+          },
+          "text": "{vehicle.state.name}",
+          "wrap": true,
+          "font": {
+            "size": 200
+          }
+        }
+      ],
+      "groups": [
+        {
+          "id": "group",
+          "position": {
+            "x": 0,
+            "y": 5,
+            "w": 4,
+            "h": 1
+          },
+          "frame": "line",
+          "style": {
+            "borderWidth": 2,
+            "border": "var(--theme-muted)"
+          },
+          "title": "POWER",
+          "font": {
+            "size": 120
+          },
+          "titleColor": "var(--theme-text)"
+        },
+        {
+          "id": "group-2",
+          "position": {
+            "x": 7,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "frame": "chamfer"
+        },
+        {
+          "id": "group-3",
+          "position": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "evenGaps": true,
+          "title": "CONTROLS",
+          "style": {
+            "background": "#ff000000",
+            "border": "var(--theme-muted)",
+            "borderWidth": 2
+          },
+          "frame": "line",
+          "font": {
+            "size": 120
+          },
+          "titleColor": "var(--theme-text)"
+        },
+        {
+          "id": "group-4",
+          "position": {
+            "x": 7,
+            "y": 5,
+            "w": 4,
+            "h": 1
+          },
+          "title": "READOUTS",
+          "style": {
+            "borderWidth": 2,
+            "background": "#00000000",
+            "border": "var(--theme-muted)"
+          },
+          "frame": "line",
+          "font": {
+            "size": 120
+          },
+          "titleColor": "var(--theme-text)"
+        },
+        {
+          "id": "group-5",
+          "position": {
+            "x": 7,
+            "y": 2,
+            "w": 1,
+            "h": 2
+          },
+          "frame": "hazard"
+        }
+      ]
+    }
+  ],
+  "themeFromVehicle": true,
+  "squareCells": true
+}

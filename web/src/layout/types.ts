@@ -151,9 +151,9 @@ export interface TouchButton extends WidgetBase, Texted, Control, InGameState {
   label: string;
   sublabel?: string;
   icon?: IconRef;
-  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when on. */
+  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when held or on. */
   color?: string;
-  /** The frame while held. Default: `color`. */
+  /** The frame while held. Default: as when on. */
   pressedColor?: string;
   active?: ToggleState;
   processing?: ToggleState;
@@ -166,7 +166,7 @@ export interface LitKey extends WidgetBase, Texted, Control, InGameState, Steady
   sublabel?: string;
   /** The legend glows in the state's color instead of being painted white. */
   litLegend?: boolean;
-  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when on. */
+  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when held or on. */
   color?: string;
   active?: ToggleState;
   processing?: ToggleState;
@@ -507,6 +507,8 @@ export interface Location extends WidgetBase, Texted {
   kind: "location";
   /** `place` (default): the innermost place shown large, under the ones around it; `tree`: a line for each, indented. */
   look?: "place" | "tree";
+  /** Where its lines go; a tree moves as a whole. Default left. */
+  align?: TextAlign;
   /** The star system: the first name the game sends. Default on; stored only as `false`. */
   showSystem?: boolean;
   /** Every name between the first and the last. Default on; stored only as `false`. */

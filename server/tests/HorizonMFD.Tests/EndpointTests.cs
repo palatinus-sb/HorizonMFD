@@ -79,7 +79,7 @@ public sealed class EndpointTests : IAsyncLifetime
 
     [Theory]
     [InlineData("/layouts")]
-    [InlineData("/layouts/sample-cockpit")]
+    [InlineData("/layouts/any")]
     [InlineData("/images")]
     [InlineData("/setup/checks")]
     [InlineData("/input/keys")]
