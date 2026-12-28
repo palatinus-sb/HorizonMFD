@@ -151,9 +151,11 @@ export function defineKind<W extends Widget, R extends Resolved>(def: KindDef<W,
   return def;
 }
 
-/** A button's colors, idle and while processing, when the widget doesn't set them. */
+/** The colors a widget that doesn't set its own draws with: a button at rest, on and processing, and what is only good to know. */
 export const STANDBY = themeRef("standby");
+export const ACTIVE = themeRef("active");
 export const PROCESSING = themeRef("processing");
+export const INFO = themeRef("info");
 
 /** The states a button with an in-game state previews in the editor. */
 export const CONTROL_STATES: readonly WidgetState[] = ["idle", "pressed", "active", "processing"];

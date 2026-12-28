@@ -1,11 +1,10 @@
 import styled from "@emotion/styled";
 import { iconImages } from "../layout/icons";
 import { severityOf, type Severity } from "../layout/severity";
-import { themeRef } from "../layout/theme";
 import type { Shield, ValueRef } from "../layout/types";
 import { readValue, toNumber, type ValueContext } from "../layout/values";
 import { SEVERITY_DEFAULTS, upgradeGlyph } from "./indicator";
-import { base, defineKind, type RendererProps, type Resolved } from "./kind";
+import { base, defineKind, INFO, type RendererProps, type Resolved } from "./kind";
 import { Art, fitPx, fitText } from "./parts";
 import { Rings, splitRing } from "./ring";
 import { useThrottled } from "./useThrottled";
@@ -109,7 +108,7 @@ function ShieldView({ widget, resolved }: RendererProps<Shield, ShieldResolved>)
 function faceColor(w: Shield, severity: Severity): string {
   if (severity === "warning" || severity === "critical") return w.warningColor ?? SEVERITY_DEFAULTS.warning;
   if (severity === "caution") return w.cautionColor ?? SEVERITY_DEFAULTS.caution;
-  return w.color ?? themeRef("standby");
+  return w.color ?? INFO;
 }
 
 /** Each face the game sends: its strength, 0–1 of the range, and how bad that is. Without any, NO_FACES empty ones. */
@@ -144,7 +143,7 @@ export const shieldKind = defineKind<Shield, ShieldResolved>({
     const faces = resolveFaces(w, ctx);
     const level = boundValue(w.level, ctx);
     return {
-      ...base("idle", o, { color: w.color ?? themeRef("standby") }),
+      ...base("idle", o, { color: w.color ?? INFO }),
       faces,
       level: level?.text,
       missing: faces.every((f) => f.fraction === undefined),

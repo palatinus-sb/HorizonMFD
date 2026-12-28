@@ -5,7 +5,7 @@ import { renderTemplate } from "../layout/template";
 import type { ApKey, LitKey, ToggleState, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { apKeyVariants, litKeyVariants } from "./gameActionPresets";
-import { base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
+import { ACTIVE, base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
 // The physical cockpit keys: a square key in a bezel,
@@ -137,7 +137,7 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const { state, look } = keyState(w, ctx, o);
-    const color = look?.color ?? (state === "processing" ? PROCESSING : (w.color ?? STANDBY));
+    const color = look?.color ?? (state === "processing" ? PROCESSING : (w.color ?? (state === "active" ? ACTIVE : STANDBY)));
     return { ...base(state, o, { color, animation: look?.animation ?? "none" }), ...keyText(w, look, ctx), litLegend: w.litLegend ?? false };
   },
   Renderer: LitKeyView,
@@ -228,7 +228,7 @@ export const apKeyKind = defineKind<ApKey, KeyResolved>({
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const { state, look } = keyState(w, ctx, o);
-    const color = look?.color ?? (state === "processing" ? PROCESSING : (w.color ?? STANDBY));
+    const color = look?.color ?? (state === "processing" ? PROCESSING : (w.color ?? ACTIVE));
     return { ...base(state, o, { color, animation: look?.animation ?? "none" }), ...keyText(w, look, ctx) };
   },
   Renderer: ApKeyView,

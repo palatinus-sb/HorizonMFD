@@ -4,7 +4,7 @@ import { renderTemplate } from "../layout/template";
 import type { TouchButton } from "../layout/types";
 import { Body, Icon, Main, Sub } from "./parts";
 import { touchVariants } from "./gameActionPresets";
-import { base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
+import { ACTIVE, base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
 
 // The touchscreen button: a rounded, unfilled box with a tinted frame. Held, active and
 // processing light the frame and a second line just inside it, in the state's color.
@@ -74,7 +74,7 @@ export const touchButtonKind = defineKind<TouchButton, TouchResolved>({
     const state = controlState(w.processing?.when, w.active?.when, ctx, o);
     const look = state === "active" ? w.active : state === "processing" ? w.processing : undefined;
     const standby = w.color ?? STANDBY;
-    const color = look?.color ?? (state === "processing" ? PROCESSING : state === "pressed" ? (w.pressedColor ?? standby) : standby);
+    const color = look?.color ?? (state === "processing" ? PROCESSING : state === "pressed" ? (w.pressedColor ?? standby) : state === "active" ? (w.color ?? ACTIVE) : standby);
     const label = look?.label ?? w.label;
     const sublabel = look?.sublabel ?? w.sublabel;
     return {

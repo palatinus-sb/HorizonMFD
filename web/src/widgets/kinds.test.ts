@@ -172,7 +172,7 @@ describe("split-legend pushbuttons", () => {
   it("light each legend on its own: the lower one can shine while the upper one blinks", () => {
     const spooling = resolve(qt, vehicle({ qt: "SPOOLING" }));
     expect(spooling.top).toEqual({ text: "FAULT", color: themeRef("processing"), lit: true, blink: true });
-    expect(spooling.bottom).toEqual({ text: "ON", color: themeRef("standby"), lit: true, blink: false });
+    expect(spooling.bottom).toEqual({ text: "ON", color: themeRef("active"), lit: true, blink: false });
     const off = resolve(qt, vehicle({ qt: "OFF" }));
     expect(off.top.lit).toBe(false);
     expect(off.bottom.lit).toBe(false);
@@ -412,9 +412,22 @@ describe("physical keys", () => {
     expect(resolve(shields, vehicle({ shields: "DOWN" }), { pending }).state).toBe("processing");
   });
 
-  it("light the autopilot key in the theme's standby color by default, like the other keys", () => {
+  it("turn from the theme's standby to its active color when on, unless they have their own", () => {
+    const on = vehicle({ s: "ON" });
+    const active = { when: is("s", "ON") };
+    for (const kind of ["touch-button", "lit-key"] as const) {
+      const key = { id: "k", kind, position, label: "K", active } as TouchButton | LitKey;
+      expect(resolve(key, vehicle({})).color, kind).toBe(themeRef("standby"));
+      expect(resolve(key, on), kind).toMatchObject({ state: "active", color: themeRef("active") });
+      expect(resolve({ ...key, color: "#123" }, on).color, kind).toBe("#123");
+      expect(resolve({ ...key, color: "#123", active: { ...active, color: "#456" } }, on).color, kind).toBe("#456");
+      expect(resolve(key, on, { pressed: true }).color, kind).toBe(themeRef("standby"));
+    }
+  });
+
+  it("light the autopilot key in the theme's active color by default", () => {
     const cmd: ApKey = { id: "a", kind: "ap-key", position, label: "CMD", active: { when: is("ap", "ON") } };
-    expect(resolve(cmd, vehicle({ ap: "ON" }))).toMatchObject({ state: "active", color: themeRef("standby"), label: "CMD" });
+    expect(resolve(cmd, vehicle({ ap: "ON" }))).toMatchObject({ state: "active", color: themeRef("active"), label: "CMD" });
     expect(resolve({ ...cmd, color: "#fff" }, vehicle({ ap: "ON" })).color).toBe("#fff");
   });
 });
@@ -433,7 +446,7 @@ describe("rocker switches", () => {
   it("resolve each switch on its own; the widget reports the busiest one", () => {
     const r = resolve(rocker, vehicle({ eng: "ON", sens: "BOOT" }));
     expect(r.switches.map((s: { state: string }) => s.state)).toEqual(["active", "processing"]);
-    expect(r.switches[0]).toMatchObject({ label: "ENG", color: themeRef("standby"), armed: false });
+    expect(r.switches[0]).toMatchObject({ label: "ENG", color: themeRef("active"), armed: false });
     expect(r.switches[1]).toMatchObject({ color: themeRef("processing"), armed: true });
     expect(r.state).toBe("processing");
   });

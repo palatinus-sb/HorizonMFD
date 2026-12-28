@@ -21,7 +21,7 @@ function ShieldLook({ widget, theme, onPatch }: EditorProps<Shield>) {
       </PanelSection>
       <PanelSection>
         <h3>Colors</h3>
-        <ColorRow label="Strong" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={themeRef("standby")} />
+        <ColorRow label="Strong" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Info" defaultColor={themeRef("info")} />
         <ColorRow label="Caution" value={widget.cautionColor} onChange={(cautionColor) => onPatch({ cautionColor }, "cautionColor")} theme={theme} defaultLabel="Processing" defaultColor={SEVERITY_DEFAULTS.caution} />
         <ColorRow label="Warning" value={widget.warningColor} onChange={(warningColor) => onPatch({ warningColor }, "warningColor")} theme={theme} defaultLabel="Not sent" defaultColor={SEVERITY_DEFAULTS.warning} />
       </PanelSection>

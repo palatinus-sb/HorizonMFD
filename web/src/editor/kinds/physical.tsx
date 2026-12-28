@@ -1,5 +1,5 @@
 import type { ApKey, LitKey } from "../../layout/types";
-import { PROCESSING, STANDBY } from "../../widgets/kind";
+import { ACTIVE, PROCESSING, STANDBY } from "../../widgets/kind";
 import { CheckField, Hint, PanelSection, Row, SelectField, type Option } from "../controls";
 import { ColorRow, PendingField, StateConditionSection, StateLookSection, SteadyField, TemplateHint, TemplateRow } from "../fields";
 import type { EditorProps, KindForm } from "./form";
@@ -64,7 +64,7 @@ function LitKeyLook(props: EditorProps<LitKey>) {
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
         <Hint>The frame is dim in standby and glows while held, active or processing.</Hint>
       </PanelSection>
-      <KeyStateLooks {...props} activeDefault={{ label: "As the frame", color: widget.color ?? STANDBY }} />
+      <KeyStateLooks {...props} activeDefault={{ label: widget.color ? "As the frame" : "Active", color: widget.color ?? ACTIVE }} />
     </>
   );
 }
@@ -83,10 +83,10 @@ function ApKeyLook(props: EditorProps<ApKey>) {
         <TemplateRow label="Legend" value={widget.label} onChange={(label) => onPatch({ label: label ?? "" }, "label")} placeholder="e.g. CMD" ctx={ctx} maxLength={8} />
         <TemplateHint />
         <Row label="Light">{(id) => <SelectField id={id} value={widget.light ?? "checker"} options={LIGHTS} onChange={(light) => onPatch({ light: light === "checker" ? undefined : light }, "light")} />}</Row>
-        <ColorRow label="Light color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
+        <ColorRow label="Light color" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={ACTIVE} />
         <Hint>The light is dark until the key is active; give it an Active condition in the Data tab.</Hint>
       </PanelSection>
-      <KeyStateLooks {...props} activeDefault={{ label: "As the light", color: widget.color ?? STANDBY }} />
+      <KeyStateLooks {...props} activeDefault={{ label: "As the light", color: widget.color ?? ACTIVE }} />
     </>
   );
 }

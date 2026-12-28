@@ -2,16 +2,15 @@ import { keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
 import { renderTemplate } from "../layout/template";
-import { themeRef } from "../layout/theme";
 import type { Condition, Legend, SplitButton } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { base, defineKind, litBy, PUSH_STATES, signatureOf, type PendingPress, type RendererProps, type Resolved } from "./kind";
+import { ACTIVE, base, defineKind, litBy, PROCESSING, PUSH_STATES, signatureOf, type PendingPress, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
 // The split-legend pushbutton, after the airliner overhead panel: the physical keys' bezel around a
 // dark lens with two legends that light on their own. Held, the key sinks and the lens dims.
 
-export const LEGEND_DEFAULTS = { top: themeRef("processing"), bottom: themeRef("standby") } as const;
+export const LEGEND_DEFAULTS = { top: PROCESSING, bottom: ACTIVE } as const;
 
 export interface LegendShown {
   text: string;

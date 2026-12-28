@@ -1244,7 +1244,7 @@
           },
           "valueInside": true,
           "sublabel": "CRIME",
-          "color": "var(--theme-standby)",
+          "color": "var(--theme-info)",
           "cautionAbove": 0,
           "warningAbove": 2
         }
