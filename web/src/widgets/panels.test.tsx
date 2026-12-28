@@ -65,8 +65,8 @@ describe("the location", () => {
   const location = (extra: Partial<Location> = {}): Location => ({ id: "l", kind: "location", position, ...extra });
 
   it("shows the place under the ones around it, or as a tree", () => {
-    expect(textOf(location(), ctx)?.replaceAll("\u200e", "")).toBe("Stanton › CrusaderOrisonJURISDICTIONUEEARMISTICE ZONE");
-    expect(textOf(location({ look: "tree" }), ctx)).toBe("Stanton└ Crusader└ OrisonJURISDICTIONUEEARMISTICE ZONE");
+    expect(textOf(location(), ctx)?.replaceAll("\u200e", "")).toBe("Stanton › CrusaderOrisonJURISDICTIONUEEARMISTICE");
+    expect(textOf(location({ look: "tree" }), ctx)).toBe("Stanton└ Crusader└ OrisonJURISDICTIONUEEARMISTICE");
   });
 
   it("shows only the lines it's told to, in both looks", () => {
@@ -81,7 +81,7 @@ describe("the location", () => {
 
   it("has no place line without any, and shows — when the place isn't known", () => {
     const none = { showSystem: false, showBetween: false, showPlace: false };
-    for (const look of ["place", "tree"] as const) expect(textOf(location({ ...none, look }), ctx)).toBe("JURISDICTIONUEEARMISTICE ZONE");
+    for (const look of ["place", "tree"] as const) expect(textOf(location({ ...none, look }), ctx)).toBe("JURISDICTIONUEEARMISTICE");
     expect(textOf(location(none), ctxWith({}))).toBe("");
     expect(textOf(location(), ctxWith({}))).toBe("—");
     expect(textOf(location({ look: "tree" }), ctxWith({}))).toBe("—");
@@ -93,7 +93,7 @@ describe("the location", () => {
       const place = render(view(location({ align }), ctx));
       expect(place.getByText("Orison").style.textAlign).toBe(align);
       expect(place.getByText(/Stanton › Crusader/).style.textAlign).toBe(align);
-      expect(place.getByText("ARMISTICE ZONE").parentElement!.style.justifyContent).toBe(flex[align]);
+      expect(place.getByText("ARMISTICE").parentElement!.style.justifyContent).toBe(flex[align]);
       cleanup();
       const tree = render(view(location({ align, look: "tree" }), ctx));
       expect(tree.getByText("Stanton").parentElement!.style.alignSelf).toBe(flex[align]);
@@ -105,10 +105,10 @@ describe("the location", () => {
 
   it("has the armistice badge in the jurisdiction's row, or alone", () => {
     render(view(location(), ctx));
-    expect(screen.getByText("ARMISTICE ZONE").parentElement!.textContent).toBe("JURISDICTIONUEEARMISTICE ZONE");
+    expect(screen.getByText("ARMISTICE").parentElement!.textContent).toBe("JURISDICTIONUEEARMISTICE");
     cleanup();
     render(view(location({ showJurisdiction: false }), ctx));
-    expect(screen.getByText("ARMISTICE ZONE").parentElement!.textContent).toBe("ARMISTICE ZONE");
+    expect(screen.getByText("ARMISTICE").parentElement!.textContent).toBe("ARMISTICE");
   });
 });
 

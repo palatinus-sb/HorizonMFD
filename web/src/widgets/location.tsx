@@ -168,7 +168,7 @@ function LocationView({ widget, resolved }: RendererProps<Location, LocationReso
               <Law>{law}</Law>
             </Jurisdiction>
           )}
-          {badge && <Badge style={{ color: resolved.armisticeColor }}>ARMISTICE ZONE</Badge>}
+          {badge && <Badge style={{ color: resolved.armisticeColor }}>ARMISTICE</Badge>}
         </Zone>
       )}
     </Lines>
