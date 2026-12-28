@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import actions from "../../../server/src/HorizonMFD.Core/Input/game-actions.json";
-import { actionGroups, matchesSearch, withAction, withOffAction } from "./GameActionFields";
+import { ActionSelect, actionGroups, findActions, withAction, withOffAction } from "./GameActionFields";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it("groups the game's actions, flight first and emotes last", () => {
   const groups = actionGroups(actions);
@@ -10,11 +17,46 @@ it("groups the game's actions, flight first and emotes last", () => {
   expect(groups.flatMap((g) => g.options)).toHaveLength(actions.length);
 });
 
-it("finds an action by words of its label or its name", () => {
-  const gear = { value: "v_toggle_landing_system", label: "Toggle landing system" };
-  expect(matchesSearch("landing togg", gear)).toBe(true);
-  expect(matchesSearch("v_toggle", gear)).toBe(true);
-  expect(matchesSearch("vtol", gear)).toBe(false);
+it("finds actions by label first, and by the game's name or the category after those", () => {
+  const groups = actionGroups(actions);
+  const light = findActions(groups, "light");
+  // Flight matches too, inside a word: after the lights, and without the rest of its category.
+  expect(light.byLabel[0].label).toMatch(/^Light/);
+  expect(light.byLabel.map((o) => o.label)).toContain("Toggle flashlight");
+  expect([...light.byLabel, ...light.others].every((o) => o.label.toLowerCase().includes("light"))).toBe(true);
+  expect(light.byLabel.find((o) => o.value === "v_lights")?.note).toBe("Lights");
+
+  const named = findActions(groups, "v_toggle_landing");
+  expect(named.byLabel).toEqual([]);
+  expect(named.others.map((o) => o.note)).toEqual(["Flight · v_toggle_landing_system"]);
+});
+
+/** What's listed in the open picker, headings too. */
+const listed = () => [...document.querySelectorAll(".ant-select-item")].map((item) => item.textContent);
+
+it("lists other matches under a separator while searching, and the categories again after", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener: () => undefined, removeEventListener: () => undefined, addListener: () => undefined, removeListener: () => undefined }));
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ source: "bundled", actions: [
+    { name: "v_lights", category: "lights_controller", holdable: false },
+    { name: "v_flightready", category: "spaceship_movement", holdable: false },
+    { name: "v_eject", category: "spaceship_movement", holdable: false },
+    { name: "flight_recorder", category: "player", holdable: false },
+  ] })));
+  const all = ["Flight", "Eject", "Flightready", "Lights", "Lights", "Player", "Flight recorder"];
+  const onChange = vi.fn();
+  render(<ActionSelect id="does" value="v_eject" onChange={onChange} />);
+  const box = screen.getByRole("combobox");
+  await userEvent.click(box);
+  await waitFor(() => expect(listed()).toEqual(all));
+  await userEvent.type(box, "flight");
+  expect(listed()).toEqual(["FlightreadyFlight", "Flight recorderPlayer", "Other matches", "EjectFlight · v_eject"]);
+  // The best match is the highlighted one, though another's game name starts with the search.
+  expect(document.querySelector(".ant-select-item-option-active")?.textContent).toBe("FlightreadyFlight");
+  await userEvent.click(screen.getByText("Flightready"));
+  expect(onChange).toHaveBeenCalledWith("v_flightready", false);
+  await userEvent.click(box);
+  await waitFor(() => expect(listed()).toEqual(all));
 });
 
 it("sets and clears the action for while it's on", () => {

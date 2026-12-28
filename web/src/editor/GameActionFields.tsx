@@ -1,4 +1,6 @@
-import { Select } from "antd";
+import styled from "@emotion/styled";
+import { Select, type RefSelectProps } from "antd";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { actionLabel, categoryLabel, categoryOrder, CONFIRM_DEFAULT_MS, defaultConfirm, gameActionsOf, isRiskyAction, type GameAction } from "../layout/gameAction";
 import { evaluate } from "../layout/conditions";
 import type { ActionConfirm, Condition, InputAction } from "../layout/types";
@@ -6,6 +8,7 @@ import type { ValueContext } from "../layout/values";
 import { LIMITS } from "./actions";
 import { ConditionEditor } from "./ConditionEditor";
 import { Hint, NumberField, Row, SelectField, type Option } from "./controls";
+import { searchItems } from "./search";
 import { useGameActions, type GameActionInfo } from "./useServerData";
 
 // A button's Star Citizen action: which one, another for while its function is on, how long the game
@@ -22,9 +25,30 @@ const CONFIRM_CHOICES: Option<ActionConfirm["mode"] | "none">[] = [
   { value: "tap", label: "Tap a second time" },
 ];
 
+/** The heading over what a search found by more than the label, with a line above it. */
+const Separator = styled.div`
+  padding-top: 6px;
+  border-top: 1px solid var(--ant-color-split);
+`;
+
+/** A search result: the label, and what else tells it apart. */
+const Result = styled.span`
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+
+  & > small {
+    color: var(--ant-color-text-tertiary);
+    font-size: 11px;
+  }
+`;
+
 interface ActionOption {
   value: string;
   label: string;
+  /** Beside the label in search results, where the category headings are gone. */
+  note?: string;
 }
 
 interface ActionGroup {
@@ -45,10 +69,32 @@ export function actionGroups(actions: readonly GameActionInfo[]): ActionGroup[] 
     .map(([category, options]) => ({ label: categoryLabel(category), options: options.sort((a, b) => a.label.localeCompare(b.label)) }));
 }
 
-/** Whether an action (or a whole category) matches a search: each word is in its label or name. */
-export function matchesSearch(search: string, option: { label?: unknown; value?: unknown } | undefined): boolean {
-  const text = `${String(option?.label ?? "")} ${String(option?.value ?? "")}`.toLowerCase();
-  return search.toLowerCase().split(/\s+/).every((word) => text.includes(word));
+/** The actions a search finds: by label with their category, and by the game's name or the category with that name. */
+export function findActions(groups: readonly ActionGroup[], search: string): { byLabel: ActionOption[]; others: ActionOption[] } {
+  const all = groups.flatMap(({ label: group, options }) => options.map((option) => ({ ...option, group })));
+  const { byLabel, others } = searchItems(all, search, ({ label, value, group }) => ({ label, keywords: value, group }));
+  return {
+    byLabel: byLabel.map(({ group, ...option }) => ({ ...option, note: group })),
+    others: others.map(({ group, ...option }) => ({ ...option, note: `${group} · ${option.value}` })),
+  };
+}
+
+/** What the picker lists: the categories, or a search's results with the label matches first. */
+function actionOptions(groups: ActionGroup[], search: string) {
+  if (search.trim() === "") return groups;
+  const { byLabel, others } = findActions(groups, search);
+  if (byLabel.length === 0 || others.length === 0) return [...byLabel, ...others];
+  return [...byLabel, { label: <Separator>Other matches</Separator>, options: others }];
+}
+
+function renderOption({ data }: { data: { label?: ReactNode; note?: string } }) {
+  if (!data.note) return data.label;
+  return (
+    <Result>
+      {data.label}
+      <small>{data.note}</small>
+    </Result>
+  );
 }
 
 /** The action with another one chosen: what only fitted the previous one goes, and one that can't be undone asks to be confirmed. */
@@ -78,21 +124,42 @@ interface ActionSelectProps {
   onChange: (name: string, holdable: boolean) => void;
 }
 
+/**
+ * The select's value during a search. With an action chosen, it would highlight the first result whose
+ * game name starts with the search instead of the best one. It takes only an empty list for no value:
+ * undefined keeps the last one, and null counts as one.
+ */
+const NO_VALUE = [] as unknown as string;
+
 /** One of the game's actions, by searching. */
 export function ActionSelect({ id, value, onChange }: ActionSelectProps) {
   const { data, error } = useGameActions();
+  const [search, setSearch] = useState("");
+  const select = useRef<RefSelectProps>(null);
+  // The list opens scrolled to the chosen action, and would stay there with the best matches out of sight.
+  useEffect(() => {
+    if (search) select.current?.scrollTo({ index: 0, align: "top" });
+  }, [search]);
   const actions = data?.actions ?? [];
   const groups = actionGroups(actions);
   const known = value === "" || actions.some((a) => a.name === value);
+  const options = actionOptions(groups, search);
+  // The select clears its own search text when it closes, without onSearch.
+  const onOpenChange = (open: boolean) => {
+    if (!open) setSearch("");
+  };
   const onPick = (name: string) => onChange(name, actions.some((a) => a.name === name && a.holdable));
   return (
     <Select<string>
+      ref={select}
       id={id}
-      value={value || undefined}
+      value={search ? NO_VALUE : value || undefined}
       placeholder={data || error ? "Search the game's actions…" : "Loading the game's actions…"}
-      options={known ? groups : [{ value, label: actionLabel(value) }, ...groups]}
+      options={known || search ? options : [{ value, label: actionLabel(value) }, ...options]}
+      optionRender={renderOption}
       onChange={onPick}
-      showSearch={{ filterOption: matchesSearch }}
+      onOpenChange={onOpenChange}
+      showSearch={{ filterOption: false, onSearch: setSearch }}
       popupMatchSelectWidth={false}
       style={{ width: "100%", minWidth: 0 }}
     />

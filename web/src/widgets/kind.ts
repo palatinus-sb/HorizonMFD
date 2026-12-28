@@ -84,6 +84,8 @@ export interface KindVariant<W extends Widget> {
   hint?: string;
   /** The heading it is listed under in the picker; variants of a group follow each other. */
   group?: string;
+  /** Other text a search finds it by, e.g. the game's name for its action. */
+  keywords?: string;
   create(): WidgetOwn<W>;
 }
 
