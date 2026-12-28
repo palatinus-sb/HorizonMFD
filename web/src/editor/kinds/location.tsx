@@ -25,7 +25,7 @@ function LocationLook({ widget, theme, onPatch }: EditorProps<Location>) {
       <PanelSection>
         <h3>Colors</h3>
         <ColorRow label="Place" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Text" defaultColor={themeRef("text")} />
-        <ColorRow label="Armistice" value={widget.armisticeColor} onChange={(armisticeColor) => onPatch({ armisticeColor }, "armisticeColor")} theme={theme} defaultLabel="Standby" defaultColor={DEFAULT_ARMISTICE} />
+        <ColorRow label="Armistice" value={widget.armisticeColor} onChange={(armisticeColor) => onPatch({ armisticeColor }, "armisticeColor")} theme={theme} defaultLabel="Info" defaultColor={DEFAULT_ARMISTICE} />
       </PanelSection>
     </>
   );

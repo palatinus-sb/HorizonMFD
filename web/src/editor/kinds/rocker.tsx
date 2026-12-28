@@ -1,5 +1,5 @@
 import type { Rocker, RockerSwitch } from "../../layout/types";
-import { PROCESSING, STANDBY } from "../../widgets/kind";
+import { ACTIVE, PROCESSING, STANDBY } from "../../widgets/kind";
 import { ActionPanel } from "../ActionPanel";
 import { CheckField, PanelSection, Row, SelectField, type Option } from "../controls";
 import { AlignRow, ColorRow, PendingField, StateConditionSection, StateLookSection, SteadyField, TemplateRow } from "../fields";
@@ -28,7 +28,7 @@ function RockerLook({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
         <Row label="Switches">{(id) => <SelectField id={id} value={String(count) as "1" | "2"} options={COUNTS} onChange={onCount} />}</Row>
         {count === 1 && <AlignRow value={widget.align} fallback="center" onChange={(align) => onPatch({ align }, "align")} />}
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
-        <ColorRow label="On" value={widget.onColor} onChange={(onColor) => onPatch({ onColor }, "onColor")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
+        <ColorRow label="On" value={widget.onColor} onChange={(onColor) => onPatch({ onColor }, "onColor")} theme={theme} defaultLabel="Active" defaultColor={ACTIVE} />
       </PanelSection>
       {widget.switches.map((s, i) => {
         const name = switchName(i, count);
@@ -45,7 +45,7 @@ function RockerLook({ widget, ctx, theme, onPatch }: EditorProps<Rocker>) {
               name="active"
               state={s.active}
               defaultLabel="On"
-              defaultColor={widget.onColor ?? STANDBY}
+              defaultColor={widget.onColor ?? ACTIVE}
               ctx={ctx}
               theme={theme}
               onChange={(active, field) => set({ active }, `active.${field}`)}

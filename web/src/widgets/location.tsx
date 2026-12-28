@@ -13,7 +13,7 @@ import { useLineRoom } from "./useLineRoom";
 
 const SOURCE: ValueRef = { section: "actor", path: "state.location" };
 
-export const DEFAULT_ARMISTICE = themeRef("standby");
+export const DEFAULT_ARMISTICE = themeRef("info");
 
 /** What the editor's preview shows for each state. */
 const PREVIEW: Partial<Record<WidgetState, LocationReading>> = {

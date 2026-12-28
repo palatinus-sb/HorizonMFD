@@ -191,6 +191,7 @@ function variants<W extends TouchButton | Toggle | LitKey | ApKey | Rocker>(blan
       label: preset.label,
       hint: preset.on ? "Shows its state" : undefined,
       group: preset.group,
+      keywords: `${preset.text} ${preset.action}`,
       create: () => structuredClone(make(preset)),
     })),
   ];

@@ -44,9 +44,9 @@ function QuantumLook({ widget, ctx, theme, onPatch }: EditorProps<QuantumTravel>
       </PanelSection>
       <PanelSection>
         <h3>Colors</h3>
-        <ColorRow label="Spooling / calibrating" value={widget.alignColor} onChange={(alignColor) => onPatch({ alignColor }, "alignColor")} theme={theme} defaultLabel="Standby" defaultColor={themeRef("standby")} />
+        <ColorRow label="Spooling / calibrating" value={widget.alignColor} onChange={(alignColor) => onPatch({ alignColor }, "alignColor")} theme={theme} defaultLabel="Info" defaultColor={themeRef("info")} />
         <ColorRow label="Ready" value={widget.readyColor} onChange={(readyColor) => onPatch({ readyColor }, "readyColor")} theme={theme} defaultLabel="Available" defaultColor={themeRef("success")} />
-        <ColorRow label="Traveling" value={widget.travelColor} onChange={(travelColor) => onPatch({ travelColor }, "travelColor")} theme={theme} defaultLabel="Standby" defaultColor={themeRef("standby")} />
+        <ColorRow label="Traveling" value={widget.travelColor} onChange={(travelColor) => onPatch({ travelColor }, "travelColor")} theme={theme} defaultLabel="Active" defaultColor={themeRef("active")} />
         <ColorRow label="Cooldown" value={widget.cooldownColor} onChange={(cooldownColor) => onPatch({ cooldownColor }, "cooldownColor")} theme={theme} defaultLabel="Not sent" defaultColor={themeRef("rejected")} />
         <Hint>The arcs keep the ready color while traveling; the traveling color is for the ETA's label and the progress bar.</Hint>
       </PanelSection>

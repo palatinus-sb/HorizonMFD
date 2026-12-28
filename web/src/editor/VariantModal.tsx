@@ -8,6 +8,7 @@ import type { Layout, Widget, WidgetKind } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import type { KindVariant } from "../widgets/kind";
 import { KINDS, kindVariants } from "../widgets/registry";
+import { searchItems } from "./search";
 import { STATE_LABELS, designSize, WidgetPreview } from "./StateStrip";
 
 // Adding a kind that has variants (KindDef.variants): the variants on the left, the chosen one
@@ -47,6 +48,13 @@ const GroupTitle = styled.div`
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
+`;
+
+/** Over what a search found by more than the label, with a line above it. */
+const Separator = styled(GroupTitle)`
+  margin: 8px 0 2px;
+  padding: 8px 9px 0;
+  border-top: 1px solid var(--ant-color-split);
 `;
 
 const List = styled.div`
@@ -145,10 +153,9 @@ interface PickerProps {
   onPick: (variant: KindVariant<Widget>) => void;
 }
 
-/** The places in the list of the variants a search finds: each of its words is in the label or the group. */
-export function findVariants(variants: readonly Pick<KindVariant<Widget>, "label" | "group">[], search: string): number[] {
-  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
-  return variants.flatMap(({ label, group = "" }, i) => (words.every((word) => `${label} ${group}`.toLowerCase().includes(word)) ? [i] : []));
+/** The places in the list of the variants a search finds: by label, then by their group or keywords. */
+export function findVariants(variants: readonly Pick<KindVariant<Widget>, "label" | "group" | "keywords">[], search: string) {
+  return searchItems([...variants.keys()], search, (i) => variants[i]);
 }
 
 /** The modal's body: the variants and the chosen one's preview. */
@@ -156,7 +163,9 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
   const variants = kindVariants(kind);
   const [search, setSearch] = useState("");
   const searchable = variants.length > SEARCH_FROM;
-  const shown = findVariants(variants, search);
+  const searching = search.trim() !== "";
+  const { byLabel, others } = findVariants(variants, search);
+  const shown = [...byLabel, ...others];
   const variant = variants[selected];
   const widget = previewWidget(kind, variant);
   const design = designSize(layout, widget);
@@ -168,8 +177,10 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
   const onSearch = (e: ChangeEvent<HTMLInputElement>) => {
     const text = e.target.value;
     setSearch(text);
+    // The best match, so Enter adds it.
     const found = findVariants(variants, text);
-    if (found.length > 0 && (text === "" || !found.includes(selected))) onSelect(found[0]);
+    const best = found.byLabel.at(0) ?? found.others.at(0);
+    if (best !== undefined) onSelect(best);
   };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -192,13 +203,17 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
     <Body data-searchable={searchable}>
       <Side onKeyDown={onKey}>
         {searchable && <Input value={search} onChange={onSearch} placeholder="Search…" aria-label="Search the variants" allowClear autoFocus />}
-        <List role="listbox" aria-label={`${def.label} variants`}>
+        {/* A new list for each search, so it starts at the best match and not where the last one was scrolled to. */}
+        <List key={search} role="listbox" aria-label={`${def.label} variants`}>
           {shown.map((i, at) => {
             const v = variants[i];
             const { group } = v;
+            // Search results are by how well they match, so each says its group itself.
+            const note = searching ? [group, v.hint].filter(Boolean).join(" · ") : v.hint;
             return (
               <Fragment key={v.id}>
-                {group && (at === 0 || variants[shown[at - 1]].group !== group) && <GroupTitle role="presentation">{group}</GroupTitle>}
+                {searching && at > 0 && at === byLabel.length && <Separator role="presentation">Other matches</Separator>}
+                {!searching && group && (at === 0 || variants[shown[at - 1]].group !== group) && <GroupTitle role="presentation">{group}</GroupTitle>}
                 <Choice
                   type="button"
                   role="option"
@@ -210,7 +225,7 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
                   autoFocus={!searchable && i === selected}
                 >
                   {v.label}
-                  {v.hint && <small title={v.hint}>{v.hint}</small>}
+                  {note && <small title={note}>{note}</small>}
                 </Choice>
               </Fragment>
             );

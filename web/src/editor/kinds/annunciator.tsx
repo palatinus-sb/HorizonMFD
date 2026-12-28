@@ -15,7 +15,7 @@ function AnnunciatorLook({ widget, ctx, theme, onPatch }: EditorProps<Annunciato
       </PanelSection>
       <PanelSection>
         <h3>Colors</h3>
-        <ColorRow label="Nominal" value={widget.nominal} onChange={(nominal) => onPatch({ nominal }, "nominal")} theme={theme} defaultLabel="Standby" defaultColor={ANNUNCIATOR_DEFAULTS.nominal} />
+        <ColorRow label="Nominal" value={widget.nominal} onChange={(nominal) => onPatch({ nominal }, "nominal")} theme={theme} defaultLabel="Info" defaultColor={ANNUNCIATOR_DEFAULTS.nominal} />
         <ColorRow label="Caution" value={widget.caution} onChange={(caution) => onPatch({ caution }, "caution")} theme={theme} defaultLabel="Processing" defaultColor={ANNUNCIATOR_DEFAULTS.caution} />
         <ColorRow label="Warning" value={widget.warning} onChange={(warning) => onPatch({ warning }, "warning")} theme={theme} defaultLabel="Not sent" defaultColor={ANNUNCIATOR_DEFAULTS.warning} />
       </PanelSection>

@@ -151,7 +151,7 @@ export interface TouchButton extends WidgetBase, Texted, Control, InGameState {
   label: string;
   sublabel?: string;
   icon?: IconRef;
-  /** The frame in standby. Default: the theme's standby color. */
+  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when on. */
   color?: string;
   /** The frame while held. Default: `color`. */
   pressedColor?: string;
@@ -166,7 +166,7 @@ export interface LitKey extends WidgetBase, Texted, Control, InGameState, Steady
   sublabel?: string;
   /** The legend glows in the state's color instead of being painted white. */
   litLegend?: boolean;
-  /** The frame. Default: the theme's standby color. */
+  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when on. */
   color?: string;
   active?: ToggleState;
   processing?: ToggleState;
@@ -178,7 +178,7 @@ export interface ApKey extends WidgetBase, Texted, Control, InGameState, SteadyO
   label: string;
   /** LED cells (default) or one rounded bar. */
   light?: "checker" | "solid";
-  /** The light. Default: the theme's standby color. */
+  /** The light. Default: the theme's active color. */
   color?: string;
   active?: ToggleState;
   processing?: ToggleState;
@@ -202,7 +202,7 @@ export interface Rocker extends WidgetBase, Texted {
   align?: TextAlign;
   /** The slot's outline. Default: the theme's standby color. */
   color?: string;
-  /** The pip when active. Default: the theme's standby color. */
+  /** The pip when active. Default: the theme's active color. */
   onColor?: string;
 }
 
@@ -451,7 +451,7 @@ export interface Shield extends WidgetBase, Texted {
   /** Shows `level`. Default on; stored only as `false`. */
   showLevel?: boolean;
   icon?: IconRef;
-  /** A face at strength. Default: the theme's standby color. */
+  /** A face at strength. Default: the theme's info color. */
   color?: string;
   cautionColor?: string;
   /** Default: the theme's not-sent color. */
@@ -475,11 +475,11 @@ export interface QuantumTravel extends WidgetBase, Texted {
   showDestination?: boolean;
   /** Default on; stored only as `false`. */
   showDistance?: boolean;
-  /** Spooling, online and calibrating. Default: the theme's standby color. */
+  /** Spooling, online and calibrating. Default: the theme's info color. */
   alignColor?: string;
   /** Ready to jump, and the arcs while traveling. Default: the theme's available color. */
   readyColor?: string;
-  /** The ETA's label and the progress bar. Default: the theme's standby color. */
+  /** The ETA's label and the progress bar. Default: the theme's active color. */
   travelColor?: string;
   /** Default: the theme's not-sent color. */
   cooldownColor?: string;
@@ -519,7 +519,7 @@ export interface Location extends WidgetBase, Texted {
   showArmistice?: boolean;
   /** The place. Default: the theme's text color. */
   color?: string;
-  /** The armistice badge. Default: the theme's standby color. */
+  /** The armistice badge. Default: the theme's info color. */
   armisticeColor?: string;
 }
 
@@ -538,7 +538,7 @@ export interface Contract extends WidgetBase, Texted {
   showTime?: boolean;
   /** Shown while none is tracked. Default "NO CONTRACT TRACKED". */
   emptyText?: string;
-  /** The progress and the objective's arrow. Default: the theme's standby color. */
+  /** The progress and the objective's arrow. Default: the theme's active color. */
   color?: string;
 }
 

@@ -63,8 +63,8 @@ export const VITAL_PRESETS: Record<VitalPreset, { label: string; fields: PresetF
   },
   "crime-stat": {
     label: "Crime stat",
-    // 0 is clean (the standby color); 1–2 a caution, 3–5 a warning.
-    fields: { icon: { glyph: "badge" }, value: { ...actor("state.crime_stat"), format: { decimals: 0 } }, valueInside: true, sublabel: "CRIME", color: themeRef("standby"), cautionAbove: 0, warningAbove: 2 },
+    // 0 is clean (the info color); 1–2 a caution, 3–5 a warning.
+    fields: { icon: { glyph: "badge" }, value: { ...actor("state.crime_stat"), format: { decimals: 0 } }, valueInside: true, sublabel: "CRIME", color: themeRef("info"), cautionAbove: 0, warningAbove: 2 },
   },
   pressure: { label: "Pressure", fields: { icon: { glyph: "pressure" }, value: { ...actor("vitals.pressure"), format: { decimals: 1 } }, sublabel: "PRESSURE" } },
   gravity: { label: "Gravity", fields: { icon: { glyph: "gravity" }, value: { ...actor("vitals.gravity"), format: { decimals: 2 } }, sublabel: "GRAVITY" } },

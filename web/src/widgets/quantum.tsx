@@ -7,7 +7,7 @@ import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { QuantumPhase, QuantumTravel, ValueRef, WidgetState } from "../layout/types";
 import { readValue } from "../layout/values";
-import { base, defineKind, type RendererProps, type Resolved } from "./kind";
+import { ACTIVE, base, defineKind, INFO, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText } from "./parts";
 import { Rings, type Arc, type RingLine } from "./ring";
 import { useThrottled } from "./useThrottled";
@@ -288,11 +288,11 @@ function phaseColor(w: QuantumTravel, phase: QuantumPhase): string {
     case "spooling":
     case "online":
     case "calibrating":
-      return w.alignColor ?? themeRef("standby");
+      return w.alignColor ?? INFO;
     case "ready":
       return readyColor(w);
     case "traveling":
-      return w.travelColor ?? themeRef("standby");
+      return w.travelColor ?? ACTIVE;
     case "cooldown":
       return w.cooldownColor ?? themeRef("rejected");
     default:

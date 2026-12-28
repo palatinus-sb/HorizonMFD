@@ -1,11 +1,10 @@
 import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
 import { renderTemplate } from "../layout/template";
-import { themeRef } from "../layout/theme";
 import type { DataBinding, EdgeLamp, EdgeSide, LampLook, TextAlign } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { Body, fitPx, Main, Sub } from "./parts";
-import { base, defineKind, LAMP_STATE_LABELS, LAMP_STATES, lampLit, litBy, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
+import { ACTIVE, base, defineKind, LAMP_STATE_LABELS, LAMP_STATES, lampLit, litBy, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 
 export interface LampResolved extends Resolved {
   lit: boolean;
@@ -47,7 +46,7 @@ export function lampVars(resolved: LampResolved): CSSProperties | undefined {
 export const glow = (px: number) => `0 0 ${px}px color-mix(in srgb, var(--widget-color) 70%, transparent)`;
 
 /** The lamp color when a lamp doesn't set one. */
-export const LAMP_COLOR = themeRef("active");
+export const LAMP_COLOR = ACTIVE;
 
 /** The bar's width, px, when a lamp doesn't set one. */
 export const DEFAULT_WIDTH = 4;
@@ -77,18 +76,9 @@ const EdgeBody = styled(Body)`
     justify-content: flex-end;
     padding-bottom: calc(var(--edge-w) + ${EDGE_GAP * 2}px);
   }
-  &[data-lit="false"] > div > span:first-of-type {
-    color: var(--unlit-color, var(--theme-muted));
-  }
-  &[data-lit="false"][data-unlit-color="true"] > div > span + span {
-    color: color-mix(in srgb, var(--unlit-color) 65%, white);
-  }
-  &[data-lit="true"] > div > span + span {
-    color: color-mix(in srgb, var(--widget-color) 65%, white);
-  }
 `;
 
-/** The text lines; the bar is drawn beside it when it follows the text. */
+/** The text lines, in the same colors lit and unlit; the bar is drawn beside them when it follows the text. */
 const Content = styled.div`
   position: relative;
   display: flex;
@@ -96,9 +86,6 @@ const Content = styled.div`
   align-items: inherit;
   gap: ${fitPx(2)};
   max-width: 100%;
-  & > span {
-    transition: color 0.2s;
-  }
 `;
 
 /** The bar: --edge-at is its distance from the edge it sits on, --edge-inset its inset from each end. */
@@ -157,7 +144,7 @@ function EdgeLampView({ widget, resolved }: RendererProps<EdgeLamp, LampResolved
   const bar = <Bar data-edge={edge} />;
   const onText = widget.edgeLength === "content";
   return (
-    <EdgeBody alignTo={TEXT_ALIGN[edge]} data-lit={resolved.lit} data-unlit-color={resolved.unlitColor !== undefined} data-edge={edge} style={{ ...barVars(widget), ...lampVars(resolved) }}>
+    <EdgeBody alignTo={TEXT_ALIGN[edge]} data-lit={resolved.lit} data-edge={edge} style={{ ...barVars(widget), ...lampVars(resolved) }}>
       {!onText && bar}
       <Content>
         <Main>{resolved.label}</Main>

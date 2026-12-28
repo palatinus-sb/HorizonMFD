@@ -5,7 +5,7 @@ import { renderTemplate } from "../layout/template";
 import type { Rocker, RockerSwitch, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
 import { rockerVariants } from "./gameActionPresets";
-import { base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, PROCESSING, STANDBY, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
+import { ACTIVE, base, CONTROL_STATES, controlState, defineKind, isPendingOver, signatureOf, PROCESSING, STANDBY, type PendingPress, type RendererProps, type ResolveOptions, type Resolved } from "./kind";
 import { FLEX_ALIGN } from "./parts";
 
 // The rocker switch: a glowing slot with a rocker in it, a pip
@@ -189,7 +189,7 @@ export const rockerKind = defineKind<Rocker, RockerResolved>({
   variants: rockerVariants(() => ({ switches: [{ label: "ENG" }] })),
   name: (w) => w.switches.map((s) => s.label).join(" / "),
   resolve: (w, ctx, o) => {
-    const onColor = w.onColor ?? STANDBY;
+    const onColor = w.onColor ?? ACTIVE;
     const switches = w.switches.map((s, i) => switchShown(s, i, onColor, ctx, o));
     const state = switches.reduce<WidgetState>((best, s) => (RANK[s.state] > RANK[best] ? s.state : best), "idle");
     return { ...base(state, o), switches };

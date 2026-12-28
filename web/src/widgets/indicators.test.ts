@@ -45,7 +45,7 @@ describe("the shield", () => {
     const r = resolve(shield(), faces([1, 0.6, 0.4, 0.1]));
     expect(r.faces.map((f: { fraction: number }) => f.fraction)).toEqual([1, 0.6, 0.4, 0.1]);
     expect(r.faces.map((f: { severity: string }) => f.severity)).toEqual(["normal", "normal", "caution", "warning"]);
-    expect(r.faces.map((f: { color: string }) => f.color)).toEqual([themeRef("standby"), themeRef("standby"), themeRef("processing"), themeRef("rejected")]);
+    expect(r.faces.map((f: { color: string }) => f.color)).toEqual([themeRef("info"), themeRef("info"), themeRef("processing"), themeRef("rejected")]);
     expect(r.level).toBe("50%");
     expect(r.missing).toBe(false);
   });
@@ -99,7 +99,7 @@ describe("the quantum drive", () => {
 
   it("shows what the drive is doing: spooling, online, calibrating, ready", () => {
     const spooling = resolve(quantum(), qt({ state: "QUANTUM_TRAVEL_STATE_IDLE", spool_ratio: 0.3 }));
-    expect(spooling).toMatchObject({ phase: "spooling", state: "processing", phaseText: "SPOOLING", value: "30%", color: themeRef("standby") });
+    expect(spooling).toMatchObject({ phase: "spooling", state: "processing", phaseText: "SPOOLING", value: "30%", color: themeRef("info") });
     const online = resolve(quantum(), qt({ state: "QUANTUM_TRAVEL_STATE_IDLE", spool_ratio: 1 }));
     expect(online).toMatchObject({ phase: "online", phaseText: "ONLINE", value: undefined });
     const calibrating = resolve(quantum(), qt({ state: "QUANTUM_TRAVEL_STATE_ALIGNING", spool_ratio: 1, calibration_ratio: 0.42 }));
@@ -110,7 +110,7 @@ describe("the quantum drive", () => {
 
   it("shows the ETA, distance and destination while traveling", () => {
     const r = resolve(quantum({ phaseLabels: { traveling: "QT ETA" } }), qt({ state: "QUANTUM_TRAVEL_STATE_TRAVELING", eta_seconds: 125, remaining_distance_m: 5e8, destination: { display_name: "Hurston" } }));
-    expect(r).toMatchObject({ phase: "traveling", state: "active", phaseText: "QT ETA", value: "2:05", distance: 5e8, destination: "Hurston" });
+    expect(r).toMatchObject({ phase: "traveling", state: "active", phaseText: "QT ETA", value: "2:05", distance: 5e8, destination: "Hurston", color: themeRef("active") });
   });
 
   it("previews its phases in the editor", () => {
@@ -167,7 +167,7 @@ describe("the vital tile", () => {
   it("shows the crime stat in a badge: clean, then a caution, then a warning, never critical", () => {
     const crime = fromPreset("crime-stat");
     const at = (cs: number) => resolve(crime, { actor: { state: { crime_stat: cs } } });
-    expect(at(0)).toMatchObject({ severity: "normal", color: themeRef("standby"), label: "0", sublabel: "CRIME" });
+    expect(at(0)).toMatchObject({ severity: "normal", color: themeRef("info"), label: "0", sublabel: "CRIME" });
     expect([1, 2, 3, 5].map((cs) => at(cs).severity)).toEqual(["caution", "caution", "warning", "warning"]);
     expect(crime).toMatchObject({ icon: { glyph: "badge" }, valueInside: true });
   });

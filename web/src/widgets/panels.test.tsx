@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { normalizeLayout } from "../layout/normalize";
 import { ctxWith, NOW } from "../layout/testing";
-import type { Contract, Heading, Layout, Location, Memo, Weapons, Widget } from "../layout/types";
+import type { Contract, EdgeLamp, Heading, Layout, Location, Memo, Weapons, Widget } from "../layout/types";
+import { themeRef } from "../layout/theme";
 import type { ValueContext } from "../layout/values";
 import { ViewerGrid } from "../viewer/ViewerGrid";
 import { kindOf, resolveWidget } from "./registry";
@@ -84,6 +85,33 @@ describe("the location", () => {
     expect(textOf(location(none), ctxWith({}))).toBe("");
     expect(textOf(location(), ctxWith({}))).toBe("—");
     expect(textOf(location({ look: "tree" }), ctxWith({}))).toBe("—");
+  });
+});
+
+describe("the edge lamp", () => {
+  it("shows its state on the bar only: the text keeps its colors", () => {
+    const colors = (extra: Partial<EdgeLamp>, forced: "idle" | "active") => {
+      const lamp: EdgeLamp = { id: "e", kind: "edge-lamp", position, label: "GEAR", sublabel: "DOWN", ...extra };
+      const { container, unmount } = render(view(lamp, ctxWith({}), forced));
+      const found = [...container.querySelectorAll("span")].map((line) => getComputedStyle(line).color);
+      unmount();
+      return found;
+    };
+    const lit = colors({}, "active");
+    expect(lit).toHaveLength(2);
+    expect(colors({}, "idle")).toEqual(lit);
+    expect(colors({ unlit: { color: "#ff0000" } }, "idle")).toEqual(lit);
+    expect(colors({ color: "#00ff00" }, "active")).toEqual(lit);
+  });
+});
+
+describe("default colors", () => {
+  it("are active for the contract's progress, and info for the armistice badge and a nominal annunciator", () => {
+    const color = (widget: Widget) => resolveWidget(widget, ctxWith({}), {});
+    expect(color({ id: "c", kind: "contract", position })).toMatchObject({ color: themeRef("active") });
+    expect(color({ id: "l", kind: "location", position })).toMatchObject({ armisticeColor: themeRef("info") });
+    const { container } = render(view({ id: "a", kind: "annunciator", position, label: "PWR" }, ctxWith({})));
+    expect(container.innerHTML).toContain(`--nominal: ${themeRef("info")}`);
   });
 });
 

@@ -29,7 +29,7 @@ function ContractLook({ widget, ctx, theme, onPatch }: EditorProps<Contract>) {
       </PanelSection>
       <PanelSection>
         <h3>Colors</h3>
-        <ColorRow label="Progress" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={themeRef("standby")} />
+        <ColorRow label="Progress" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Active" defaultColor={themeRef("active")} />
       </PanelSection>
     </>
   );

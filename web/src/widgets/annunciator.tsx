@@ -6,7 +6,7 @@ import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { Annunciator } from "../layout/types";
 import { readValue } from "../layout/values";
-import { base, defineKind, type Resolved } from "./kind";
+import { base, defineKind, INFO, type Resolved } from "./kind";
 import { fitPx, fitText } from "./parts";
 
 interface AnnunciatorResolved extends Resolved {
@@ -17,7 +17,7 @@ interface AnnunciatorResolved extends Resolved {
 
 /** The colors when the widget doesn't set them. */
 export const ANNUNCIATOR_DEFAULTS = {
-  nominal: themeRef("standby"),
+  nominal: INFO,
   caution: themeRef("processing"),
   warning: themeRef("rejected"),
 } as const;

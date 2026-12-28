@@ -2,10 +2,9 @@ import styled from "@emotion/styled";
 import { contractOf, timeLeft, type ContractReading } from "../layout/contract";
 import { formatDuration } from "../layout/format";
 import { renderTemplate } from "../layout/template";
-import { themeRef } from "../layout/theme";
 import type { Contract, ValueRef } from "../layout/types";
 import { readValue, toNumber } from "../layout/values";
-import { base, defineKind, type RendererProps, type Resolved } from "./kind";
+import { ACTIVE, base, defineKind, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText, Panel, PanelEmpty, PanelLine, PanelTitle } from "./parts";
 import { useLineRoom } from "./useLineRoom";
 
@@ -208,7 +207,7 @@ export const contractKind = defineKind<Contract, ContractResolved>({
     const contract = o.forced === "active" ? PREVIEW : live;
     const left = o.forced === "active" ? PREVIEW_LEFT : timeLeft(live?.endsAt, ctx.now, toNumber(readValue(ctx, GAME_TIME).value));
     return {
-      ...base(contract ? "active" : "idle", o, { color: w.color ?? themeRef("standby") }),
+      ...base(contract ? "active" : "idle", o, { color: w.color ?? ACTIVE }),
       contract,
       label: w.label === undefined ? undefined : renderTemplate(w.label, ctx, undefined, true),
       time: left === undefined || w.showTime === false ? undefined : formatDuration(left),

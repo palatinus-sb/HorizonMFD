@@ -1,5 +1,5 @@
 import type { TouchButton } from "../../layout/types";
-import { PROCESSING, STANDBY } from "../../widgets/kind";
+import { ACTIVE, PROCESSING, STANDBY } from "../../widgets/kind";
 import { PanelSection } from "../controls";
 import { ColorRow, PendingField, StateConditionSection, StateLookSection, TemplateHint, TemplateRow } from "../fields";
 import { IconField } from "../IconField";
@@ -17,7 +17,7 @@ function TouchLook({ widget, ctx, theme, onPatch }: EditorProps<TouchButton>) {
         <ColorRow label="Frame" value={widget.color} onChange={(color) => onPatch({ color }, "color")} theme={theme} defaultLabel="Standby" defaultColor={STANDBY} />
         <ColorRow label="Held" value={widget.pressedColor} onChange={(pressedColor) => onPatch({ pressedColor }, "pressedColor")} theme={theme} defaultLabel="As the frame" defaultColor={widget.color ?? STANDBY} />
       </PanelSection>
-      <StateLookSection name="active" state={widget.active} defaultLabel="As standby" defaultColor={widget.color ?? STANDBY} ctx={ctx} theme={theme} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
+      <StateLookSection name="active" state={widget.active} defaultLabel={widget.color ? "As the frame" : "Active"} defaultColor={widget.color ?? ACTIVE} ctx={ctx} theme={theme} onChange={(active, field) => onPatch({ active }, `active.${field}`)} />
       <StateLookSection name="processing" state={widget.processing} defaultLabel="Processing" defaultColor={PROCESSING} ctx={ctx} theme={theme} onChange={(processing, field) => onPatch({ processing }, `processing.${field}`)} />
     </>
   );
