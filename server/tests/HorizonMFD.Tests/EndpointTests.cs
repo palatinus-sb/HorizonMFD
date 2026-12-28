@@ -83,6 +83,7 @@ public sealed class EndpointTests : IAsyncLifetime
     [InlineData("/images")]
     [InlineData("/setup/checks")]
     [InlineData("/input/keys")]
+    [InlineData("/game-actions")]
     [InlineData("/settings/values")]
     [InlineData("/devices/list")]
     [InlineData("/pair/status")]

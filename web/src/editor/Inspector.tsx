@@ -6,7 +6,7 @@ import { isWidgetDimmed } from "../layout/groups";
 import { effectiveTheme } from "../layout/presets";
 import type { Condition, InputAction, Layout, Page } from "../layout/types";
 import type { ValueContext } from "../layout/values";
-import { isControl, kindKeepsSquare, kindOf, widgetName, withWidgetValues } from "../widgets/registry";
+import { isControl, kindKeepsSquare, kindOf, onStateOf, widgetName, withWidgetValues } from "../widgets/registry";
 import { ActionPanel } from "./ActionPanel";
 import { FONT_SIZE, layoutFamilyName } from "../layout/fonts";
 import { Hint, PanelButton, PanelSection, Row, SelectField } from "./controls";
@@ -272,7 +272,7 @@ export function Inspector({ layout, page, ctx }: Props) {
         )}
         {shown === "action" && form.Action && <form.Action key={widget.id} widget={widget} ctx={wctx} theme={theme} onPatch={onPatch} />}
         {/* New controls have no `action` key yet: the panel is where they get one. */}
-        {shown === "action" && !form.Action && <ActionPanel action={(widget as { action?: InputAction }).action} onPatch={onPatch} />}
+        {shown === "action" && !form.Action && <ActionPanel action={(widget as { action?: InputAction }).action} onState={onStateOf(widget)} ctx={wctx} onPatch={onPatch} />}
       </Scroll>
     </ModeAside>
   );

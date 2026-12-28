@@ -754,12 +754,29 @@ export interface KeyCombo {
   key: string;
 }
 
+/** A step taps a key or triggers a Star Citizen action, `delayMs` after the one before it. */
+export type SequenceStep = { keys: KeyCombo; delayMs: number } | { action: string; holdMs?: number; delayMs: number };
+
 export type InputAction =
   | { kind: "tap"; keys: KeyCombo; durationMs?: number }
   | { kind: "hold"; keys: KeyCombo }
   | { kind: "longPress"; tap: KeyCombo; long: KeyCombo; thresholdMs: number }
-  | { kind: "sequence"; steps: Array<{ keys: KeyCombo; delayMs: number }> }
-  | { kind: "scAction"; action: string };
+  | { kind: "sequence"; steps: SequenceStep[] }
+  /**
+   * Triggers a Star Citizen action by name, without a key. `offAction` is sent instead while the
+   * function is on: while `onWhen` matches, or without it while the button shows its lit state
+   * (KindDef.onState). `holdMs`: how long the game holds it, for the few that can be.
+   */
+  | { kind: "scAction"; action: string; offAction?: string; onWhen?: Condition; holdMs?: number; confirm?: ActionConfirm };
+
+/**
+ * A guard against pressing a button by accident, checked on the PC: `hold` sends once it was held for
+ * `ms` (default 1000), `tap` on a second tap within `ms` (default 3000) of the first.
+ */
+export interface ActionConfirm {
+  mode: "hold" | "tap";
+  ms?: number;
+}
 
 /** GET /layouts entries. */
 export interface LayoutSummary {

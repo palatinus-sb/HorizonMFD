@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using HorizonMFD.Core.Backup;
@@ -58,7 +59,8 @@ public static class CoreServices
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ILogger<InputService>>(),
                 skipFocusCheck: () => settingsStore.Current.SendWhenNotFocused,
-                blockSystemKeys: () => settingsStore.Current.BlockSystemKeys);
+                blockSystemKeys: () => settingsStore.Current.BlockSystemKeys,
+                gameActions: sp.GetRequiredService<GameActionService>());
             // The status says whether the focus check is on, and that setting applies at once.
             settingsStore.Saved += input.RefreshStatus;
             return input;
@@ -66,6 +68,27 @@ public static class CoreServices
         // Watches focus for the status and lifts every key on shutdown.
         services.AddHostedService(sp => sp.GetRequiredService<InputService>());
         services.AddSingleton(sp => new TelemetryTarget(settings.GrpcAddress, sp.GetRequiredService<GameMonitor>()));
+        // Game actions from the viewer hub, through the game's telemetry service.
+        services.AddSingleton<IGameActions, GameActionClient>();
+        services.AddSingleton(sp =>
+        {
+            var game = sp.GetRequiredService<GameMonitor>();
+            var target = sp.GetRequiredService<TelemetryTarget>();
+            var hub = sp.GetRequiredService<IHubContext<ViewerHub>>();
+            return new GameActionService(
+                sp.GetRequiredService<IGameActions>(),
+                () => MayHaveGame(game, target),
+                () => GamePaths.ReadTriggerActions(game.Current.Active?.Dir),
+                (owner, outcome) => hub.Clients.Client(owner).SendAsync("pressResult", outcome),
+                sp.GetService<TimeProvider>(),
+                sp.GetService<ILogger<GameActionService>>());
+        });
+        services.AddSingleton(sp =>
+        {
+            var game = sp.GetRequiredService<GameMonitor>();
+            var target = sp.GetRequiredService<TelemetryTarget>();
+            return new GameActionList(sp.GetRequiredService<IGameActions>(), () => MayHaveGame(game, target));
+        });
         services.AddSingleton<ISetupEnvironment>(sp => OperatingSystem.IsWindows()
             ? new WindowsSetupEnvironment(sp.GetService<ILogger<WindowsSetupEnvironment>>())
             : new NoSetupEnvironment());
@@ -149,6 +172,9 @@ public static class CoreServices
         }
         return services;
     }
+
+    /// <summary>A game runs here, or the configured address is another PC's, whose game this PC can't see.</summary>
+    private static bool MayHaveGame(GameMonitor game, TelemetryTarget target) => game.Current.Running is not null || !target.IsThisPc;
 
     /// <summary>Adds LAN access control and the HTTP rules, and maps every endpoint.</summary>
     public static WebApplication MapHorizonMFD(this WebApplication app)

@@ -33,9 +33,41 @@ internal sealed class FakeGameServer : IAsyncDisposable
                 try { await Task.Delay(Timeout.Infinite, context.CancellationToken); } catch (OperationCanceledException) { }
             }
         }
+
+        public override async Task<TriggerGameActionResponse> TriggerGameAction(TriggerGameActionRequest request, ServerCallContext context)
+        {
+            CheckActions(context);
+            lock (owner.Triggered) owner.Triggered.Add(request);
+            if (owner.TriggerDelay > TimeSpan.Zero) await Task.Delay(owner.TriggerDelay, context.CancellationToken);
+            return new TriggerGameActionResponse { Status = owner.TriggerStatus, Message = "from the game" };
+        }
+
+        public override Task<ListTriggerableActionsResponse> ListTriggerableActions(ListTriggerableActionsRequest request, ServerCallContext context)
+        {
+            CheckActions(context);
+            return Task.FromResult(new ListTriggerableActionsResponse
+            {
+                Actions = { new TriggerableAction { ActionName = "v_invoke_ping", Category = "spaceship_radar", Holdable = true } },
+            });
+        }
+
+        private void CheckActions(ServerCallContext context)
+        {
+            if (!owner.HasActions) throw new RpcException(new Status(StatusCode.Unimplemented, ""));
+            if (owner.Passphrase is { } passphrase && context.RequestHeaders.GetValue("authorization") != $"Bearer {passphrase}")
+            {
+                throw new RpcException(new Status(StatusCode.Unauthenticated, "Missing or wrong telemetry passphrase."));
+            }
+        }
     }
 
     public int Calls;
+
+    public List<TriggerGameActionRequest> Triggered { get; } = [];
+    public TriggerGameActionStatus TriggerStatus { get; set; } = TriggerGameActionStatus.Ok;
+    public TimeSpan TriggerDelay { get; set; }
+    /// <summary>False for a build from before the game could trigger actions.</summary>
+    public bool HasActions { get; set; } = true;
 
     private WebApplication _app = null!;
 

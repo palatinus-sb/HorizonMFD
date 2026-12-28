@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { renderTemplate } from "../layout/template";
 import type { ApKey, LitKey, ToggleState, WidgetState } from "../layout/types";
 import type { ValueContext } from "../layout/values";
+import { apKeyVariants, litKeyVariants } from "./gameActionPresets";
 import { base, CONTROL_STATES, controlState, defineKind, pendingOn, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
 import { KeyBezel, KeyCap, KeyFit } from "./parts";
 
@@ -132,6 +133,7 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
   size: { w: 1, h: 1 },
   required: { label: "" },
   create: () => ({ label: "PING" }),
+  variants: litKeyVariants(() => ({ label: "PING" })),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const { state, look } = keyState(w, ctx, o);
@@ -141,6 +143,7 @@ export const litKeyKind = defineKind<LitKey, KeyResolved & { litLegend: boolean 
   Renderer: LitKeyView,
   states: CONTROL_STATES,
   control: true,
+  onState: (w) => w.active?.when,
   pending: pendingOn<LitKey>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
 });
 
@@ -221,6 +224,7 @@ export const apKeyKind = defineKind<ApKey, KeyResolved>({
   size: { w: 1, h: 1 },
   required: { label: "" },
   create: () => ({ label: "CMD" }),
+  variants: apKeyVariants(() => ({ label: "CMD" })),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const { state, look } = keyState(w, ctx, o);
@@ -230,5 +234,6 @@ export const apKeyKind = defineKind<ApKey, KeyResolved>({
   Renderer: ApKeyView,
   states: CONTROL_STATES,
   control: true,
+  onState: (w) => w.active?.when,
   pending: pendingOn<ApKey>((w) => [w.processing?.when, w.active?.when], (w) => w.pendingTimeoutMs),
 });

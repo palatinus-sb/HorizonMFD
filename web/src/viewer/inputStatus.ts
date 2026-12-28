@@ -1,11 +1,12 @@
 import type { PressRejection } from "../hub/InputDispatcher";
+import { pressesKeys } from "../layout/gameAction";
 import type { Layout } from "../layout/types";
 import { widgetActions } from "../widgets/registry";
 import type { Status } from "../types";
 
-/** True when any widget on any page sends keys. */
-export function hasActions(layout: Layout): boolean {
-  return layout.pages.some((page) => page.widgets.some((w) => widgetActions(w).length > 0));
+/** True when any widget on any page presses keys. Game actions don't need the game's focus or its rights. */
+export function hasKeyActions(layout: Layout): boolean {
+  return layout.pages.some((page) => page.widgets.some((w) => widgetActions(w).some(pressesKeys)));
 }
 
 /**
@@ -48,6 +49,22 @@ export function rejectionMessage(reason: PressRejection, detail?: string): strin
       return "Not sent: too many buttons are held or still running. Let go and try again.";
     case "unknownWidget":
       return "Not sent: the saved layout doesn't have this button any more. Reload the page.";
+    case "actionsOff":
+      return "Not sent: Star Citizen doesn't allow game actions. Turn them on on the PC's Game setup page, then restart the game.";
+    case "actionsUnsupported":
+      return "Not sent: this Star Citizen version can't be sent game actions. Use a key for this button.";
+    case "unknownAction":
+      return "Not sent: this Star Citizen version doesn't have the button's action.";
+    case "actionUnavailable":
+      return "Not possible right now: Star Citizen doesn't take this action where you are, e.g. outside a pilot seat.";
+    case "rateLimited":
+      return "Not sent: too soon after the last press.";
+    case "notConnected":
+      return "Not sent: Star Citizen's telemetry isn't connected yet.";
+    case "actionFailed":
+      return `Star Citizen didn't do it${detail ? `: ${detail}` : "."}`;
+    case "notHeld":
+      return "Not sent: keep holding the button to confirm.";
     case "disconnected":
       return "Not sent: not connected to the PC.";
     case "invalid":

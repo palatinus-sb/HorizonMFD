@@ -84,14 +84,23 @@ public static partial class GamePaths
         return passphrase;
     }
 
+    /// <summary>The <c>user.cfg</c> cvar that lets telemetry clients trigger game actions.</summary>
+    public const string TriggerActionsCvar = "server.game.telemetry.trigger.actions.enabled";
+
+    /// <summary>The profile attribute where the game's own options menu saves the same setting.</summary>
+    public const string TriggerActionsAttribute = "GameTelemetryTriggerActions";
+
     /// <summary>Reads <see cref="PassphraseAttribute"/> from an <c>attributes.xml</c> text; null when missing or empty.</summary>
-    public static string? ParseProfilePassphrase(string xml)
+    public static string? ParseProfilePassphrase(string xml) => ParseProfileAttribute(xml, PassphraseAttribute);
+
+    /// <summary>An attribute's value from an <c>attributes.xml</c> text; null when missing or empty.</summary>
+    public static string? ParseProfileAttribute(string xml, string name)
     {
         try
         {
             var doc = System.Xml.Linq.XDocument.Parse(xml);
             var value = doc.Root?.Elements("Attr")
-                .LastOrDefault(e => (string?)e.Attribute("name") == PassphraseAttribute)
+                .LastOrDefault(e => (string?)e.Attribute("name") == name)
                 ?.Attribute("value")?.Value;
             return NullIfEmpty(value?.Trim());
         }
@@ -112,13 +121,37 @@ public static partial class GamePaths
         try
         {
             if (UserCfg.Find(channelDir) is { } cfg && ParseUserCfgPassphrase(BuildManifest.ReadShared(cfg)) is { } fromCfg) return fromCfg;
-            var attributes = Path.Combine(channelDir, ProfileAttributesPath);
-            return File.Exists(attributes) ? ParseProfilePassphrase(BuildManifest.ReadShared(attributes)) : null;
+            return ReadProfileAttribute(channelDir, PassphraseAttribute);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Whether the game in <paramref name="channelDir"/> is set to let telemetry clients trigger actions:
+    /// in <c>user.cfg</c> or in the game's own options. Null when neither says, or they can't be read.
+    /// </summary>
+    public static bool? ReadTriggerActions(string? channelDir)
+    {
+        if (string.IsNullOrEmpty(channelDir)) return null;
+        try
+        {
+            var cfg = UserCfg.Find(channelDir) is { } file ? UserCfg.LastValue(BuildManifest.ReadShared(file), TriggerActionsCvar) : null;
+            var profile = ReadProfileAttribute(channelDir, TriggerActionsAttribute);
+            return cfg is null && profile is null ? null : cfg == "1" || profile == "1";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadProfileAttribute(string channelDir, string name)
+    {
+        var attributes = Path.Combine(channelDir, ProfileAttributesPath);
+        return File.Exists(attributes) ? ParseProfileAttribute(BuildManifest.ReadShared(attributes), name) : null;
     }
 
     private static string? NullIfEmpty(string? value) => string.IsNullOrEmpty(value) ? null : value;

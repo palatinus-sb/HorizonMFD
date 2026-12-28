@@ -30,7 +30,7 @@ public static class SystemKeys
         ResolvedTap tap => Blocks(tap.Keys),
         ResolvedHold hold => Blocks(hold.Keys),
         ResolvedLongPress lp => Blocks(lp.Tap) || Blocks(lp.Long),
-        ResolvedSequence seq => seq.Steps.Any(s => Blocks(s.Keys)),
+        ResolvedSequence seq => seq.Steps.Any(s => s.Keys is { } keys && Blocks(keys)),
         _ => false,
     };
 

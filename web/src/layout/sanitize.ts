@@ -1,5 +1,5 @@
 import { isCondition } from "./conditions";
-import type { InputAction, KeyCombo } from "./types";
+import type { ActionConfirm, InputAction, KeyCombo, SequenceStep } from "./types";
 
 // Checks for parts of a hand-written (or pasted, or imported) layout, for normalize.ts. Each takes
 // anything and returns something the viewer and editor can use.
@@ -38,7 +38,24 @@ function comboOf(raw: unknown): KeyCombo | null {
   return { modifiers: modifiers as KeyCombo["modifiers"], key: raw.key };
 }
 
-/** A key action with its lists and times filled in, or null when it isn't one. What it sends is checked on the PC. */
+const isOptionalNumber = (value: unknown) => value === undefined || typeof value === "number";
+
+function isConfirm(raw: unknown): raw is ActionConfirm {
+  return isObject(raw) && (raw.mode === "hold" || raw.mode === "tap") && isOptionalNumber(raw.ms);
+}
+
+function completeStep(raw: unknown): SequenceStep | null {
+  if (!isObject(raw)) return null;
+  const delayMs = typeof raw.delayMs === "number" ? raw.delayMs : 0;
+  if (raw.action !== undefined) {
+    if (typeof raw.action !== "string" || raw.keys !== undefined || !isOptionalNumber(raw.holdMs)) return null;
+    return { action: raw.action, ...(raw.holdMs !== undefined && { holdMs: raw.holdMs }), delayMs };
+  }
+  const keys = comboOf(raw.keys);
+  return keys && { keys, delayMs };
+}
+
+/** A button's action with its lists and times filled in, or null when it isn't one. What it sends is checked on the PC. */
 export function completeAction(raw: unknown): InputAction | null {
   if (!isObject(raw)) return null;
   switch (raw.kind) {
@@ -54,14 +71,16 @@ export function completeAction(raw: unknown): InputAction | null {
     }
     case "sequence": {
       if (!Array.isArray(raw.steps)) return null;
-      const steps = raw.steps.map((step: unknown) => {
-        const keys = isObject(step) ? comboOf(step.keys) : null;
-        return keys && { keys, delayMs: isObject(step) && typeof step.delayMs === "number" ? step.delayMs : 0 };
-      });
+      const steps = raw.steps.map(completeStep);
       return steps.every((step) => step !== null) ? ({ ...raw, steps } as InputAction) : null;
     }
     case "scAction":
-      return typeof raw.action === "string" ? (raw as InputAction) : null;
+      // Not repaired: a guard that can't be read mustn't turn into a button without one.
+      if (raw.confirm !== undefined && !isConfirm(raw.confirm)) return null;
+      // Nor may one that switches off turn into one that only switches on.
+      if (raw.offAction !== undefined && typeof raw.offAction !== "string") return null;
+      if (raw.onWhen !== undefined && !isCondition(raw.onWhen)) return null;
+      return typeof raw.action === "string" && isOptionalNumber(raw.holdMs) ? (raw as InputAction) : null;
     default:
       return null;
   }
@@ -74,7 +93,7 @@ const CONDITION_KEYS: ReadonlySet<string> = new Set(["hiddenWhen", "dimmedWhen",
 const OPAQUE_KEYS: ReadonlySet<string> = new Set(["position", "font", "namedValues", "format", "phaseLabels"]);
 
 /**
- * A widget without the conditions and key actions that aren't ones; `dropped` gets where they were
+ * A widget without the conditions and actions that aren't ones; `dropped` gets where they were
  * (`active.when`). A condition is used on every frame, so a broken one can't be left in.
  */
 export function dropBroken<T extends object>(widget: T, dropped: string[]): T {

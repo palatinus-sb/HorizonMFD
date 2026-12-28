@@ -3,6 +3,7 @@ import styled from "@emotion/styled";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { Toggle } from "../layout/types";
+import { toggleVariants } from "./gameActionPresets";
 import { base, controlState, defineKind, litBy, pendingOn, PROCESSING, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText } from "./parts";
 
@@ -113,12 +114,13 @@ function ToggleView({ widget, resolved }: RendererProps<Toggle, ToggleResolved>)
 export const toggleKind = defineKind<Toggle, ToggleResolved>({
   kind: "toggle",
   label: "Toggle",
-  hint: "Presses keys; on by an in-game state",
+  hint: "On or off by an in-game state",
   group: "controls",
   text: "sans",
   size: { w: 1, h: 1 },
   square: false,
   create: () => ({ label: "OPTION" }),
+  variants: toggleVariants(() => ({ label: "OPTION" })),
   name: (w) => w.label,
   resolve: (w, ctx, o) => {
     const state = controlState(w.processing, w.on, ctx, { ...o, pressed: false });
@@ -137,5 +139,6 @@ export const toggleKind = defineKind<Toggle, ToggleResolved>({
   control: true,
   pressFeedback: false,
   // The same conditions, in the same order, as controlState signs a pending press with.
+  onState: (w) => w.on,
   pending: pendingOn<Toggle>((w) => [w.processing, w.on], (w) => w.pendingTimeoutMs),
 });

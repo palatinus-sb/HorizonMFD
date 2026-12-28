@@ -60,6 +60,7 @@ public sealed class SetupChecker(
         checks.Add(envVar);
         checks.Add(CheckRestarts(state, envVar.Status == CheckStatus.Ok, registered));
         checks.Add(CheckUserCfg(state));
+        checks.Add(CheckGameActions(state));
         checks.Add(CheckRunning(state));
         checks.Add(CheckRegistered(state, registered, now));
         checks.Add(CheckPort(state, status, registered));
@@ -70,7 +71,8 @@ public sealed class SetupChecker(
             firewall is { LanEnabled: true, ExePath: { } exe } ? ReadFirewall(exe, firewall.Port, now) : null,
             lanActivity?.Last));
 
-        var problem = checks.FirstOrDefault(c => c.Status is CheckStatus.Failed or CheckStatus.Waiting);
+        // Game actions are optional: everything else works without them.
+        var problem = checks.FirstOrDefault(c => c.Status is CheckStatus.Failed or CheckStatus.Waiting && c.Id != SetupIds.GameActions);
         return new SetupReport(checks, problem?.Id, environment.IsSupported);
     }
 
@@ -171,8 +173,29 @@ public sealed class SetupChecker(
         return new(SetupIds.UserCfg, CheckStatus.Failed, title, detail, manual,
             missing.Count > 0
                 ? new SetupFix(SetupFixIds.UserCfg, "Add the lines",
-                    $"Add the telemetry lines to user.cfg for {string.Join(", ", missing)}? Existing lines are kept, and the added ones are marked so they can be removed again.")
+                    $"Add the telemetry lines to user.cfg for {string.Join(", ", missing)}? They also let buttons trigger game actions. Existing lines are kept, and the added ones are marked so they can be removed again.")
                 : null);
+    }
+
+    /// <summary>
+    /// Whether the game lets buttons trigger its actions: a line in <c>user.cfg</c>, or the same setting
+    /// in the game's own options. Never failed: buttons can press keys instead.
+    /// </summary>
+    private static SetupCheck CheckGameActions(GameState state)
+    {
+        const string title = "Game actions allowed (optional)";
+        if (state.Installs.Count == 0) return new(SetupIds.GameActions, CheckStatus.Skipped, title, "Needs the game install first.", []);
+        var off = state.Installs.Where(i => GamePaths.ReadTriggerActions(i.Dir) != true).ToList();
+        if (off.Count == 0)
+        {
+            return new(SetupIds.GameActions, CheckStatus.Ok, title, $"Buttons can trigger game actions in {string.Join(", ", state.Installs.Select(i => i.Channel))}.", []);
+        }
+        var channels = string.Join(", ", off.Select(i => i.Channel));
+        return new(SetupIds.GameActions, CheckStatus.Waiting, title,
+            $"Off for {channels}. Buttons can press keys; turn this on for buttons that trigger a game action directly, without a keybind or the game being in front.",
+            [.. off.Select(i => $"Add to {Path.Combine(i.Dir, "user.cfg")}: \"{UserCfgFile.ActionsKey} = 1\"")],
+            new SetupFix(SetupFixIds.GameActions, "Allow game actions",
+                $"Add a line to user.cfg for {channels} that lets programs connected to the game's telemetry trigger game actions? It is marked so it can be removed again."));
     }
 
     private static SetupCheck CheckRunning(GameState state)
@@ -353,6 +376,7 @@ public static class SetupIds
     public const string EnvVar = "envVar";
     public const string LauncherRestarted = "launcherRestarted";
     public const string UserCfg = "userCfg";
+    public const string GameActions = "gameActions";
     public const string GameRunning = "gameRunning";
     public const string ServiceRegistered = "serviceRegistered";
     public const string PortReachable = "portReachable";
@@ -365,6 +389,7 @@ public static class SetupFixIds
 {
     public const string EnvVar = "envVar";
     public const string UserCfg = "userCfg";
+    public const string GameActions = "gameActions";
     public const string RestartLauncher = "restartLauncher";
     public const string Firewall = "firewall";
 

@@ -24,6 +24,7 @@ public static class Endpoints
 
     public const string SetupFixesPrefix = "/setup/fixes";
     public const string InputKeysPath = "/input/keys";
+    public const string GameActionsPath = "/game-actions";
 
     /// <summary>
     /// Who may read and write what:
@@ -122,7 +123,7 @@ public static class Endpoints
             endpoints = new[]
                 {
                     HomePage, DebugPrefix, SetupPage, PairingEndpoints.DevicesPage, AccessControl.PairPage,
-                    "/status", "/schema", InputKeysPath, "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
+                    "/status", "/schema", InputKeysPath, GameActionsPath, "/setup/checks", PairingEndpoints.DevicesListPath, AccessControl.PairStatusPath,
                     "/telemetry", "/telemetry/stream", LayoutEndpoints.LayoutsPath, ImageEndpoints.ImagesPath, LayoutEndpoints.ViewPage, LayoutEndpoints.EditPage, ViewerHub.Path,
                     SettingsEndpoints.SettingsPage, SettingsEndpoints.ValuesPath,
                 }
@@ -139,6 +140,10 @@ public static class Endpoints
             keys = KeyNames.All.Order(StringComparer.Ordinal),
             modifiers = KeyNames.Modifiers.Order(StringComparer.Ordinal),
         }));
+
+        // The game's actions layouts may trigger, for the editor's action picker.
+        var gameActions = app.ServiceProvider.GetRequiredService<GameActionList>();
+        app.MapGet(GameActionsPath, async (HttpContext ctx) => await Json.Write(ctx, 200, await gameActions.GetAsync(ctx.RequestAborted)));
 
         var setup = app.ServiceProvider.GetRequiredService<SetupChecker>();
         app.MapGet("/setup/checks", ctx => Json.Write(ctx, 200, setup.Check()));

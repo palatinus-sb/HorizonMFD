@@ -55,6 +55,7 @@ export default defineConfig({
       "/telemetry": apiTarget,
       "/schema": apiTarget,
       "/input/keys": apiTarget,
+      "/game-actions": apiTarget,
       "/setup/checks": apiTarget,
       "/setup/fixes": apiTarget,
       // The pages /devices and /pair are client routes; only their API calls go to the server.

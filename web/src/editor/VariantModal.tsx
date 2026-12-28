@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
-import { Modal } from "antd";
-import { useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Input, Modal } from "antd";
+import { Fragment, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { layoutFontVars } from "../layout/fonts";
 import { effectiveTheme } from "../layout/presets";
 import { themeVars } from "../layout/theme";
@@ -20,9 +20,33 @@ const STATE_BOX = 60;
 
 const Body = styled.div`
   display: grid;
-  grid-template-columns: minmax(180px, 220px) 1fr;
+  grid-template-columns: 220px 1fr;
   gap: 16px;
   min-height: 320px;
+
+  /* As high as the full list, so the window doesn't jump while a search shortens it. */
+  &[data-searchable="true"] {
+    height: 460px;
+  }
+`;
+
+/** A kind with more variants than this gets a search field. */
+const SEARCH_FROM = 20;
+
+const Side = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+`;
+
+const GroupTitle = styled.div`
+  margin: 10px 0 2px 9px;
+  color: var(--ant-color-text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 `;
 
 const List = styled.div`
@@ -121,9 +145,18 @@ interface PickerProps {
   onPick: (variant: KindVariant<Widget>) => void;
 }
 
+/** The places in the list of the variants a search finds: each of its words is in the label or the group. */
+export function findVariants(variants: readonly Pick<KindVariant<Widget>, "label" | "group">[], search: string): number[] {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+  return variants.flatMap(({ label, group = "" }, i) => (words.every((word) => `${label} ${group}`.toLowerCase().includes(word)) ? [i] : []));
+}
+
 /** The modal's body: the variants and the chosen one's preview. */
 export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }: PickerProps) {
   const variants = kindVariants(kind);
+  const [search, setSearch] = useState("");
+  const searchable = variants.length > SEARCH_FROM;
+  const shown = findVariants(variants, search);
   const variant = variants[selected];
   const widget = previewWidget(kind, variant);
   const design = designSize(layout, widget);
@@ -132,39 +165,59 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
 
   const onChoose = (e: MouseEvent<HTMLButtonElement>) => onSelect(Number(e.currentTarget.dataset.index));
   const onDouble = (e: MouseEvent<HTMLButtonElement>) => onPick(variants[Number(e.currentTarget.dataset.index)]);
+  const onSearch = (e: ChangeEvent<HTMLInputElement>) => {
+    const text = e.target.value;
+    setSearch(text);
+    const found = findVariants(variants, text);
+    if (found.length > 0 && (text === "" || !found.includes(selected))) onSelect(found[0]);
+  };
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (step !== 0) {
       e.preventDefault();
-      const next = (selected + step + variants.length) % variants.length;
+      if (shown.length === 0) return;
+      const next = shown[(shown.indexOf(selected) + step + shown.length) % shown.length];
       onSelect(next);
-      e.currentTarget.querySelector<HTMLButtonElement>(`[data-index="${next}"]`)?.focus();
+      const choice = e.currentTarget.querySelector<HTMLButtonElement>(`[data-index="${next}"]`);
+      // From the search field the arrows choose without leaving it.
+      if (e.target instanceof HTMLInputElement) choice?.scrollIntoView({ block: "nearest" });
+      else choice?.focus();
     } else if (e.key === "Enter") {
       e.preventDefault();
-      onPick(variant);
+      if (shown.includes(selected)) onPick(variant);
     }
   };
 
   return (
-    <Body>
-      <List role="listbox" aria-label={`${def.label} variants`} onKeyDown={onKey}>
-        {variants.map((v, i) => (
-          <Choice
-            key={v.id}
-            type="button"
-            role="option"
-            data-index={i}
-            aria-selected={i === selected}
-            aria-pressed={i === selected}
-            onClick={onChoose}
-            onDoubleClick={onDouble}
-            autoFocus={i === selected}
-          >
-            {v.label}
-            {v.hint && <small title={v.hint}>{v.hint}</small>}
-          </Choice>
-        ))}
-      </List>
+    <Body data-searchable={searchable}>
+      <Side onKeyDown={onKey}>
+        {searchable && <Input value={search} onChange={onSearch} placeholder="Search…" aria-label="Search the variants" allowClear autoFocus />}
+        <List role="listbox" aria-label={`${def.label} variants`}>
+          {shown.map((i, at) => {
+            const v = variants[i];
+            const { group } = v;
+            return (
+              <Fragment key={v.id}>
+                {group && (at === 0 || variants[shown[at - 1]].group !== group) && <GroupTitle role="presentation">{group}</GroupTitle>}
+                <Choice
+                  type="button"
+                  role="option"
+                  data-index={i}
+                  aria-selected={i === selected}
+                  aria-pressed={i === selected}
+                  onClick={onChoose}
+                  onDoubleClick={onDouble}
+                  autoFocus={!searchable && i === selected}
+                >
+                  {v.label}
+                  {v.hint && <small title={v.hint}>{v.hint}</small>}
+                </Choice>
+              </Fragment>
+            );
+          })}
+          {shown.length === 0 && <Note>Nothing found.</Note>}
+        </List>
+      </Side>
       <Stage style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} aria-label={`${variant.label} preview`}>
         <BigBox>
           {/* Live values where there are any, never dimmed for missing ones. */}

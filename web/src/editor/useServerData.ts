@@ -2,22 +2,29 @@ import { useEffect, useState } from "react";
 import { errorMessage, requestJson } from "../api";
 import type { Schema } from "./schema";
 
-// Data the editor reads once per page load: the telemetry schema (for the field picker) and the key
-// names the PC can send (for the key picker). Both change only with a new game build or app version.
+// Data the editor reads once per page load: the telemetry schema (for the field picker), the key names
+// the PC can send (for the key picker) and the actions the game offers (for the action picker). They
+// change only with a new game build or app version.
 
 interface Loaded<T> {
   data: T | null;
   error: string | null;
 }
 
-function cachedFetch<T>(url: string) {
+/** `keep`: whether an answer is good for the rest of the page load; asked again next time if not. */
+function cachedFetch<T>(url: string, keep: (data: T) => boolean = () => true) {
   let promise: Promise<T> | null = null;
   return () => {
     promise ??= requestJson<T>(url);
     // A failed load may work on the next try (PC restarting).
-    promise.catch(() => {
-      promise = null;
-    });
+    promise.then(
+      (data) => {
+        if (!keep(data)) promise = null;
+      },
+      () => {
+        promise = null;
+      },
+    );
     return promise;
   };
 }
@@ -39,6 +46,26 @@ function useCached<T>(load: () => Promise<T>): Loaded<T> {
 
 const loadSchema = cachedFetch<Schema>("/schema");
 const loadKeys = cachedFetch<{ keys: string[]; modifiers: string[] }>("/input/keys");
+// The app's own list is only for while the game isn't running.
+const loadGameActions = cachedFetch<GameActions>("/game-actions", (data) => data.source === "game");
+
+export interface GameActionInfo {
+  name: string;
+  /** The game's action map, e.g. "spaceship_movement". */
+  category: string;
+  /** It takes how long to hold it. */
+  holdable: boolean;
+}
+
+/** GET /game-actions: what the running game offers, or the list that came with the app. */
+export interface GameActions {
+  source: "game" | "bundled";
+  actions: GameActionInfo[];
+}
+
+export function useGameActions(): Loaded<GameActions> {
+  return useCached(loadGameActions);
+}
 
 export function useSchema(): Loaded<Schema> {
   return useCached(loadSchema);

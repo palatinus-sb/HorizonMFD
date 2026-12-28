@@ -14,8 +14,29 @@ import { useLayouts } from "../viewer/useLayouts";
 import { exportLayout, importLayout } from "./layoutFile";
 import { NewLayoutModal, type NewLayoutRequest } from "./NewLayoutModal";
 
-/** How many keys the note after an import names. */
-const MAX_LISTED_KEYS = 30;
+/** How many keys, and how many game actions, the note after an import names. */
+const MAX_LISTED = 30;
+
+function listed(names: string[]): string {
+  return `${names.slice(0, MAX_LISTED).join(", ")}${names.length > MAX_LISTED ? ` and ${names.length - MAX_LISTED} more` : ""}`;
+}
+
+/** What an imported layout's buttons do on this PC, or null when they do nothing. */
+function importNote(name: string, keys: string[], gameActions: string[]) {
+  const does = [keys.length > 0 && "press keys", gameActions.length > 0 && "trigger game actions"].filter(Boolean).join(" and ");
+  if (!does) return null;
+  return {
+    title: `“${name}” has buttons that ${does}`,
+    description: (
+      <>
+        {keys.length > 0 && <div>Keys: {listed(keys)}.</div>}
+        {gameActions.length > 0 && <div>Game actions: {listed(gameActions)}.</div>}
+        <div>Check them if the layout isn’t yours.</div>
+      </>
+    ),
+    duration: 15,
+  };
+}
 
 function fetchLayoutJson(id: string): Promise<Layout> {
   return requestJson<Layout>(`/layouts/${encodeURIComponent(id)}`);
@@ -160,15 +181,10 @@ export function EditorListPage() {
       setError(`Import failed: ${imported.error}`);
       return;
     }
-    const { id, name, warnings, keys } = imported.value;
-    if (keys.length > 0) {
-      // Someone else's layout presses keys on this PC: say which before the first button is used.
-      notification.info({
-        title: `“${name}” has buttons that press keys`,
-        description: `${keys.slice(0, MAX_LISTED_KEYS).join(", ")}${keys.length > MAX_LISTED_KEYS ? ` and ${keys.length - MAX_LISTED_KEYS} more` : ""}. Check them if the layout isn't yours.`,
-        duration: 15,
-      });
-    }
+    const { id, name, warnings, keys, gameActions } = imported.value;
+    // Someone else's layout acts on this PC: say how before the first button is used.
+    const note = importNote(name, keys, gameActions);
+    if (note) notification.info(note);
     setProblems({ done: "Imported", warnings });
     if (warnings.length === 0) void navigate(`/edit/${encodeURIComponent(id)}`);
   };

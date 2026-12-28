@@ -29,6 +29,8 @@
   <!-- Sample layouts written on first run (Layouts/LayoutStore.cs). -->
   <ItemGroup>
     <EmbeddedResource Include="Layouts\Samples\*.json" />
+    <!-- The game's action list, for the editor while the game isn't running (Input/GameActionList.cs). -->
+    <EmbeddedResource Include="Input\game-actions.json" LogicalName="game-actions.json" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,4 +1,5 @@
-import type { InputAction, Layout, Widget, WidgetKind } from "../layout/types";
+import { evaluate } from "../layout/conditions";
+import type { Condition, InputAction, Layout, Widget, WidgetKind } from "../layout/types";
 import { mergeValues } from "../layout/template";
 import type { ValueContext } from "../layout/values";
 import { annunciatorKind } from "./annunciator";
@@ -120,6 +121,18 @@ export function actionOf(widget: Widget, part = 0): InputAction | undefined {
   const def = kindOf(widget);
   if (def.actionOf) return def.actionOf(widget, part);
   return "action" in widget ? widget.action : undefined;
+}
+
+/** The condition of the lit state a control (or one of its parts) has of its own. */
+export function onStateOf(widget: Widget, part = 0): Condition | undefined {
+  return kindOf(widget).onState?.(widget, part);
+}
+
+/** Whether the function a press is for is on, so its `offAction` is sent. One the game doesn't report counts as off. */
+export function isOn(widget: Widget, part: number, ctx: ValueContext): boolean {
+  const action = actionOf(widget, part);
+  const when = (action?.kind === "scAction" ? action.onWhen : undefined) ?? onStateOf(widget, part);
+  return when !== undefined && evaluate(when, withWidgetValues(ctx, widget));
 }
 
 /** Every action the widget can send. */

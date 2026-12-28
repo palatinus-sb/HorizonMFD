@@ -17,7 +17,7 @@ public sealed class SetupFixer(
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public static readonly IReadOnlyList<string> FixIds =
-        [SetupFixIds.EnvVar, SetupFixIds.UserCfg, SetupFixIds.RestartLauncher, SetupFixIds.Firewall, SetupFixIds.Disable];
+        [SetupFixIds.EnvVar, SetupFixIds.UserCfg, SetupFixIds.GameActions, SetupFixIds.RestartLauncher, SetupFixIds.Firewall, SetupFixIds.Disable];
 
     /// <summary>Null for an unknown fix id. One fix runs at a time.</summary>
     public async Task<SetupFixResult?> ApplyAsync(string id, CancellationToken ct)
@@ -32,6 +32,7 @@ public sealed class SetupFixer(
             {
                 SetupFixIds.EnvVar => SetEnvVar(),
                 SetupFixIds.UserCfg => AddUserCfgLines(),
+                SetupFixIds.GameActions => AllowGameActions(),
                 SetupFixIds.RestartLauncher => await RestartLauncherAsync(ct),
                 SetupFixIds.Firewall => await AllowThroughFirewallAsync(ct),
                 _ => Disable(),
@@ -58,22 +59,38 @@ public sealed class SetupFixer(
 
     private (bool, string) AddUserCfgLines()
     {
-        var changed = new List<string>();
         var state = game.Current;
-        foreach (var install in state.Installs)
-        {
-            var before = UserCfgFile.Read(install.Dir);
-            var after = UserCfgFile.Apply(before, GamePaths.DefaultGrpcPort(install.Channel), checker.RequiredPortFor(install, state));
-            if (after == before) continue;
-            UserCfgFile.Write(install.Dir, after);
-            changed.Add(install.Channel);
-            logger?.LogInformation("[setup] added the telemetry lines to user.cfg in {Dir}", install.Dir);
-        }
+        var changed = EditUserCfg((install, text) => UserCfgFile.Apply(text, GamePaths.DefaultGrpcPort(install.Channel), checker.RequiredPortFor(install, state)));
         // The gRPC address follows the port in user.cfg.
         game.Refresh(rescanInstalls: true);
         return changed.Count > 0
             ? (true, $"Updated user.cfg for {string.Join(", ", changed)}. A running game needs a restart to read it.")
             : (true, "user.cfg already had everything it could add.");
+    }
+
+    /// <summary>Only for the installs where neither <c>user.cfg</c> nor the game's own options allow them yet.</summary>
+    private (bool, string) AllowGameActions()
+    {
+        var changed = EditUserCfg((install, text) => GamePaths.ReadTriggerActions(install.Dir) == true ? text : UserCfgFile.AllowActions(text));
+        return changed.Count > 0
+            ? (true, $"Game actions allowed for {string.Join(", ", changed)}. A running game needs a restart to read it.")
+            : (true, "Game actions were already allowed.");
+    }
+
+    /// <returns>The channels whose <c>user.cfg</c> changed.</returns>
+    private List<string> EditUserCfg(Func<GameInstall, string, string> edit)
+    {
+        var changed = new List<string>();
+        foreach (var install in game.Current.Installs)
+        {
+            var before = UserCfgFile.Read(install.Dir);
+            var after = edit(install, before);
+            if (after == before) continue;
+            UserCfgFile.Write(install.Dir, after);
+            changed.Add(install.Channel);
+            logger?.LogInformation("[setup] added lines to user.cfg in {Dir}", install.Dir);
+        }
+        return changed;
     }
 
     private async Task<(bool, string)> RestartLauncherAsync(CancellationToken ct)

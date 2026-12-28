@@ -93,7 +93,7 @@ function RockerData({ widget, ctx, onPatch }: EditorProps<Rocker>) {
 }
 
 /** Each switch's action, in the Action tab. */
-function RockerActions({ widget, onPatch }: EditorProps<Rocker>) {
+function RockerActions({ widget, ctx, onPatch }: EditorProps<Rocker>) {
   const count = widget.switches.length;
   return (
     <>
@@ -106,6 +106,8 @@ function RockerActions({ widget, onPatch }: EditorProps<Rocker>) {
           )}
           <ActionPanel
             action={s.action}
+            onState={s.active?.when}
+            ctx={ctx}
             onPatch={({ action }, field) => onPatch({ switches: replaceAt(widget.switches, i, { ...s, action }) }, `switches.${i}.${field}`)}
           />
         </div>

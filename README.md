@@ -3,7 +3,7 @@
 Turn a phone or tablet into a live cockpit panel for Star Citizen.
 
 HorizonMFD is a Windows tray app that reads the game's local telemetry stream and shows it on
-layouts you design: lamps, gauges, readouts and buttons that press keys in the game. Open a layout
+layouts you design: lamps, gauges, readouts and buttons that press keys or trigger game actions. Open a layout
 on any phone, tablet or browser on your network. The same data is also available as JSON over
 plain HTTP for your own tools.
 
@@ -41,7 +41,7 @@ telemetry* on the setup page before you exit.
 
 ## Game setup
 
-The game only sends telemetry once it is enabled. The app's **setup page** opens on first run
+The game only sends telemetry, and only takes game actions from buttons, once that is enabled. The app's **setup page** opens on first run
 (or click the tray icon, or go to http://127.0.0.1:29100/setup). It checks each step and fixes
 what it can with one click after you confirm. *Disable telemetry* on the same page undoes it.
 
@@ -56,7 +56,9 @@ To do it by hand:
    ```
    grpc.client.server.port = 2942
    server.game.telemetry.enabled = 1
+   server.game.telemetry.trigger.actions.enabled = 1
    ```
+   The last line lets buttons trigger game actions. Leave it out if you only want telemetry and key presses.
    PTU and the other test channels use port `50051`.
 4. Launch the game. `Game.log` should contain
    `Service 'sc.game.telemetry.v1.GameTelemetryService' registered`.
@@ -72,7 +74,13 @@ To do it by hand:
 2. **Open a layout.** On the device, open `/view` and pick a layout. A sample cockpit is created on
    first run. *Add to Home Screen* makes it a full-screen app.
 3. **Make your own.** Choose *Open editor* in the tray menu. Add widgets from the palette, set what
-   they show and which key a button presses, and save; open viewers update straight away.
+   they show and what a button does, and save; open viewers update straight away. Buttons come
+   ready-made for many functions (landing gear, lights, power, …), with their in-game state already set.
+
+A button can press a key or trigger a **game action**. Game actions go straight to the game, so they
+need no keybind, but the game only offers some functions that way: firing, targeting and steering
+still need keys. Buttons that can't be undone (eject, self-destruct, jettison cargo) ask you to hold
+them or tap twice.
 
 Keys only reach Star Citizen while it is the focused window, unless you turn that check off in the
 settings. If the game runs as administrator, run HorizonMFD as administrator too. Keys that act on
@@ -91,9 +99,10 @@ tablets on this network can connect* in the settings.
 > respective owners. Star Citizen®, Roberts Space Industries® and Cloud Imperium® are registered
 > trademarks of Cloud Imperium Rights LLC.
 
-- HorizonMFD only reads the telemetry stream the game itself offers on your PC, and presses keys with
-  Windows' standard `SendInput`, like Stream Deck and similar tools. It does not modify or inject
-  anything into the game.
+- HorizonMFD uses the telemetry service the game itself offers on your PC, to read its data and, for
+  the buttons you set up that way, to trigger the actions it allows. It presses keys with Windows'
+  standard `SendInput`, like Stream Deck and similar tools. It does not modify or inject anything
+  into the game.
 - Use is subject to the [RSI Terms of Service](https://robertsspaceindustries.com/en/tos). Third-party
   tools are used at your own discretion.
 

@@ -21,6 +21,32 @@ public static class PressRejection
 
     /// <summary>The saved layout has no such button (any more). Decided by the hub, before the press gets here.</summary>
     public const string UnknownWidget = "unknownWidget";
+
+    // Game actions (GameActionService).
+
+    /// <summary>The game doesn't let other programs trigger actions (a setting, see the setup page).</summary>
+    public const string ActionsOff = "actionsOff";
+
+    /// <summary>This game build has no way to trigger actions.</summary>
+    public const string ActionsUnsupported = "actionsUnsupported";
+
+    /// <summary>The game doesn't know the action, or doesn't let other programs trigger it.</summary>
+    public const string UnknownAction = "unknownAction";
+
+    /// <summary>The action doesn't apply right now, e.g. a flight action while on foot.</summary>
+    public const string ActionUnavailable = "actionUnavailable";
+
+    /// <summary>The same action was triggered a moment ago.</summary>
+    public const string RateLimited = "rateLimited";
+
+    /// <summary>The game's telemetry service can't be reached (yet).</summary>
+    public const string NotConnected = "notConnected";
+
+    /// <summary>The game refused it for another reason, or didn't answer.</summary>
+    public const string ActionFailed = "actionFailed";
+
+    /// <summary>Let go before a hold to confirm was over.</summary>
+    public const string NotHeld = "notHeld";
 }
 
 /// <summary>What the viewer gets back for a press.</summary>
@@ -38,6 +64,8 @@ public sealed record PressResult(bool Ok, string? Reason = null)
 /// above this app) and in the foreground. Key-ups always go through, so nothing gets stuck.</item>
 /// <item>Another window coming to the front lifts the keys that are down, so it doesn't get them. The
 /// finger has to press again once the game is back.</item>
+/// <item>A sequence can also have steps that trigger a game action (<see cref="GameActionService"/>). One with
+/// only those needs no focus. What became of it is reported when it's over, as for a single game action.</item>
 /// <item>Keys that act on Windows (<see cref="SystemKeys"/>) are refused, unless the user turned that off.</item>
 /// <item>Keys are reference-counted across presses: two buttons sharing <c>lalt</c> don't lift it
 /// under each other.</item>
@@ -60,6 +88,7 @@ public sealed class InputService : IHostedService, IDisposable
     private readonly TimeProvider _time;
     private readonly ILogger<InputService>? _logger;
     private readonly bool _selfElevated;
+    private readonly GameActionService? _gameActions;
 
     private readonly Lock _keysGate = new();
     private readonly Dictionary<ScanCode, int> _keyCounts = [];
@@ -76,7 +105,8 @@ public sealed class InputService : IHostedService, IDisposable
         ILogger<InputService>? logger = null,
         bool? selfElevated = null,
         Func<bool>? skipFocusCheck = null,
-        Func<bool>? blockSystemKeys = null)
+        Func<bool>? blockSystemKeys = null,
+        GameActionService? gameActions = null)
     {
         _sink = sink;
         _focus = focus;
@@ -88,6 +118,7 @@ public sealed class InputService : IHostedService, IDisposable
         _time = time ?? TimeProvider.System;
         _logger = logger;
         _selfElevated = selfElevated ?? Environment.IsPrivilegedProcess;
+        _gameActions = gameActions;
     }
 
     /// <summary>Presses still running, for tests and diagnostics.</summary>
@@ -122,7 +153,8 @@ public sealed class InputService : IHostedService, IDisposable
     {
         var resolved = InputLimits.Resolve(action);
         if (_blockSystemKeys() && SystemKeys.Blocks(resolved)) return Rejected(pressId, PressRejection.BlockedKey);
-        if (Guard() is { } reason) return Rejected(pressId, reason);
+        // With a key in it, a sequence starts only when that key could be sent: its first actions alone would leave it half done.
+        if ((resolved is ResolvedSequence { PressesKeys: false } ? ActionGuard() : Guard()) is { } reason) return Rejected(pressId, reason);
         var press = new ActivePress(owner, pressId);
         lock (_pressGate)
         {
@@ -198,6 +230,14 @@ public sealed class InputService : IHostedService, IDisposable
         return PressRejection.NotFocused;
     }
 
+    /// <summary>Why a game action can't be triggered right now, or null when the game can be asked.</summary>
+    private string? ActionGuard() => _gameActions switch
+    {
+        null => PressRejection.ActionsUnsupported,
+        { HasGame: false } => PressRejection.GameNotRunning,
+        _ => null,
+    };
+
     /// <summary>
     /// Whether another window has the focus, and that matters. Not while Windows names none: it does so
     /// for a moment when focus moves, also when it moves to the game.
@@ -229,6 +269,7 @@ public sealed class InputService : IHostedService, IDisposable
     private async Task Run(ActivePress press, ResolvedAction action)
     {
         var ct = press.Cancel.Token;
+        PressOutcome? outcome = null;
         try
         {
             switch (action)
@@ -266,17 +307,8 @@ public sealed class InputService : IHostedService, IDisposable
                     break;
 
                 case ResolvedSequence seq:
-                    for (var i = 0; i < seq.Steps.Count; i++)
-                    {
-                        var (keys, delay) = seq.Steps[i];
-                        if (delay > 0) await Delay(delay, ct);
-                        if ((i > 0 || delay > 0) && Guard() is { } stop)
-                        {
-                            _logger?.LogInformation("[input] sequence {PressId} stopped at step {Step}: {Reason}", press.Id, i + 1, stop);
-                            break;
-                        }
-                        await Tap(press, keys, InputLimits.MinHoldMs, ct);
-                    }
+                    var done = await Sequence(press, seq, ct);
+                    if (seq.TriggersActions) outcome = done;
                     break;
             }
         }
@@ -287,6 +319,7 @@ public sealed class InputService : IHostedService, IDisposable
         catch (Exception ex)
         {
             _logger?.LogError(ex, "[input] press {PressId} failed", press.Id);
+            if (action is ResolvedSequence { TriggersActions: true }) outcome = new PressOutcome(press.Id, false, PressRejection.ActionFailed);
         }
         finally
         {
@@ -297,6 +330,27 @@ public sealed class InputService : IHostedService, IDisposable
             }
             press.Cancel.Dispose();
         }
+        if (outcome is not null && _gameActions is not null) await _gameActions.Report(press.Owner, outcome);
+    }
+
+    /// <summary>Runs the steps until one can't be sent, or the game refuses it.</summary>
+    private async Task<PressOutcome> Sequence(ActivePress press, ResolvedSequence sequence, CancellationToken ct)
+    {
+        for (var i = 0; i < sequence.Steps.Count; i++)
+        {
+            var (keys, action, delay) = sequence.Steps[i];
+            if (delay > 0) await Delay(delay, ct);
+            ct.ThrowIfCancellationRequested();
+            var stopped = (action is null ? Guard() : ActionGuard()) is { } reason ? new PressOutcome(press.Id, false, reason) : null;
+            if (stopped is null && action is not null && await _gameActions!.Send(press.Id, action) is { Ok: false } refused) stopped = refused;
+            if (stopped is not null)
+            {
+                _logger?.LogInformation("[input] sequence {PressId} stopped at step {Step}: {Reason} {Detail}", press.Id, i + 1, stopped.Reason, stopped.Detail);
+                return stopped;
+            }
+            if (keys is not null) await Tap(press, keys, InputLimits.MinHoldMs, ct);
+        }
+        return new PressOutcome(press.Id, true);
     }
 
     private async Task Tap(ActivePress press, ResolvedCombo keys, int holdMs, CancellationToken ct)
