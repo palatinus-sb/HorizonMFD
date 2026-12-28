@@ -24,8 +24,8 @@ export const ROLE_LABELS: Record<ThemeRole, string> = {
 
 /**
  * The colors a layout without a theme draws with. Widget fills and borders aren't theme colors: each
- * widget design decides its own. Standby is a button state's default color; active is also the viewer's
- * highlight (ui/layoutTheme.ts). Success is a green for "available" or "done" states, info a blue for
+ * widget design decides its own. Standby is a button's color at rest, active its color when held or on;
+ * active is also the viewer's highlight (ui/layoutTheme.ts). Success is a green for "available" or "done" states, info a blue for
  * what is fine and only good to know (a full shield, the quantum drive spooling), for widgets that
  * choose them.
  */
@@ -34,7 +34,7 @@ export const DEFAULT_THEME: Record<ThemeRole, string> = {
   frame: "#3a434f",
   text: "#e6edf3",
   muted: "#9aa5b1",
-  standby: "#58a6ff",
+  standby: "#629adb",
   active: "#3dd68c",
   processing: "#f5a524",
   rejected: "#f85149",

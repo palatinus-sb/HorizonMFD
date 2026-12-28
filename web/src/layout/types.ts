@@ -151,9 +151,9 @@ export interface TouchButton extends WidgetBase, Texted, Control, InGameState {
   label: string;
   sublabel?: string;
   icon?: IconRef;
-  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when on. */
+  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when held or on. */
   color?: string;
-  /** The frame while held. Default: `color`. */
+  /** The frame while held. Default: as when on. */
   pressedColor?: string;
   active?: ToggleState;
   processing?: ToggleState;
@@ -166,7 +166,7 @@ export interface LitKey extends WidgetBase, Texted, Control, InGameState, Steady
   sublabel?: string;
   /** The legend glows in the state's color instead of being painted white. */
   litLegend?: boolean;
-  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when on. */
+  /** The frame, on too unless `active` has its own. Default: the theme's standby color, and its active color when held or on. */
   color?: string;
   active?: ToggleState;
   processing?: ToggleState;

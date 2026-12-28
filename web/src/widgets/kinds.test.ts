@@ -69,7 +69,7 @@ describe("touch buttons", () => {
   });
 
   it("frame in the theme's standby color by default", () => {
-    expect(resolve({ ...flares, color: undefined, pressedColor: undefined }, vehicle({}), { pressed: true }).color).toBe(themeRef("standby"));
+    expect(resolve({ ...flares, color: undefined, pressedColor: undefined }, vehicle({}), { pressed: true }).color).toBe(themeRef("active"));
   });
 });
 
@@ -424,8 +424,21 @@ describe("physical keys", () => {
       expect(resolve(key, on), kind).toMatchObject({ state: "active", color: themeRef("active") });
       expect(resolve({ ...key, color: "#123" }, on).color, kind).toBe("#123");
       expect(resolve({ ...key, color: "#123", active: { ...active, color: "#456" } }, on).color, kind).toBe("#456");
-      expect(resolve(key, on, { pressed: true }).color, kind).toBe(themeRef("standby"));
     }
+  });
+
+  it("look the same held as on", () => {
+    const active = { when: is("s", "ON") };
+    for (const kind of ["touch-button", "lit-key"] as const) {
+      const key = { id: "k", kind, position, label: "K", active } as TouchButton | LitKey;
+      const held = (w: TouchButton | LitKey) => resolve(w, vehicle({}), { pressed: true }).color;
+      expect(held(key), kind).toBe(themeRef("active"));
+      expect(held({ ...key, active: undefined }), kind).toBe(themeRef("active"));
+      expect(held({ ...key, color: "#123" }), kind).toBe("#123");
+      expect(held({ ...key, color: "#123", active: { ...active, color: "#456" } }), kind).toBe("#456");
+    }
+    const own: TouchButton = { id: "k", kind: "touch-button", position, label: "K", color: "#123", pressedColor: "#789", active: { ...active, color: "#456" } };
+    expect(resolve(own, vehicle({}), { pressed: true }).color).toBe("#789");
   });
 
   it("light the autopilot key in the theme's active color by default", () => {
