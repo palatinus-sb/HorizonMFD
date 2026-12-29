@@ -168,6 +168,108 @@ describe("the contract", () => {
   });
 });
 
+describe("all contracts held", () => {
+  const open = (text: string) => ({ id: text, text, state: "OBJECTIVE_STATE_OPEN" });
+  const done = (text: string) => ({ id: text, text, state: "OBJECTIVE_STATE_COMPLETED" });
+  const haul = { id: "h", title: "Haul", objectives: [done("Load it"), open("Fly it"), open("Drop it")], objectives_completed: 1 };
+  const hunt = { id: "k", title: "Hunt", objectives: [open("Find it")], objectives_completed: 0 };
+  const survey = { id: "s", title: "Survey", objectives: [], objectives_completed: 0 };
+  const details = { contract_id: "k", title: "Hunt", giver_name: "Guild", current_objective: { text: "Search the belt" }, objectives_completed: 0, objectives_total: 2 };
+  const ctxOf = (contracts: object[], tracked?: object) => ctxWith({ log_contracts: { contracts }, actor: { state: { tracked_contract: { details: tracked } } } });
+  const ctx = ctxOf([haul, hunt, survey], details);
+  const contract = (extra: Partial<Contract> = {}): Contract => ({ id: "c", kind: "contract", position, label: "Contracts", show: "both", ...extra });
+  const live = (widget: Contract, context: ValueContext) => {
+    const { Renderer } = kindOf(widget);
+    return <Renderer widget={widget} resolved={resolveWidget(widget, context)} pressed={false} live />;
+  };
+  const openList = () => fireEvent.click(screen.getByRole("button", { name: "Show all contracts" }));
+
+  it("changes nothing for a widget that doesn't ask for them", () => {
+    expect(textOf(contract({ show: undefined }), ctx)).toBe("CONTRACTSHuntGuildSearch the belt0/2");
+    expect(textOf(contract({ show: undefined }), ctxOf([haul]))).toBe("NO CONTRACT TRACKED");
+  });
+
+  it("lists them by title and progress, the tracked one first and marked", () => {
+    expect(textOf(contract({ show: "list" }), ctx)).toBe("CONTRACTS3Hunt0/2Haul1/3Survey");
+    expect(textOf(contract({ show: "list", look: "compact", showProgress: false }), ctx)).toBe("HuntHaulSurvey");
+    render(view(contract({ show: "list" }), ctx));
+    expect(screen.getByRole("img", { name: "Tracked" }).parentElement!.textContent).toBe("Hunt0/2");
+    cleanup();
+    expect(textOf(contract({ show: "list" }), ctxOf([]))).toBe("NO CONTRACTS");
+  });
+
+  it("opens the list on a tap, shows the one picked there, and goes back to the tracked one", () => {
+    const { container } = render(live(contract(), ctx));
+    expect(container.textContent).toBe("CONTRACTSHunt3 held ›GuildSearch the belt0/2");
+    openList();
+    expect(container.textContent).toBe("CONTRACTS3Hunt0/2Haul1/3Survey");
+    fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
+    expect(container.textContent).toBe("NOT TRACKED‹ TrackedHaul3 held ›Fly itDrop it1/3");
+    fireEvent.click(screen.getByRole("button", { name: "‹ Tracked" }));
+    expect(container.textContent).toContain("Search the belt");
+    openList();
+    fireEvent.click(screen.getByRole("button", { name: /Hunt/ }));
+    expect(container.textContent).toContain("Search the belt");
+  });
+
+  it("does the same in two lines", () => {
+    const { container } = render(live(contract({ look: "compact" }), ctx));
+    expect(container.textContent).toBe("Hunt0/2Search the belt3 held ›");
+    openList();
+    fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
+    expect(container.textContent).toBe("Haul1/3Fly it‹ Tracked");
+  });
+
+  it("goes back to the tracked one when the one picked ends", () => {
+    const { container, rerender } = render(live(contract(), ctx));
+    openList();
+    fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
+    rerender(live(contract(), ctxOf([hunt, survey], details)));
+    expect(container.textContent).toBe("CONTRACTSHunt2 held ›GuildSearch the belt0/2");
+  });
+
+  it("starts on the list while none is tracked", () => {
+    const { container } = render(live(contract(), ctxOf([haul, survey])));
+    expect(container.textContent).toBe("CONTRACTS2Haul1/3Survey");
+    fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
+    expect(container.textContent).toBe("NOT TRACKEDHaul2 held ›Fly itDrop it1/3");
+    openList();
+    expect(container.textContent).toBe("CONTRACTS2Haul1/3Survey");
+  });
+
+  it("doesn't take a swipe over it for a tap", () => {
+    const { container } = render(live(contract(), ctx));
+    const card = screen.getByRole("button", { name: "Show all contracts" });
+    fireEvent.pointerDown(card, { clientX: 200, clientY: 10 });
+    fireEvent.click(card, { clientX: 90, clientY: 12, detail: 1 });
+    expect(container.textContent).toContain("Search the belt");
+    fireEvent.pointerDown(card, { clientX: 200, clientY: 10 });
+    fireEvent.click(card, { clientX: 203, clientY: 12, detail: 1 });
+    expect(container.textContent).not.toContain("Search the belt");
+  });
+
+  it("takes no taps in the editor or while dimmed", () => {
+    for (const context of [ctx, ctxOf([haul])]) {
+      render(view(contract(), context));
+      expect(screen.queryByRole("button")).toBeNull();
+      cleanup();
+    }
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(400);
+    const grid = (widget: Contract) => {
+      const page = { id: "p", name: "P", groups: [], widgets: [widget] };
+      const layout: Layout = { id: "l", version: 2, name: "L", grid: { columns: 3, rows: 2, gap: 8 }, pages: [page] };
+      return render(<ViewerGrid layout={layout} page={page} ctx={ctx} pending={{}} dispatcher={{} as InputDispatcher} onPress={() => {}} onSwipe={() => {}} />);
+    };
+    grid(contract());
+    expect(screen.getByRole("button", { name: "Show all contracts" })).toBeTruthy();
+    cleanup();
+    grid(contract({ dimmedWhen: { ref: { section: "log_contracts", path: "contracts.length" }, op: ">", value: 0 } }));
+    expect(screen.getByText("Hunt")).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
 describe("the weapons", () => {
   const gun = (name: string, ready_to_fire: boolean) => ({ name, ready_to_fire, is_powered: true });
   const ctx = ctxWith({ weapons: { weapons: [gun("KLWE_LaserRepeater_S5_200000020734", true), gun("KLWE_LaserRepeater_S5_200000020780", false), gun("BEHR_BallisticGatling_S3_200000020781", true)] } });

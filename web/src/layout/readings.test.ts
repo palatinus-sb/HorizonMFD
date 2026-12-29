@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contractOf, timeLeft } from "./contract";
+import { contractOf, heldContracts, timeLeft } from "./contract";
 import { headingOf, headingTicks, toHeading, unwrapHeading } from "./heading";
 import { loadoutOf } from "./loadout";
 import { locationOf, shownPlaces } from "./location";
@@ -91,7 +91,7 @@ describe("the location", () => {
 describe("the tracked contract", () => {
   it("reads the details", () => {
     const raw = { contract_id: "c", title: "Deliver", giver_name: "Covalex", current_objective: { text: "Go" }, objectives_completed: 2, objectives_total: 4, ends_at_unix_ms: String(NOW + 90_000) };
-    expect(contractOf(raw)).toEqual({ title: "Deliver", giver: "Covalex", objective: "Go", done: 2, total: 4, endsAt: NOW + 90_000 });
+    expect(contractOf(raw)).toEqual({ id: "c", title: "Deliver", giver: "Covalex", objective: "Go", done: 2, total: 4, endsAt: NOW + 90_000 });
   });
 
   it("takes partial details, and none without a title or objective", () => {
@@ -112,6 +112,29 @@ describe("the tracked contract", () => {
     // The game's own calendar, some 930 years ahead.
     expect(timeLeft(Date.parse("2956-01-01T00:00:00Z"), NOW, undefined)).toBeUndefined();
     expect(timeLeft(undefined, NOW, 0)).toBeUndefined();
+  });
+});
+
+describe("the contracts held", () => {
+  const log = (...contracts: object[]) => ({ contracts });
+  const a = { id: "a", title: "Same", objectives: [{ text: "One", state: "OBJECTIVE_STATE_COMPLETED" }, { text: "Two", state: "OBJECTIVE_STATE_OPEN" }], objectives_completed: 1 };
+  const b = { id: "b", title: "Same", objectives: [], objectives_completed: 0 };
+
+  it("finds the tracked one by its id, else by its title, and puts it first", () => {
+    const ids = (tracked: object) => heldContracts(log(a, b), contractOf(tracked)).map((c) => [c.id, c.tracked]);
+    expect(ids({ contract_id: "b", title: "Same" })).toEqual([["b", true], ["a", false]]);
+    expect(ids({ contract_id: "x", title: "Same" })).toEqual([["a", true], ["b", false]]);
+    expect(ids({ contract_id: "x", title: "Other" })).toEqual([[undefined, true], ["a", false], ["b", false]]);
+  });
+
+  it("takes the game's progress for the tracked one, and the log's when it has none", () => {
+    expect(heldContracts(log(a), contractOf({ contract_id: "a", title: "Same", objectives_completed: 3, objectives_total: 5 }))[0]).toMatchObject({ done: 3, total: 5 });
+    expect(heldContracts(log(a), contractOf({ contract_id: "a", title: "Same" }))[0]).toMatchObject({ done: 1, total: 2, objectives: ["Two"] });
+  });
+
+  it("leaves out what it can't read", () => {
+    expect(heldContracts(undefined, undefined)).toEqual([]);
+    expect(heldContracts(log({ id: "x" }, { title: "No id" }, { id: "y", title: "Y", objectives: "?" }), undefined)).toEqual([{ id: "y", title: "Y", objectives: [], done: 0, total: 0, tracked: false }]);
   });
 });
 

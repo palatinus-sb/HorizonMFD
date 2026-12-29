@@ -70,6 +70,8 @@ export interface RendererProps<W extends Widget, R extends Resolved> {
   resolved: R;
   /** The finger (or mouse) is down on it. */
   pressed: boolean;
+  /** In the viewer, and not dimmed: a widget that isn't a control may take taps of its own, for what it shows. */
+  live?: boolean;
 }
 
 /**

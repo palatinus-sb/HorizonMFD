@@ -525,9 +525,17 @@ export interface Location extends WidgetBase, Texted {
   armisticeColor?: string;
 }
 
-/** The contract the player tracks (actor › state.tracked_contract): what to do now, the progress and the time left. */
+/** What the contract widget shows: the tracked one, a list of all held, or the tracked one with the list a tap away. */
+export type ContractShow = "tracked" | "list" | "both";
+
+/**
+ * The contract the player tracks (actor › state.tracked_contract): what to do now, the progress and
+ * the time left. Also all the others held (log_contracts, from the game's log), by `show`.
+ */
 export interface Contract extends WidgetBase, Texted {
   kind: "contract";
+  /** Default `tracked`. */
+  show?: ContractShow;
   /** `card` (default), or `compact`: two lines, the title and the objective. */
   look?: "card" | "compact";
   /** The card's title line, e.g. "CONTRACT". */
@@ -538,9 +546,9 @@ export interface Contract extends WidgetBase, Texted {
   showProgress?: boolean;
   /** Default on; stored only as `false`. */
   showTime?: boolean;
-  /** Shown while none is tracked. Default "NO CONTRACT TRACKED". */
+  /** Shown while there is none. Default "NO CONTRACT TRACKED", or "NO CONTRACTS" with the list. */
   emptyText?: string;
-  /** The progress and the objective's arrow. Default: the theme's active color. */
+  /** The progress, the objective's arrow and the list's mark. Default: the theme's active color. */
   color?: string;
 }
 
