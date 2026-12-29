@@ -628,7 +628,31 @@ export interface Toggle extends WidgetBase, Texted, Control, InGameState {
   offColor?: string;
 }
 
-export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons;
+/** How the body figure and the names beside it show: both, or one of them. */
+export type FigureDisplay = "both" | "figure" | "names";
+
+/** What the player wears and carries (log_loadout, from the game's log): armor, weapons and tools with their parts, supplies. */
+export interface Loadout extends WidgetBase, Texted {
+  kind: "loadout";
+  /** A title line, e.g. "LOADOUT". */
+  label?: string;
+  /** Default on; stored only as `false`. */
+  showArmor?: boolean;
+  /** How the armor shows. Default `both`. */
+  armor?: FigureDisplay;
+  /** Weapons and tools. Default on; stored only as `false`. */
+  showWeapons?: boolean;
+  /** Spare magazines, pens, grenades… Default on; stored only as `false`. */
+  showSupplies?: boolean;
+  /** Shown while there is nothing. Default "NO GEAR". */
+  emptyText?: string;
+  /** What is in the hand. Default: the theme's active color. */
+  color?: string;
+  /** The figure. Default: the theme's standby color. */
+  figureColor?: string;
+}
+
+export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons | Loadout;
 
 export type WidgetKind = Widget["kind"];
 

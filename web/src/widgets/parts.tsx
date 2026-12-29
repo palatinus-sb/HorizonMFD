@@ -1,8 +1,9 @@
 import styled from "@emotion/styled";
-import { useState, type ElementType, type SyntheticEvent } from "react";
+import { useState, type CSSProperties, type ElementType, type ReactNode, type SyntheticEvent } from "react";
 import { iconGlyph, iconImage, imageUrl } from "../layout/icons";
 import type { IconRef, TextAlign, VerticalAlign } from "../layout/types";
 import { Glyph, isGlyph } from "./glyphs";
+import { useLineRoom } from "./useLineRoom";
 
 // Content pieces the widget looks share: the text lines, the icon, and the physical keys' bezel.
 
@@ -51,7 +52,7 @@ export const Sub = styled.span`
   color: var(--theme-muted);
 `;
 
-// ---------- Panels: several lines of text in one cell (location, contract, weapons) ----------
+// ---------- Panels: several lines of text in one cell (location, contract, weapons, loadout) ----------
 
 export const Panel = styled.div`
   position: absolute;
@@ -97,6 +98,46 @@ export const PanelEmpty = styled(PanelTitle)`
   max-width: 100%;
   opacity: 0.7;
 `;
+
+const ListBox = styled.div`
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: ${fitPx(3)};
+  min-height: 0;
+  overflow: hidden;
+  font-size: ${fitText(14)};
+  line-height: 1.3;
+`;
+
+/** What a list has no room for. */
+const More = styled.div`
+  flex: none;
+  color: var(--theme-muted);
+`;
+
+interface LineListProps<T> {
+  lines: readonly T[];
+  /** What sets the text size (useLineRoom). */
+  measureKey: string;
+  /** Draws one line, as tall as the list's line height. */
+  children: (line: T, index: number) => ReactNode;
+  /** Another font size, line height or place than a list of single lines in a panel has. */
+  style?: CSSProperties;
+}
+
+/** A panel's lines, as many as fit it; the last one that does says how many don't. */
+export function LineList<T>({ lines, measureKey, children, style }: LineListProps<T>) {
+  const { boxRef, room } = useLineRoom<HTMLDivElement>(measureKey);
+  const shown = room >= lines.length ? lines : lines.slice(0, Math.max(1, room - 1));
+  const more = lines.length - shown.length;
+  return (
+    <ListBox ref={boxRef} style={style}>
+      {shown.map(children)}
+      {more > 0 && room > 1 && <More>+{more} more</More>}
+    </ListBox>
+  );
+}
 
 const IconImage = styled.img`
   display: block;

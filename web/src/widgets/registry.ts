@@ -12,6 +12,7 @@ import { iconLampKind } from "./iconLamp";
 import { type KindDef, type KindGroup, type KindVariant, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
 import { labelKind } from "./label";
 import { lcdKind } from "./lcd";
+import { loadoutKind } from "./loadout";
 import { locationKind } from "./location";
 import { memoKind } from "./memo";
 import { apKeyKind, litKeyKind } from "./physical";
@@ -49,6 +50,7 @@ export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, a
   shield: shieldKind,
   quantum: quantumKind,
   weapons: weaponsKind,
+  loadout: loadoutKind,
   heading: headingKind,
   location: locationKind,
   contract: contractKind,

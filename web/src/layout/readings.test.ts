@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { contractOf, timeLeft } from "./contract";
 import { headingOf, headingTicks, toHeading, unwrapHeading } from "./heading";
+import { loadoutOf } from "./loadout";
 import { locationOf, shownPlaces } from "./location";
 import { ctxWith, NOW } from "./testing";
 import { groupWeapons, weaponName, weaponsOf } from "./weapons";
 
-// What the heading, location, contract and weapons widgets make of the game's messages.
+// What the heading, location, contract, weapons and loadout widgets make of the game's messages.
 
 describe("the heading", () => {
   it("turns the short way, also through north", () => {
@@ -137,5 +138,35 @@ describe("the weapons", () => {
       { type: "KLWE_LaserRepeater_S5", maker: "KLWE", name: "Laser Repeater S5", guns: ["ready", "waiting"], ready: 1 },
       { type: "BEHR_BallisticGatling_S3", maker: "BEHR", name: "Ballistic Gatling S3", guns: ["waiting"], ready: 0 },
     ]);
+  });
+});
+
+describe("the loadout", () => {
+  const item = (name: string, extra: object = {}) => ({ class: name.toLowerCase(), name, ...extra });
+
+  it("reads the pieces worn, the weapons and tools with their parts, and the supplies", () => {
+    const raw = {
+      helmet: item("Helmet", { weight: "ARMOR_WEIGHT_HEAVY", stowed: true }),
+      torso: null,
+      undersuit: item("Suit", { weight: "ARMOR_WEIGHT_UNSPECIFIED", stowed: false }),
+      in_hand: item("Rifle"),
+      weapons: [item("Rifle", { in_hand: true, parts: [item("Magazine"), item("Scope")] })],
+      utilities: [item("Tool", { in_hand: false, parts: [] })],
+      supplies: [item("MedPen", { count: 2 })],
+    };
+    expect(loadoutOf(raw)).toEqual({
+      armor: { helmet: { name: "Helmet", weight: "heavy", stowed: true }, undersuit: { name: "Suit", weight: undefined, stowed: false } },
+      items: [
+        { name: "Rifle", inHand: true, parts: ["Magazine", "Scope"] },
+        { name: "Tool", inHand: false, parts: [] },
+      ],
+      supplies: [{ name: "MedPen", count: 2 }],
+    });
+  });
+
+  it("is nothing without gear, and leaves out what it can't read", () => {
+    expect(loadoutOf(undefined)).toBeUndefined();
+    expect(loadoutOf({ helmet: null, weapons: [], utilities: [], supplies: [] })).toBeUndefined();
+    expect(loadoutOf({ helmet: "x", weapons: "x", supplies: [null, {}, item("Pen")] })).toEqual({ armor: {}, items: [], supplies: [{ name: "Pen", count: 1 }] });
   });
 });

@@ -8,6 +8,7 @@ import { hudTagForm } from "./hudTag";
 import { iconLampForm } from "./iconLamp";
 import { labelForm } from "./label";
 import { lcdForm } from "./lcd";
+import { loadoutForm } from "./loadout";
 import { locationForm } from "./location";
 import { memoForm } from "./memo";
 import { apKeyForm, litKeyForm } from "./physical";
@@ -40,6 +41,7 @@ export const KIND_FORMS: { [K in WidgetKind]: KindForm<Extract<Widget, { kind: K
   shield: shieldForm,
   quantum: quantumForm,
   weapons: weaponsForm,
+  loadout: loadoutForm,
   heading: headingForm,
   location: locationForm,
   contract: contractForm,

@@ -5,8 +5,7 @@ import type { ValueRef, Weapons, WidgetState } from "../layout/types";
 import { readValue } from "../layout/values";
 import { groupWeapons, weaponName, weaponsOf, type Weapon, type WeaponReadiness } from "../layout/weapons";
 import { base, defineKind, type RendererProps, type Resolved } from "./kind";
-import { fitPx, fitText, Panel, PanelEmpty, PanelTitle } from "./parts";
-import { useLineRoom } from "./useLineRoom";
+import { fitPx, LineList, Panel, PanelEmpty, PanelTitle } from "./parts";
 
 // The ship's weapons: a line per type with a light for each gun, or a line per gun. A light is on
 // when its gun is ready to fire, an outline when it isn't, and dark without power.
@@ -41,17 +40,6 @@ interface WeaponsResolved extends Resolved {
   lines: WeaponLine[];
   emptyText: string;
 }
-
-const List = styled.div`
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: ${fitPx(3)};
-  min-height: 0;
-  overflow: hidden;
-  font-size: ${fitText(14)};
-  line-height: 1.3;
-`;
 
 const Line = styled.div`
   display: flex;
@@ -103,37 +91,21 @@ const State = styled.span`
   }
 `;
 
-const More = styled.div`
-  flex: none;
-  color: var(--theme-muted);
-`;
-
-function WeaponList({ lines, separate, measureKey }: { lines: WeaponLine[]; separate: boolean; measureKey: string }) {
-  const { boxRef, room } = useLineRoom<HTMLDivElement>(measureKey);
-  // The last line that fits says how many don't.
-  const shown = room >= lines.length ? lines : lines.slice(0, Math.max(1, room - 1));
-  const more = lines.length - shown.length;
+function GunLine({ line, separate }: { line: WeaponLine; separate: boolean }) {
+  const lights = line.guns.length <= MAX_LIGHTS && (
+    <Lights aria-hidden>
+      {line.guns.map((readiness, g) => (
+        <Light key={g} data-readiness={readiness} />
+      ))}
+    </Lights>
+  );
   return (
-    <List ref={boxRef}>
-      {shown.map((line, i) => {
-        const lights = line.guns.length <= MAX_LIGHTS && (
-          <Lights aria-hidden>
-            {line.guns.map((readiness, g) => (
-              <Light key={g} data-readiness={readiness} />
-            ))}
-          </Lights>
-        );
-        return (
-          <Line key={i}>
-            {separate && lights}
-            <Name>{line.name}</Name>
-            {!separate && lights}
-            <State data-ready={line.guns.every((r) => r === "ready") || undefined}>{line.text}</State>
-          </Line>
-        );
-      })}
-      {more > 0 && room > 1 && <More>+{more} more</More>}
-    </List>
+    <Line>
+      {separate && lights}
+      <Name>{line.name}</Name>
+      {!separate && lights}
+      <State data-ready={line.guns.every((r) => r === "ready") || undefined}>{line.text}</State>
+    </Line>
   );
 }
 
@@ -142,7 +114,13 @@ function WeaponsView({ widget, resolved }: RendererProps<Weapons, WeaponsResolve
   return (
     <Panel>
       {label && <PanelTitle style={{ flex: "none" }}>{label}</PanelTitle>}
-      {lines.length > 0 ? <WeaponList lines={lines} separate={widget.separate ?? false} measureKey={`${widget.font?.size ?? ""}`} /> : <PanelEmpty>{emptyText}</PanelEmpty>}
+      {lines.length > 0 ? (
+        <LineList lines={lines} measureKey={`${widget.font?.size ?? ""}`}>
+          {(line, i) => <GunLine key={i} line={line} separate={widget.separate ?? false} />}
+        </LineList>
+      ) : (
+        <PanelEmpty>{emptyText}</PanelEmpty>
+      )}
     </Panel>
   );
 }

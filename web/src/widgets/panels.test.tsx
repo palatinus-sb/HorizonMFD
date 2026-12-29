@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { normalizeLayout } from "../layout/normalize";
 import { ctxWith, NOW } from "../layout/testing";
-import type { Contract, EdgeLamp, Heading, Layout, Location, Memo, Weapons, Widget } from "../layout/types";
+import type { Contract, EdgeLamp, Heading, Layout, Loadout, Location, Memo, Weapons, Widget } from "../layout/types";
 import { themeRef } from "../layout/theme";
 import type { ValueContext } from "../layout/values";
 import { ViewerGrid } from "../viewer/ViewerGrid";
 import { kindOf, resolveWidget } from "./registry";
 
-// The heading, location, contract and weapons as drawn, and dimming in the viewer.
+// The heading, location, contract, weapons and loadout as drawn, and dimming in the viewer.
 
 const position = { x: 0, y: 0, w: 3, h: 2 };
 
@@ -186,6 +186,59 @@ describe("the weapons", () => {
     expect(container.querySelector("[data-readiness]")).toBeNull();
     expect(container.textContent).toContain("9/9");
     expect(textOf(weapons(), ctxWith({}))).toBe("WEAPONSNO WEAPONS");
+  });
+});
+
+describe("the loadout", () => {
+  const item = (name: string, extra: object = {}) => ({ class: "c", name, ...extra });
+  const gear = {
+    helmet: item("Cap", { weight: "ARMOR_WEIGHT_LIGHT", stowed: true }),
+    torso: item("Plate", { weight: "ARMOR_WEIGHT_HEAVY" }),
+    arms: item("Sleeves", { weight: "ARMOR_WEIGHT_MEDIUM" }),
+    undersuit: item("Suit"),
+    weapons: [item("Rifle", { in_hand: true, parts: [item("Magazine"), item("Scope")] }), item("Pistol", { parts: [] })],
+    utilities: [],
+    supplies: [item("MedPen", { count: 2 })],
+  };
+  const ctx = ctxWith({ log_loadout: gear });
+  const loadout = (extra: Partial<Loadout> = {}): Loadout => ({ id: "o", kind: "loadout", position, label: "Loadout", ...extra });
+  const only = { showWeapons: false, showSupplies: false } as const;
+  const labels = (container: HTMLElement) => Object.fromEntries([...container.querySelectorAll("[data-label-of]")].map((l) => [l.getAttribute("data-label-of"), l.textContent]));
+
+  it("has the armor as a figure and by name, the weapons with their parts, and the supplies", () => {
+    expect(textOf(loadout(), ctx)).toBe("LOADOUTHelmet, not wornCapLTorsoPlateHArmsSleevesMLegs—Backpack—UndersuitSuitRifleIN HANDMagazine · ScopePistol2 MedPen");
+    render(view(loadout(), ctx));
+    expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Armor: helmet light (not worn), torso heavy, arms medium, undersuit");
+  });
+
+  it("shows only the blocks it's told to", () => {
+    expect(textOf(loadout({ showArmor: false, showSupplies: false }), ctx)).toBe("LOADOUTRifleIN HANDMagazine · ScopePistol");
+    expect(textOf(loadout({ showArmor: false, showWeapons: false }), ctx)).toBe("LOADOUT2 MedPen");
+  });
+
+  it("has the names alone, or the figure alone with each piece's weight beside it", () => {
+    const names = render(view(loadout({ ...only, armor: "names" }), ctx));
+    expect(names.queryByRole("img")).toBeNull();
+    expect(names.container.textContent).toContain("HelmetCapnot wornL");
+    cleanup();
+    const { container } = render(view(loadout({ ...only, armor: "figure" }), ctx));
+    expect(container.textContent).not.toContain("Plate");
+    expect(labels(container)).toEqual({ torso: "H", leftArm: "M" });
+  });
+
+  it("fills the figure where a piece is worn, dimly where only the undersuit is, and dashes a helmet that's off", () => {
+    const { container } = render(view(loadout(), ctx));
+    const part = (name: string) => container.querySelector(`[data-part-of-body="${name}"]`)!;
+    const filled = [...container.querySelectorAll('[data-filled="true"]')].map((p) => p.getAttribute("data-part-of-body"));
+    expect(filled).toEqual(["torso", "leftArm", "rightArm", "leftLeg", "rightLeg"]);
+    expect(part("head").querySelector("path")!.getAttribute("stroke-dasharray")).not.toBeNull();
+    expect(part("torso").querySelector("path")!.getAttribute("stroke-dasharray")).toBeNull();
+  });
+
+  it("says when there is nothing, and previews some in the editor", () => {
+    expect(textOf(loadout(), ctxWith({}))).toBe("LOADOUTNO GEAR");
+    expect(textOf(loadout({ emptyText: "bare" }), ctx, "idle")).toBe("LOADOUTBARE");
+    expect(textOf(loadout(), ctxWith({}), "active")).toContain("IN HAND");
   });
 });
 
