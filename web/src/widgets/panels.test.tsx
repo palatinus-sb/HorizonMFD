@@ -404,7 +404,7 @@ describe("the activity", () => {
   const activity = (extra: Partial<Activity> = {}): Activity => ({ id: "a", kind: "activity", position, label: "Activity", ...extra });
   const time = (minutesAgo: number) => eventTime(NOW - minutesAgo * 60_000);
 
-  it("has the events with their time, without objectives and zones unless asked for", () => {
+  it("has the events with their time, without the frequent types unless asked for", () => {
     expect(textOf(activity(), ctx)).toBe(`ACTIVITY${time(1)}Lost: Ship${time(65)}Contract accepted`);
     expect(textOf(activity({ types: ["zone"] }), ctx)).toBe(`ACTIVITY${time(2)}Entered zone`);
     expect(textOf(activity({ types: "x" as unknown as [] }), ctx)).toContain("Lost: Ship");

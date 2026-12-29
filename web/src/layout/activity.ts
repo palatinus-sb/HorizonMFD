@@ -6,8 +6,8 @@ import { toNumber } from "./values";
 export const EVENT_TYPES = ["contract", "objective", "injury", "vehicle", "blueprint", "hangar", "zone", "jurisdiction"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
 
-/** All but the two that come most often. */
-export const DEFAULT_EVENT_TYPES: readonly EventType[] = EVENT_TYPES.filter((type) => type !== "objective" && type !== "zone");
+/** All but those that come so often that they would push the others out. */
+export const DEFAULT_EVENT_TYPES: readonly EventType[] = ["contract", "injury", "vehicle", "blueprint", "hangar"];
 
 export interface ActivityEvent {
   /** Epoch ms. */

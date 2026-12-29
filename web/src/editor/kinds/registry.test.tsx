@@ -42,7 +42,7 @@ describe("the settings forms", () => {
     const { Data } = formOf(widget);
     const { rerender } = render(<Data widget={widget} ctx={ctx} onPatch={onPatch} />);
     await userEvent.click(screen.getByRole("checkbox", { name: "Injuries" }));
-    const types = ["contract", "vehicle", "blueprint", "hangar", "jurisdiction"];
+    const types = ["contract", "vehicle", "blueprint", "hangar"];
     expect(onPatch).toHaveBeenLastCalledWith({ types }, "types");
     rerender(<Data widget={{ ...widget, types }} ctx={ctx} onPatch={onPatch} />);
     await userEvent.click(screen.getByRole("checkbox", { name: "Injuries" }));
