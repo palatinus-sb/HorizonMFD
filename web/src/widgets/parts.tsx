@@ -124,17 +124,19 @@ interface LineListProps<T> {
   children: (line: T, index: number) => ReactNode;
   /** Another font size, line height or place than a list of single lines in a panel has. */
   style?: CSSProperties;
+  /** Whether the last line says how many don't fit. Default true. */
+  more?: boolean;
 }
 
-/** A panel's lines, as many as fit it; the last one that does says how many don't. */
-export function LineList<T>({ lines, measureKey, children, style }: LineListProps<T>) {
+/** A panel's lines, as many as fit it. */
+export function LineList<T>({ lines, measureKey, children, style, more = true }: LineListProps<T>) {
   const { boxRef, room } = useLineRoom<HTMLDivElement>(measureKey);
-  const shown = room >= lines.length ? lines : lines.slice(0, Math.max(1, room - 1));
-  const more = lines.length - shown.length;
+  const shown = room >= lines.length ? lines : lines.slice(0, Math.max(1, more ? room - 1 : room));
+  const left = lines.length - shown.length;
   return (
     <ListBox ref={boxRef} style={style}>
       {shown.map(children)}
-      {more > 0 && room > 1 && <More>+{more} more</More>}
+      {more && left > 0 && room > 1 && <More>+{left} more</More>}
     </ListBox>
   );
 }

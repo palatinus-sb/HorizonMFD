@@ -2,6 +2,7 @@ import { evaluate } from "../layout/conditions";
 import type { Condition, InputAction, Layout, Widget, WidgetKind } from "../layout/types";
 import { mergeValues } from "../layout/template";
 import type { ValueContext } from "../layout/values";
+import { activityKind } from "./activity";
 import { annunciatorKind } from "./annunciator";
 import { contractKind } from "./contract";
 import { gaugeKind } from "./gauge";
@@ -57,6 +58,7 @@ export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, a
   contract: contractKind,
   vital: vitalKind,
   injuries: injuriesKind,
+  activity: activityKind,
 };
 
 export const KIND_GROUPS: Array<{ group: KindGroup; title: string }> = [

@@ -1,4 +1,5 @@
 import type { Widget, WidgetKind } from "../../layout/types";
+import { activityForm } from "./activity";
 import { annunciatorForm } from "./annunciator";
 import { contractForm } from "./contract";
 import { edgeLampForm } from "./edgeLamp";
@@ -48,6 +49,7 @@ export const KIND_FORMS: { [K in WidgetKind]: KindForm<Extract<Widget, { kind: K
   contract: contractForm,
   vital: vitalForm,
   injuries: injuriesForm,
+  activity: activityForm,
 };
 
 /** A widget's settings form. */

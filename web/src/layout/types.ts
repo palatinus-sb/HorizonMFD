@@ -1,3 +1,5 @@
+import type { EventType } from "./activity";
+
 // The layout model. Layouts are JSON files on the PC
 // (server/src/HorizonMFD.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
 // Grid positions are 0-based cells.
@@ -675,7 +677,18 @@ export interface Injuries extends WidgetBase, Texted {
   figureColor?: string;
 }
 
-export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons | Loadout | Injuries;
+/** What happened to the player, the newest first (log_activity, from the game's log). */
+export interface Activity extends WidgetBase, Texted {
+  kind: "activity";
+  /** A title line, e.g. "ACTIVITY". */
+  label?: string;
+  /** Which events show. Default: all but objectives and zones, which come most often. */
+  types?: EventType[];
+  /** Shown while there are none. Default "NO ACTIVITY". */
+  emptyText?: string;
+}
+
+export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons | Loadout | Injuries | Activity;
 
 export type WidgetKind = Widget["kind"];
 

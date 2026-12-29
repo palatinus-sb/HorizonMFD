@@ -1,0 +1,49 @@
+import { toNumber } from "./values";
+
+// What happened to the player (log_activity, LogActivity in
+// server/src/HorizonMFD.Core/GameLog/game_log.proto), read by the app from the game's log.
+
+export const EVENT_TYPES = ["contract", "objective", "injury", "vehicle", "blueprint", "hangar", "zone", "jurisdiction"] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+
+/** All but the two that come most often. */
+export const DEFAULT_EVENT_TYPES: readonly EventType[] = EVENT_TYPES.filter((type) => type !== "objective" && type !== "zone");
+
+export interface ActivityEvent {
+  /** Epoch ms. */
+  at: number;
+  type: EventType;
+  text: string;
+  /** Set for what isn't good news. */
+  tone?: "caution" | "bad";
+}
+
+const TYPES: Record<string, EventType> = {
+  LOG_EVENT_TYPE_CONTRACT: "contract",
+  LOG_EVENT_TYPE_OBJECTIVE: "objective",
+  LOG_EVENT_TYPE_INJURY: "injury",
+  LOG_EVENT_TYPE_VEHICLE_DESTROYED: "vehicle",
+  LOG_EVENT_TYPE_BLUEPRINT: "blueprint",
+  LOG_EVENT_TYPE_HANGAR: "hangar",
+  LOG_EVENT_TYPE_ZONE: "zone",
+  LOG_EVENT_TYPE_JURISDICTION: "jurisdiction",
+};
+const TONES: Record<string, ActivityEvent["tone"]> = { LOG_EVENT_TONE_CAUTION: "caution", LOG_EVENT_TONE_BAD: "bad" };
+
+/** The events of these types in a log message, in its order (the newest first). */
+export function eventsOf(raw: unknown, types: readonly EventType[]): ActivityEvent[] {
+  const list = raw && typeof raw === "object" ? (raw as Record<string, unknown>).events : undefined;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((item: unknown) => {
+    if (!item || typeof item !== "object") return [];
+    const { at_unix_ms, type, text, tone } = item as Record<string, unknown>;
+    const at = toNumber(at_unix_ms);
+    const known = TYPES[String(type)];
+    return at !== undefined && known && types.includes(known) && typeof text === "string" && text !== "" ? [{ at, type: known, text, tone: TONES[String(tone)] }] : [];
+  });
+}
+
+/** The time of day, as this device writes it. */
+export function eventTime(at: number): string {
+  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DEFAULT_EVENT_TYPES, eventsOf } from "./activity";
 import { contractOf, heldContracts, timeLeft } from "./contract";
 import { headingOf, headingTicks, toHeading, unwrapHeading } from "./heading";
 import { describeInjuries, injuriesOf } from "./injuries";
@@ -7,7 +8,7 @@ import { locationOf, shownPlaces } from "./location";
 import { ctxWith, NOW } from "./testing";
 import { groupWeapons, weaponName, weaponsOf } from "./weapons";
 
-// What the heading, location, contract, weapons, loadout and injuries widgets make of the game's messages.
+// What the heading, location, contract, weapons, loadout, injuries and activity widgets make of the game's messages.
 
 describe("the heading", () => {
   it("turns the short way, also through north", () => {
@@ -172,6 +173,16 @@ describe("the injuries", () => {
     expect(describeInjuries(injuriesOf(raw))).toBe("Injuries: left leg severe tier 1, head minor");
     expect(injuriesOf(undefined)).toEqual([]);
     expect(injuriesOf({ injuries: "x" })).toEqual([]);
+  });
+});
+
+describe("the activity", () => {
+  it("reads the events of the types asked for, and leaves out what it can't read", () => {
+    const event = (type: string, text: string, extra: object = {}) => ({ at_unix_ms: String(NOW), type: `LOG_EVENT_TYPE_${type}`, text, tone: "LOG_EVENT_TONE_UNSPECIFIED", ...extra });
+    const raw = { events: [event("CONTRACT", "Failed", { tone: "LOG_EVENT_TONE_BAD" }), event("ZONE", "Entered"), event("NEW", "?"), event("HANGAR", ""), event("HANGAR", "x", { at_unix_ms: null }), null] };
+    expect(eventsOf(raw, DEFAULT_EVENT_TYPES)).toEqual([{ at: NOW, type: "contract", text: "Failed", tone: "bad" }]);
+    expect(eventsOf(raw, ["zone"])).toEqual([{ at: NOW, type: "zone", text: "Entered", tone: undefined }]);
+    expect(eventsOf(undefined, DEFAULT_EVENT_TYPES)).toEqual([]);
   });
 });
 

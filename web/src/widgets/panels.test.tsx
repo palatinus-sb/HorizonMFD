@@ -2,15 +2,16 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputDispatcher } from "../hub/InputDispatcher";
+import { eventTime } from "../layout/activity";
 import { normalizeLayout } from "../layout/normalize";
 import { ctxWith, NOW } from "../layout/testing";
-import type { Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Weapons, Widget } from "../layout/types";
+import type { Activity, Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Weapons, Widget } from "../layout/types";
 import { themeRef } from "../layout/theme";
 import type { ValueContext } from "../layout/values";
 import { ViewerGrid } from "../viewer/ViewerGrid";
 import { kindOf, resolveWidget } from "./registry";
 
-// The heading, location, contract, weapons, loadout and injuries as drawn, and dimming in the viewer.
+// The heading, location, contract, weapons, loadout, injuries and activity as drawn, and dimming in the viewer.
 
 const position = { x: 0, y: 0, w: 3, h: 2 };
 
@@ -394,6 +395,33 @@ describe("the injuries", () => {
     expect(textOf(injuries({ show: "names", emptyText: "fit" }), ctxOf())).toBe("INJURIESFIT");
     expect(textOf(injuries({ show: "figure" }), ctxOf())).toBe("INJURIESLR");
     expect(textOf(injuries(), ctxOf(), "active")).toContain("Severe, tier 1");
+  });
+});
+
+describe("the activity", () => {
+  const event = (type: string, text: string, minutesAgo: number, tone = "UNSPECIFIED") => ({ at_unix_ms: String(NOW - minutesAgo * 60_000), type: `LOG_EVENT_TYPE_${type}`, text, tone: `LOG_EVENT_TONE_${tone}` });
+  const ctx = ctxWith({ log_activity: { events: [event("VEHICLE_DESTROYED", "Lost: Ship", 1, "BAD"), event("ZONE", "Entered zone", 2), event("OBJECTIVE", "New objective", 3), event("CONTRACT", "Contract accepted", 65)] } });
+  const activity = (extra: Partial<Activity> = {}): Activity => ({ id: "a", kind: "activity", position, label: "Activity", ...extra });
+  const time = (minutesAgo: number) => eventTime(NOW - minutesAgo * 60_000);
+
+  it("has the events with their time, without objectives and zones unless asked for", () => {
+    expect(textOf(activity(), ctx)).toBe(`ACTIVITY${time(1)}Lost: Ship${time(65)}Contract accepted`);
+    expect(textOf(activity({ types: ["zone"] }), ctx)).toBe(`ACTIVITY${time(2)}Entered zone`);
+    expect(textOf(activity({ types: "x" as unknown as [] }), ctx)).toContain("Lost: Ship");
+  });
+
+  it("marks what isn't good news", () => {
+    render(view(activity(), ctx));
+    const dot = (text: string) => (screen.getByText(text).previousElementSibling as HTMLElement).getAttribute("style");
+    expect(dot("Lost: Ship")).toContain(themeRef("rejected"));
+    expect(dot("Contract accepted")).toContain(themeRef("active"));
+  });
+
+  it("says when there are none, and previews the types picked", () => {
+    expect(textOf(activity(), ctxWith({}))).toBe("ACTIVITYNO ACTIVITY");
+    expect(textOf(activity({ types: [] }), ctx)).toBe("ACTIVITYNO ACTIVITY");
+    expect(textOf(activity({ types: ["hangar"] }), ctx, "active")).toContain("Hangar request completed");
+    expect(textOf(activity({ types: ["hangar"] }), ctx, "active")).not.toContain("Destroyed");
   });
 });
 
