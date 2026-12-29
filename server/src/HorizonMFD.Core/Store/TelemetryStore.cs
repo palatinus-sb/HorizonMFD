@@ -15,6 +15,9 @@ public sealed class TelemetryStore
 
     private readonly object _lock = new();
     private readonly Dictionary<string, SectionState> _sections;
+
+    /// <summary>Sections read from the game's log (<see cref="GameLog.GameLogFollower"/>). Kept apart: they don't come and go with the proto source or the connection.</summary>
+    private readonly Dictionary<string, SectionState> _logSections;
     private readonly Queue<BufferedEvent> _events = new();
     private readonly int _eventsBufferSize;
     private readonly TimeProvider _time;
@@ -29,9 +32,11 @@ public sealed class TelemetryStore
         int eventsBufferSize,
         TimeProvider? time = null,
         ILogger<TelemetryStore>? logger = null,
-        IReadOnlyList<string[]>? revisionedFields = null)
+        IReadOnlyList<string[]>? revisionedFields = null,
+        IReadOnlyList<string>? logSections = null)
     {
-        _sectionNames = sectionNames.ToArray();
+        _logSections = (logSections ?? []).ToDictionary(n => n, _ => SectionState.Empty);
+        _sectionNames = WithLogSections(sectionNames);
         _revisioned = revisionedFields?.ToArray() ?? [];
         _eventsBufferSize = Math.Max(0, eventsBufferSize);
         _time = time ?? TimeProvider.System;
@@ -45,7 +50,7 @@ public sealed class TelemetryStore
     /// <summary>Paths of the active source's revisioned fields (section name first); replaced by <see cref="ResetSections"/>. Guarded by the lock.</summary>
     private string[][] _revisioned;
 
-    /// <summary>Section names of the active proto source; replaced by <see cref="ResetSections"/>.</summary>
+    /// <summary>Section names of the active proto source (replaced by <see cref="ResetSections"/>), then those of the game's log.</summary>
     public IReadOnlyList<string> SectionNames => Volatile.Read(ref _sectionNames);
 
     public TelemetryStatus Status
@@ -97,6 +102,24 @@ public sealed class TelemetryStore
         if (connectionChanged is not null) Raise(ConnectionChanged, connectionChanged);
         Raise(Changed, change);
     }
+
+    /// <summary>
+    /// Replaces a section read from the game's log. This isn't telemetry: the connection, the frame
+    /// count and the time of the last frame stay as they are.
+    /// </summary>
+    public void SetLogSection(string name, JsonElement data)
+    {
+        lock (_lock)
+        {
+            if (!_logSections.ContainsKey(name)) throw new ArgumentException($"Unknown log section \"{name}\"", nameof(name));
+            _logSections[name] = new SectionState(data, NowMs());
+            // The game's own section of this name is the one served.
+            if (_sections.ContainsKey(name)) return;
+        }
+        Raise(Changed, new StoreChange([name], []));
+    }
+
+    private string[] WithLogSections(IReadOnlyList<string> names) => names.Concat(_logSections.Keys.Except(names)).ToArray();
 
     /// <summary>
     /// Revisioned fields (<see cref="Protos.RevisionedFields"/>) arrive in full only when their
@@ -202,7 +225,7 @@ public sealed class TelemetryStore
             _revisioned = revisionedFields?.ToArray() ?? [];
             foreach (var removed in _sections.Keys.Except(names).ToArray()) _sections.Remove(removed);
             foreach (var name in names) _sections.TryAdd(name, SectionState.Empty);
-            Volatile.Write(ref _sectionNames, names);
+            Volatile.Write(ref _sectionNames, WithLogSections(names));
             _status = _status with { ProtoSource = protoSource, ProtoBuild = build };
             changed = names.Where(n => n != EventsSection).ToArray();
         }
@@ -234,12 +257,17 @@ public sealed class TelemetryStore
 
     public SectionState? GetSection(string name)
     {
-        lock (_lock) return _sections.GetValueOrDefault(name);
+        lock (_lock) return _sections.GetValueOrDefault(name) ?? _logSections.GetValueOrDefault(name);
     }
 
     public IReadOnlyDictionary<string, SectionState> GetAllSections()
     {
-        lock (_lock) return new Dictionary<string, SectionState>(_sections);
+        lock (_lock)
+        {
+            var all = new Dictionary<string, SectionState>(_sections);
+            foreach (var (name, section) in _logSections) all.TryAdd(name, section);
+            return all;
+        }
     }
 
     public IReadOnlyList<BufferedEvent> GetEvents(DateTimeOffset? since = null)

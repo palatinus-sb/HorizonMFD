@@ -60,6 +60,32 @@ public class TelemetryStoreTests
     }
 
     [Fact]
+    public void Log_sections_are_served_but_are_not_telemetry()
+    {
+        var store = new TelemetryStore(Frames.Protos.SectionNames, "127.0.0.1:2942", "bundled", 10, logSections: ["log_a", "log_b"]);
+        StoreChange? change = null;
+        store.Changed += c => change = c;
+        store.SetLogSection("log_a", System.Text.Json.JsonSerializer.SerializeToElement(new { x = 1 }));
+
+        Assert.Equal(["log_a"], change!.Sections);
+        Assert.Equal(1, store.GetSection("log_a")!.Data!.Value.GetProperty("x").GetInt32());
+        Assert.Equal(SectionState.Empty, store.GetAllSections()["log_b"]);
+        Assert.False(store.Status.Connected);
+        Assert.Equal(0, store.Status.FramesReceived);
+        Assert.Null(store.Status.LastFrameAt);
+        Assert.Throws<ArgumentException>(() => store.SetLogSection("actor", default));
+
+        // Another proto source keeps them; a section the game has under the same name wins.
+        store.ResetSections(["actor", "log_b"], "reflection", null);
+        Assert.Equal(["actor", "log_b", "log_a"], store.SectionNames);
+        Assert.NotNull(store.GetSection("log_a")!.Data);
+        change = null;
+        store.SetLogSection("log_b", System.Text.Json.JsonSerializer.SerializeToElement(new { x = 2 }));
+        Assert.Null(change);
+        Assert.Null(store.GetSection("log_b")!.Data);
+    }
+
+    [Fact]
     public void Events_are_unwrapped_and_kept_in_a_ring_buffer()
     {
         var store = NewStore(eventsBuffer: 3);

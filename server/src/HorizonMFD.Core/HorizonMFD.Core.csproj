@@ -24,6 +24,8 @@
               ProtoRoot="..\..\..\proto"
               GrpcServices="Both"
               Access="Public" />
+    <!-- Our own messages, for what is read from the game's log (GameLog/GameLogFollower.cs). -->
+    <Protobuf Include="GameLog\game_log.proto" ProtoRoot="GameLog" GrpcServices="None" Access="Public" />
   </ItemGroup>
 
   <!-- Sample layouts written on first run (Layouts/LayoutStore.cs). -->

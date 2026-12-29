@@ -161,7 +161,7 @@ public sealed class EndpointTests : IAsyncLifetime
         var (status, body, _) = await GetJson("/telemetry/nope");
         Assert.Equal(HttpStatusCode.NotFound, status);
         Assert.Equal("Unknown section \"nope\"", body.GetProperty("error").GetString());
-        Assert.Equal(8, body.GetProperty("sections").GetArrayLength());
+        Assert.Equal(12, body.GetProperty("sections").GetArrayLength());
     }
 
     [Fact]
@@ -310,6 +310,20 @@ public sealed class EndpointTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Sections_from_the_game_log_are_listed_and_served()
+    {
+        var (_, schema, _) = await GetJson("/schema");
+        Assert.Equal("horizonmfd.gamelog.v1.LogLoadout", schema.GetProperty("sections").GetProperty("log_loadout").GetString());
+        var armor = schema.GetProperty("messages").GetProperty("horizonmfd.gamelog.v1.LogArmor").GetProperty("fields").EnumerateArray();
+        Assert.Contains(armor, f => f.GetProperty("name").GetString() == "weight");
+
+        _app.Services.GetRequiredService<TelemetryStore>().SetLogSection("log_loadout", JsonSerializer.SerializeToElement(new { weapons = Array.Empty<string>() }));
+        var (status, body, _) = await GetJson("/telemetry/log-loadout");
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Contains("weapons", body.GetRawText());
+    }
+
+    [Fact]
     public async Task Status_includes_game_and_proto_build()
     {
         var (_, body, _) = await GetJson("/status");
@@ -322,7 +336,7 @@ public sealed class EndpointTests : IAsyncLifetime
     {
         var (_, body, _) = await GetJson("/telemetry");
         Assert.True(body.TryGetProperty("status", out _));
-        Assert.Equal(8, body.GetProperty("sections").EnumerateObject().Count());
+        Assert.Equal(12, body.GetProperty("sections").EnumerateObject().Count());
     }
 
     [Fact]

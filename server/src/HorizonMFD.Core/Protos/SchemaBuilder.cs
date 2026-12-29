@@ -1,4 +1,5 @@
 using Google.Protobuf.Reflection;
+using HorizonMFD.Core.GameLog;
 
 namespace HorizonMFD.Core.Protos;
 
@@ -37,6 +38,11 @@ public static class SchemaBuilder
 
         var sections = source.Response.Fields.InDeclarationOrder()
             .ToDictionary(f => f.Name, f => f.FieldType == FieldType.Message ? f.MessageType.FullName : ProtoType(f.FieldType));
+        // Then the sections read from the game's log; one the game has itself is the one served.
+        foreach (var field in GameLogFollower.LogSections.Fields.InDeclarationOrder())
+        {
+            if (sections.TryAdd(field.Name, field.MessageType.FullName)) Visit(field.MessageType, messages, enums);
+        }
         return new Schema(source.Name, build, source.Response.FullName, sections, messages, enums);
     }
 
