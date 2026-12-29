@@ -1,10 +1,18 @@
 import styled from "@emotion/styled";
+import type { BodyPart, Severity } from "../layout/injuries";
+import { themeRef } from "../layout/theme";
 
 // The player's body as an outline, after the figure on the game's HUD: seen from behind, so its left
 // arm is on the left. The widgets color its parts (what is worn, what is injured) and can put a short
 // text beside each, on a line that leads to it.
 
-export type FigurePart = "head" | "torso" | "leftArm" | "rightArm" | "leftLeg" | "rightLeg" | "backpack";
+export type FigurePart = BodyPart | "backpack";
+
+/** An injured part, as the game's HUD colors them. */
+export const SEVERITY_COLORS: Record<Severity, string> = { minor: themeRef("text"), moderate: themeRef("processing"), severe: themeRef("rejected") };
+
+/** The outlines' color (`--figure-line`) for a figure in the color `--figure`. */
+export const FIGURE_LINE = "color-mix(in srgb, var(--figure) 75%, var(--theme-text))";
 
 export interface PartLook {
   /** Default: none, only the outline. */

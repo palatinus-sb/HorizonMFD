@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { normalizeLayout } from "../layout/normalize";
 import { ctxWith, NOW } from "../layout/testing";
-import type { Contract, EdgeLamp, Heading, Layout, Loadout, Location, Memo, Weapons, Widget } from "../layout/types";
+import type { Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Weapons, Widget } from "../layout/types";
 import { themeRef } from "../layout/theme";
 import type { ValueContext } from "../layout/values";
 import { ViewerGrid } from "../viewer/ViewerGrid";
 import { kindOf, resolveWidget } from "./registry";
 
-// The heading, location, contract, weapons and loadout as drawn, and dimming in the viewer.
+// The heading, location, contract, weapons, loadout and injuries as drawn, and dimming in the viewer.
 
 const position = { x: 0, y: 0, w: 3, h: 2 };
 
@@ -337,10 +337,63 @@ describe("the loadout", () => {
     expect(part("torso").querySelector("path")!.getAttribute("stroke-dasharray")).toBeNull();
   });
 
+  it("marks injured parts on the figure, only when asked to", () => {
+    const hurt = ctxWith({ log_loadout: gear, log_injuries: { injuries: [{ body_part: "BODY_PART_TORSO", severity: "INJURY_SEVERITY_SEVERE", tier: 1 }] } });
+    const line = (widget: Loadout) => {
+      const { container, unmount } = render(view(widget, hurt));
+      const path = container.querySelector('[data-part-of-body="torso"] path')!;
+      const found = [path.getAttribute("stroke-width"), container.querySelector("svg")!.getAttribute("aria-label")];
+      unmount();
+      return found;
+    };
+    const armor = "Armor: helmet light (not worn), torso heavy, arms medium, undersuit";
+    expect(line(loadout())).toEqual(["1.8", armor]);
+    expect(line(loadout({ markInjuries: true }))).toEqual(["4", `${armor}. Injuries: torso severe tier 1`]);
+  });
+
   it("says when there is nothing, and previews some in the editor", () => {
     expect(textOf(loadout(), ctxWith({}))).toBe("LOADOUTNO GEAR");
     expect(textOf(loadout({ emptyText: "bare" }), ctx, "idle")).toBe("LOADOUTBARE");
     expect(textOf(loadout(), ctxWith({}), "active")).toContain("IN HAND");
+  });
+});
+
+describe("the injuries", () => {
+  const injury = (part: string, severity: string, tier: number) => ({ body_part: `BODY_PART_${part}`, severity: `INJURY_SEVERITY_${severity}`, tier });
+  const ctxOf = (...injuries: object[]) => ctxWith({ log_injuries: { injuries } });
+  const ctx = ctxOf(injury("TORSO", "SEVERE", 1), injury("RIGHT_LEG", "SEVERE", 1), injury("LEFT_ARM", "MODERATE", 2), injury("HEAD", "MINOR", 3));
+  const injuries = (extra: Partial<Injuries> = {}): Injuries => ({ id: "i", kind: "injuries", position, label: "Injuries", ...extra });
+  const NAMES = "TorsoSevere, tier 1Right legSevere, tier 1Left armModerate, tier 2HeadMinor, tier 3";
+
+  it("shows the figure with each part's tier, the names, or both", () => {
+    expect(textOf(injuries({ show: "names" }), ctx)).toBe(`INJURIES${NAMES}`);
+    expect(textOf(injuries(), ctx)).toBe(`INJURIES3121LR${NAMES}`);
+    const { container } = render(view(injuries({ show: "figure" }), ctx));
+    expect(container.textContent).toBe("INJURIES3121LR");
+    const tiers = [...container.querySelectorAll("[data-label-of]")].map((l) => [l.getAttribute("data-label-of"), l.textContent]);
+    expect(tiers).toEqual([["head", "3"], ["torso", "1"], ["leftArm", "2"], ["rightLeg", "1"]]);
+  });
+
+  it("colors every part by how bad it is, with an X on a severe head or torso", () => {
+    const parts = { HEAD: "head", TORSO: "torso", LEFT_ARM: "leftArm", RIGHT_ARM: "rightArm", LEFT_LEG: "leftLeg", RIGHT_LEG: "rightLeg" };
+    const colors = { MINOR: "text", MODERATE: "processing", SEVERE: "rejected" };
+    for (const [part, name] of Object.entries(parts)) {
+      for (const [severity, color] of Object.entries(colors)) {
+        const { container, unmount } = render(view(injuries(), ctxOf(injury(part, severity, 2))));
+        const filled = [...container.querySelectorAll<SVGGElement>('[data-filled="true"]')];
+        expect(filled.map((g) => g.getAttribute("data-part-of-body"))).toEqual([name]);
+        expect(filled[0].querySelector("path")!.getAttribute("style")).toContain(themeRef(color));
+        expect(container.querySelector("[data-cross]") !== null).toBe(severity === "SEVERE" && (name === "head" || name === "torso"));
+        unmount();
+      }
+    }
+  });
+
+  it("keeps the figure without any, and says so where the names go", () => {
+    expect(textOf(injuries(), ctxWith({}))).toBe("INJURIESLRNO INJURIES");
+    expect(textOf(injuries({ show: "names", emptyText: "fit" }), ctxOf())).toBe("INJURIESFIT");
+    expect(textOf(injuries({ show: "figure" }), ctxOf())).toBe("INJURIESLR");
+    expect(textOf(injuries(), ctxOf(), "active")).toContain("Severe, tier 1");
   });
 });
 

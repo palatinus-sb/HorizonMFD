@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { contractOf, heldContracts, timeLeft } from "./contract";
 import { headingOf, headingTicks, toHeading, unwrapHeading } from "./heading";
+import { describeInjuries, injuriesOf } from "./injuries";
 import { loadoutOf } from "./loadout";
 import { locationOf, shownPlaces } from "./location";
 import { ctxWith, NOW } from "./testing";
 import { groupWeapons, weaponName, weaponsOf } from "./weapons";
 
-// What the heading, location, contract, weapons and loadout widgets make of the game's messages.
+// What the heading, location, contract, weapons, loadout and injuries widgets make of the game's messages.
 
 describe("the heading", () => {
   it("turns the short way, also through north", () => {
@@ -161,6 +162,16 @@ describe("the weapons", () => {
       { type: "KLWE_LaserRepeater_S5", maker: "KLWE", name: "Laser Repeater S5", guns: ["ready", "waiting"], ready: 1 },
       { type: "BEHR_BallisticGatling_S3", maker: "BEHR", name: "Ballistic Gatling S3", guns: ["waiting"], ready: 0 },
     ]);
+  });
+});
+
+describe("the injuries", () => {
+  it("reads the part, how bad it is and the tier, and leaves out what it can't read", () => {
+    const raw = { injuries: [{ body_part: "BODY_PART_LEFT_LEG", severity: "INJURY_SEVERITY_SEVERE", tier: 1 }, { body_part: "BODY_PART_HEAD", severity: "INJURY_SEVERITY_MINOR", tier: 0 }, { body_part: "BODY_PART_TAIL", severity: "INJURY_SEVERITY_MINOR" }, null] };
+    expect(injuriesOf(raw)).toEqual([{ part: "leftLeg", severity: "severe", tier: 1 }, { part: "head", severity: "minor", tier: undefined }]);
+    expect(describeInjuries(injuriesOf(raw))).toBe("Injuries: left leg severe tier 1, head minor");
+    expect(injuriesOf(undefined)).toEqual([]);
+    expect(injuriesOf({ injuries: "x" })).toEqual([]);
   });
 });
 

@@ -6,6 +6,7 @@ import { gaugeForm } from "./gauge";
 import { headingForm } from "./heading";
 import { hudTagForm } from "./hudTag";
 import { iconLampForm } from "./iconLamp";
+import { injuriesForm } from "./injuries";
 import { labelForm } from "./label";
 import { lcdForm } from "./lcd";
 import { loadoutForm } from "./loadout";
@@ -46,6 +47,7 @@ export const KIND_FORMS: { [K in WidgetKind]: KindForm<Extract<Widget, { kind: K
   location: locationForm,
   contract: contractForm,
   vital: vitalForm,
+  injuries: injuriesForm,
 };
 
 /** A widget's settings form. */

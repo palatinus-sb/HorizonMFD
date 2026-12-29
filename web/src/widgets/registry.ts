@@ -10,6 +10,7 @@ import { headingKind } from "./heading";
 import { hudTagKind } from "./hudTag";
 import { iconLampKind } from "./iconLamp";
 import { type KindDef, type KindGroup, type KindVariant, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
+import { injuriesKind } from "./injuries";
 import { labelKind } from "./label";
 import { lcdKind } from "./lcd";
 import { loadoutKind } from "./loadout";
@@ -55,6 +56,7 @@ export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, a
   location: locationKind,
   contract: contractKind,
   vital: vitalKind,
+  injuries: injuriesKind,
 };
 
 export const KIND_GROUPS: Array<{ group: KindGroup; title: string }> = [

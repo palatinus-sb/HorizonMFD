@@ -1,10 +1,12 @@
 import styled from "@emotion/styled";
 import type { CSSProperties } from "react";
+import { describeInjuries, injuriesOf, type Injury } from "../layout/injuries";
 import { ARMOR_SLOTS, loadoutOf, type ArmorSlot, type ArmorWeight, type CarriedItem, type LoadoutReading } from "../layout/loadout";
 import { renderTemplate } from "../layout/template";
 import type { Loadout, ValueRef } from "../layout/types";
 import { readValue } from "../layout/values";
-import { BodyFigure, type FigurePart, type PartLook } from "./bodyFigure";
+import { BodyFigure, FIGURE_LINE, SEVERITY_COLORS, type FigurePart, type PartLook } from "./bodyFigure";
+import { INJURIES_SOURCE, PREVIEW_INJURIES } from "./injuries";
 import { ACTIVE, base, defineKind, STANDBY, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText, LineList, Panel, PanelEmpty, PanelTitle } from "./parts";
 
@@ -53,6 +55,8 @@ const PREVIEW: LoadoutReading = {
 interface LoadoutResolved extends Resolved {
   label?: string;
   loadout?: LoadoutReading;
+  /** To mark on the figure; none when not asked to. */
+  injuries: Injury[];
   emptyText: string;
 }
 
@@ -76,7 +80,7 @@ const FLAT_ROW = 1.5;
 const listHeight = (rows: number, em: number) => `calc(${rows} * ${em} * ${fitText(14)} + ${rows - 1} * ${fitPx(3)})`;
 
 const ArmorBox = styled.div`
-  --figure-line: color-mix(in srgb, var(--figure) 75%, var(--theme-text));
+  --figure-line: ${FIGURE_LINE};
   display: flex;
   flex: 0 1 ${listHeight(ARMOR_SLOTS.length, STACKED_ROW)};
   gap: ${fitPx(14)};
@@ -275,8 +279,8 @@ function describe(armor: LoadoutReading["armor"]): string {
   return worn.length > 0 ? `Armor: ${worn.join(", ")}` : "No armor";
 }
 
-/** The figure's parts: filled where a piece is worn, with its weight beside the first part it covers. */
-function armorLooks(armor: LoadoutReading["armor"]): Partial<Record<FigurePart, PartLook>> {
+/** The figure's parts: filled where a piece is worn, with its weight beside the first part it covers. Injured ones have a thick outline. */
+function armorLooks(armor: LoadoutReading["armor"], injuries: Injury[]): Partial<Record<FigurePart, PartLook>> {
   const looks: Partial<Record<FigurePart, PartLook>> = {};
   for (const [slot, parts] of Object.entries(COVERS) as [keyof typeof COVERS, FigurePart[]][]) {
     const piece = armor[slot];
@@ -286,6 +290,7 @@ function armorLooks(armor: LoadoutReading["armor"]): Partial<Record<FigurePart, 
       else looks[part] = { fill: under, dashed: piece?.stowed };
     });
   }
+  for (const { part, severity } of injuries) looks[part] = { ...looks[part], line: SEVERITY_COLORS[severity], bold: true, dashed: false };
   return looks;
 }
 
@@ -327,7 +332,7 @@ function CarriedLine({ item }: { item: CarriedItem }) {
 }
 
 function LoadoutView({ widget, resolved }: RendererProps<Loadout, LoadoutResolved>) {
-  const { label, loadout, emptyText } = resolved;
+  const { label, loadout, injuries, emptyText } = resolved;
   const title = label && <PanelTitle style={{ flex: "none" }}>{label}</PanelTitle>;
   if (!loadout) {
     return (
@@ -348,7 +353,7 @@ function LoadoutView({ widget, resolved }: RendererProps<Loadout, LoadoutResolve
       <Blocks>
         {widget.showArmor !== false && (
           <ArmorBox data-show={show}>
-            {show !== "names" && <BodyFigure parts={armorLooks(armor)} description={describe(armor)} backpack labels={show === "figure"} />}
+            {show !== "names" && <BodyFigure parts={armorLooks(armor, injuries)} description={injuries.length > 0 ? `${describe(armor)}. ${describeInjuries(injuries)}` : describe(armor)} backpack labels={show === "figure"} />}
             {show !== "figure" && <ArmorNames armor={armor} flat={show === "names"} measureKey={measureKey} />}
           </ArmorBox>
         )}
@@ -392,6 +397,7 @@ export const loadoutKind = defineKind<Loadout, LoadoutResolved>({
       ...base(loadout ? "active" : "idle", o, { color: w.color ?? ACTIVE }),
       label: w.label === undefined ? undefined : renderTemplate(w.label, ctx, undefined, true),
       loadout,
+      injuries: !w.markInjuries ? [] : o.forced ? PREVIEW_INJURIES : injuriesOf(readValue(ctx, INJURIES_SOURCE).value),
       emptyText: renderTemplate(w.emptyText ?? DEFAULT_EMPTY, ctx, undefined, true),
     };
   },

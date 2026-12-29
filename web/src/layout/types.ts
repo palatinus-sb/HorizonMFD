@@ -648,6 +648,8 @@ export interface Loadout extends WidgetBase, Texted {
   showArmor?: boolean;
   /** How the armor shows. Default `both`. */
   armor?: FigureDisplay;
+  /** Outlines injured parts on the figure in the color of how bad they are (log_injuries). Default off. */
+  markInjuries?: boolean;
   /** Weapons and tools. Default on; stored only as `false`. */
   showWeapons?: boolean;
   /** Spare magazines, pens, grenades… Default on; stored only as `false`. */
@@ -660,7 +662,20 @@ export interface Loadout extends WidgetBase, Texted {
   figureColor?: string;
 }
 
-export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons | Loadout;
+/** The player's injuries (log_injuries, from the game's log). */
+export interface Injuries extends WidgetBase, Texted {
+  kind: "injuries";
+  /** A title line, e.g. "INJURIES". */
+  label?: string;
+  /** Default `both`. */
+  show?: FigureDisplay;
+  /** Shown while there are none, but not with the figure alone. Default "NO INJURIES". */
+  emptyText?: string;
+  /** The figure's outline. Default: the theme's standby color. */
+  figureColor?: string;
+}
+
+export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons | Loadout | Injuries;
 
 export type WidgetKind = Widget["kind"];
 
