@@ -173,7 +173,7 @@ describe("all contracts held", () => {
   const open = (text: string) => ({ id: text, text, state: "OBJECTIVE_STATE_OPEN" });
   const done = (text: string) => ({ id: text, text, state: "OBJECTIVE_STATE_COMPLETED" });
   const haul = { id: "h", title: "Haul", objectives: [done("Load it"), open("Fly it"), open("Drop it")], objectives_completed: 1 };
-  const hunt = { id: "k", title: "Hunt", objectives: [open("Find it")], objectives_completed: 0 };
+  const hunt = { id: "m-k", definition_id: "k", title: "Hunt", objectives: [open("Find it")], objectives_completed: 0 };
   const survey = { id: "s", title: "Survey", objectives: [], objectives_completed: 0 };
   const details = { contract_id: "k", title: "Hunt", giver_name: "Guild", current_objective: { text: "Search the belt" }, objectives_completed: 0, objectives_total: 2 };
   const ctxOf = (contracts: object[], tracked?: object) => ctxWith({ log_contracts: { contracts }, actor: { state: { tracked_contract: { details: tracked } } } });

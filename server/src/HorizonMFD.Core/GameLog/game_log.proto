@@ -84,10 +84,13 @@ message LogObjective {
 }
 
 message LogContract {
+  // The mission's id: this one time the contract was taken.
   string id = 1;
   string title = 2;
   repeated LogObjective objectives = 3;
   int32 objectives_completed = 4;
+  // What the telemetry has as contract_id: the same each time this contract is taken. Empty when not known.
+  string definition_id = 5;
 }
 
 message LogContracts {

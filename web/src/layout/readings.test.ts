@@ -119,24 +119,24 @@ describe("the tracked contract", () => {
 
 describe("the contracts held", () => {
   const log = (...contracts: object[]) => ({ contracts });
-  const a = { id: "a", title: "Same", objectives: [{ text: "One", state: "OBJECTIVE_STATE_COMPLETED" }, { text: "Two", state: "OBJECTIVE_STATE_OPEN" }], objectives_completed: 1 };
-  const b = { id: "b", title: "Same", objectives: [], objectives_completed: 0 };
+  const a = { id: "a", definition_id: "da", title: "Same", objectives: [{ text: "One", state: "OBJECTIVE_STATE_COMPLETED" }, { text: "Two", state: "OBJECTIVE_STATE_OPEN" }], objectives_completed: 1 };
+  const b = { id: "b", definition_id: "db", title: "Same", objectives: [], objectives_completed: 0 };
 
   it("finds the tracked one by its id, else by its title, and puts it first", () => {
     const ids = (tracked: object) => heldContracts(log(a, b), contractOf(tracked)).map((c) => [c.id, c.tracked]);
-    expect(ids({ contract_id: "b", title: "Same" })).toEqual([["b", true], ["a", false]]);
+    expect(ids({ contract_id: "db", title: "Filled in" })).toEqual([["b", true], ["a", false]]);
     expect(ids({ contract_id: "x", title: "Same" })).toEqual([["a", true], ["b", false]]);
     expect(ids({ contract_id: "x", title: "Other" })).toEqual([[undefined, true], ["a", false], ["b", false]]);
   });
 
   it("takes the game's progress for the tracked one, and the log's when it has none", () => {
-    expect(heldContracts(log(a), contractOf({ contract_id: "a", title: "Same", objectives_completed: 3, objectives_total: 5 }))[0]).toMatchObject({ done: 3, total: 5 });
-    expect(heldContracts(log(a), contractOf({ contract_id: "a", title: "Same" }))[0]).toMatchObject({ done: 1, total: 2, objectives: ["Two"] });
+    expect(heldContracts(log(a), contractOf({ contract_id: "da", title: "Same", objectives_completed: 3, objectives_total: 5 }))[0]).toMatchObject({ done: 3, total: 5 });
+    expect(heldContracts(log(a), contractOf({ contract_id: "da", title: "Same" }))[0]).toMatchObject({ done: 1, total: 2, objectives: ["Two"] });
   });
 
   it("leaves out what it can't read", () => {
     expect(heldContracts(undefined, undefined)).toEqual([]);
-    expect(heldContracts(log({ id: "x" }, { title: "No id" }, { id: "y", title: "Y", objectives: "?" }), undefined)).toEqual([{ id: "y", title: "Y", objectives: [], done: 0, total: 0, tracked: false }]);
+    expect(heldContracts(log({ id: "x" }, { title: "No id" }, { id: "y", title: "Y", objectives: "?" }), undefined)).toEqual([{ id: "y", definitionId: undefined, title: "Y", objectives: [], done: 0, total: 0, tracked: false }]);
   });
 });
 

@@ -23,6 +23,7 @@ public static class LogTags
     public const string ObjectiveUpserted = "ObjectiveUpserted";
     public const string EndMission = "EndMission";
     public const string MissionEnded = "MissionEnded";
+    public const string MissionMarker = "CLocalMissionPhaseMarker::CreateMarker";
     public const string VehicleDestroyed = "Vehicle Destroyed";
     public const string Character = "AccountLoginCharacterStatus_Character";
     public const string Connected = "Channel Connection Complete";
@@ -32,7 +33,7 @@ public static class LogTags
 
     /// <summary>The tags that stand in angle brackets in the log.</summary>
     internal static readonly string[] Bracketed =
-        [Attachment, StoreItem, Notification, ObjectiveUpserted, EndMission, MissionEnded, VehicleDestroyed, Character, Connected];
+        [Attachment, StoreItem, Notification, ObjectiveUpserted, EndMission, MissionEnded, MissionMarker, VehicleDestroyed, Character, Connected];
 }
 
 /// <summary>A message the game showed on the HUD.</summary>

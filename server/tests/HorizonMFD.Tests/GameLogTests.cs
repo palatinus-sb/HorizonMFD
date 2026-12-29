@@ -327,6 +327,15 @@ public class ContractTrackerTests
     }
 
     [Fact]
+    public void Knows_the_id_the_telemetry_has_for_it()
+    {
+        var text = new LogText()
+            .Line("[Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [m-1], generator name [Someone_Hauling], contract [Haul_Intro], contractDefinitionId[def-1], objectiveId [o-1], markerEntityId [1015]")
+            .Accept("m-1", "First").Accept("m-2", "Second");
+        Assert.Equal([("m-2", ""), ("m-1", "def-1")], Contracts(text).Contracts.Select(c => (c.Id, c.DefinitionId)));
+    }
+
+    [Fact]
     public void Follows_the_objectives()
     {
         var text = new LogText().Accept("m-1", "First")

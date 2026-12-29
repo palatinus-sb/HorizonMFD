@@ -13,6 +13,8 @@ public sealed partial class ContractTracker
     {
         public string Id { get; } = id;
         public string? Title;
+        /// <summary>The telemetry's id for it, which the log only has where it marks an objective's place.</summary>
+        public string DefinitionId = "";
         /// <summary>Announced in the current stay in the game.</summary>
         public bool Held;
         public int Order;
@@ -59,6 +61,10 @@ public sealed partial class ContractTracker
                 break;
             case LogTags.ObjectiveUpserted when UpsertedRegex().Match(line.Body) is { Success: true } m && !_ended.Contains(m.Groups[1].Value):
                 SetState(Of(m.Groups[1].Value).Objective(m.Groups[2].Value), m.Groups[3].Value);
+                break;
+            case LogTags.MissionMarker when MarkerRegex().Match(line.Body) is { Success: true } m && !_ended.Contains(m.Groups[1].Value):
+                // Logged just before the contract is announced.
+                Of(m.Groups[1].Value).DefinitionId = m.Groups[2].Value;
                 break;
             case LogTags.EndMission or LogTags.MissionEnded when ContractEnd.Parse(line) is { } end:
                 _ended.Add(end.MissionId);
@@ -114,7 +120,7 @@ public sealed partial class ContractTracker
         var result = new LogContracts();
         foreach (var contract in _contracts.Values.Where(c => c.Held).OrderByDescending(c => c.Order))
         {
-            var entry = new LogContract { Id = contract.Id, Title = contract.Title };
+            var entry = new LogContract { Id = contract.Id, Title = contract.Title, DefinitionId = contract.DefinitionId };
             entry.Objectives.AddRange(contract.Objectives
                 .Where(o => o.Text is not null && !o.Withdrawn)
                 .Select(o => new LogObjective { Id = o.Id, Text = o.Text, State = o.State }));
@@ -126,6 +132,10 @@ public sealed partial class ContractTracker
 
     [GeneratedRegex(@"\bmission_id (\S+) - objective_id (\S+) - state MISSION_OBJECTIVE_STATE_(\w+)", RegexOptions.CultureInvariant)]
     private static partial Regex UpsertedRegex();
+
+    /// <summary><c>Creating objective marker: missionId […], generator name […], contract […], contractDefinitionId[…], …</c></summary>
+    [GeneratedRegex(@"\bmissionId \[([^\]]+)\].*?\bcontractDefinitionId ?\[([^\]]+)\]", RegexOptions.CultureInvariant)]
+    private static partial Regex MarkerRegex();
 }
 
 public enum ContractOutcome { Completed, Failed, Abandoned, Ended }
