@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputDispatcher } from "../hub/InputDispatcher";
 import { eventTime } from "../layout/activity";
 import { normalizeLayout } from "../layout/normalize";
 import { ctxWith, NOW } from "../layout/testing";
-import type { Activity, Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Weapons, Widget } from "../layout/types";
+import type { Activity, Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Shield, Weapons, Widget } from "../layout/types";
 import { themeRef } from "../layout/theme";
 import type { ValueContext } from "../layout/values";
 import { ViewerGrid } from "../viewer/ViewerGrid";
-import { kindOf, resolveWidget } from "./registry";
+import { kindOf, KINDS, resolveWidget } from "./registry";
 
 // The heading, location, contract, weapons, loadout, injuries and activity as drawn, and dimming in the viewer.
 
@@ -422,6 +422,51 @@ describe("the activity", () => {
     expect(textOf(activity({ types: [] }), ctx)).toBe("ACTIVITYNO ACTIVITY");
     expect(textOf(activity({ types: ["hangar"] }), ctx, "active")).toContain("Hangar request completed");
     expect(textOf(activity({ types: ["hangar"] }), ctx, "active")).not.toContain("Destroyed");
+  });
+});
+
+describe("the shields", () => {
+  const ship = (faces: number[], health: number) => ctxWith({ vehicle: { state: { health, shields: { level: 0.35, faces } } } });
+  const shield = (extra: Partial<Shield> = {}): Shield => ({ id: "s", kind: "shield", position, ...KINDS.shield.create(), ...extra });
+  const flashing = (container: HTMLElement) => ({
+    arcs: container.querySelectorAll("path[data-flash]").length,
+    texts: [...container.querySelectorAll('span[data-hit="true"]')].map((e) => e.textContent),
+    ship: container.querySelector('[data-glyph][data-hit="true"]') !== null,
+  });
+  const none = { arcs: 0, texts: [], ship: false };
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("have a number per face, or the overall one for a single face, and the hull's", () => {
+    expect(textOf(shield(), ship([1, 0.8, 0.6, 0.4], 0.9))).toBe("90%100806040");
+    expect(textOf(shield(), ship([0.35], 0.9))).toBe("90%35%");
+    expect(textOf(shield({ showLevel: false }), ship([1, 0.8], 0.9))).toBe("90%");
+    expect(textOf(shield({ showHull: false }), ship([1, 0.8], 0.9))).toBe("10080");
+  });
+
+  it("flash only the part that is hit, until a second after its last hit", () => {
+    const { container, rerender } = render(view(shield(), ship([1, 0.8], 0.9)));
+    const now = (faces: number[], health: number) => rerender(view(shield(), ship(faces, health)));
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    expect(flashing(container)).toEqual(none);
+    now([1, 0.7], 0.9);
+    wait(600);
+    expect(flashing(container)).toEqual({ arcs: 1, texts: ["70"], ship: false });
+    now([1, 0.6], 0.9);
+    wait(600);
+    expect(flashing(container)).toEqual({ arcs: 1, texts: ["60"], ship: false });
+    now([1, 0.65], 0.8);
+    wait(500);
+    expect(flashing(container)).toEqual({ arcs: 0, texts: ["80%"], ship: true });
+    wait(600);
+    expect(flashing(container)).toEqual(none);
+  });
+
+  it("don't flash when told not to", () => {
+    const { container, rerender } = render(view(shield({ flashHits: false }), ship([1, 0.8], 0.9)));
+    rerender(view(shield({ flashHits: false }), ship([0.1, 0.1], 0.1)));
+    expect(flashing(container)).toEqual(none);
   });
 });
 

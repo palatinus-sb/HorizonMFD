@@ -78,6 +78,30 @@ describe("the shield", () => {
     expect(resolve(shield(), {}).missing).toBe(true);
   });
 
+  it("gives each face its number", () => {
+    const texts = (list: number[]) => resolve(shield(), faces(list)).faces.map((f: { text?: string }) => f.text);
+    expect(texts([1, 0.644, 0.4, 0])).toEqual(["100", "64", "40", "0"]);
+    expect(resolve(shield(), {}).faces[0].text).toBeUndefined();
+  });
+
+  it("colors the hull by the same limits", () => {
+    const hull = (health: number | undefined, extra: Partial<Shield> = {}) => resolve(shield(extra), { vehicle: { state: { health } } }).hull;
+    expect(hull(1)).toEqual({ text: "100%", color: themeRef("success") });
+    expect(hull(0.49)).toEqual({ text: "49%", color: themeRef("processing") });
+    expect(hull(0.1)).toEqual({ text: "10%", color: themeRef("rejected") });
+    expect(hull(1, { hullColor: "#0ff" }).color).toBe("#0ff");
+    expect(hull(undefined)).toBeUndefined();
+    expect(hull(1, { showHull: false })).toBeUndefined();
+  });
+
+  it("tells hits by its values, unless turned off or previewed", () => {
+    const sections = { vehicle: { state: { health: 0.5, shields: { faces: [1, 0.2] } } } };
+    expect(resolve(shield(), sections).reading).toMatchObject({ hull: 0.5, faces: [1, 0.2] });
+    expect(resolve(shield({ showHull: false }), sections).reading.hull).toBeUndefined();
+    expect(resolve(shield({ flashHits: false }), sections).reading).toBeUndefined();
+    expect(resolve(shield(), sections, { forced: "idle" }).reading).toBeUndefined();
+  });
+
   it("loads one saved with its facings and their fields set by hand", () => {
     const saved = { ...shield(), facings: 2, faces: [null, { section: "vehicle", path: "state.shields.level" }] };
     expect(upgradeWidget(saved)).toEqual(shield());

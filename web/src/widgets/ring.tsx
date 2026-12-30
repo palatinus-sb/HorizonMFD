@@ -1,3 +1,4 @@
+import { css, keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 
 // Arcs on a ring, for the indicators (shield faces, the quantum drive, a vital's range): each
@@ -6,6 +7,20 @@ import styled from "@emotion/styled";
 
 /** The fill glides between values (telemetry arrives ~10 times a second), as the gauge's does. */
 const GLIDE_MS = 150;
+
+const blink = keyframes`
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.15; }
+`;
+
+/** For what was just hit. 2.5 flashes a second: more than 3 can harm people with photosensitive epilepsy. */
+export const hitFlash = css`
+  animation: ${blink} 400ms linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+`;
 
 export interface Arc {
   /** Degrees clockwise from the top. */
@@ -19,6 +34,8 @@ export interface Arc {
   centered?: boolean;
   /** Fill from the end of the arc back toward its start. */
   reverse?: boolean;
+  /** Flashes the whole arc in this color. */
+  flash?: string;
 }
 
 /** Where an arc's fill grows from. */
@@ -47,6 +64,9 @@ const Svg = styled.svg`
   }
   & path[data-fill] {
     transition: stroke-dasharray ${GLIDE_MS}ms linear, stroke-dashoffset ${GLIDE_MS}ms linear, stroke 0.2s;
+  }
+  & path[data-flash] {
+    ${hitFlash}
   }
 `;
 
@@ -89,6 +109,7 @@ export function Rings({ lines, cover = false }: { lines: RingLine[]; cover?: boo
             <g key={`${l}-${i}`}>
               <path d={d} stroke={color} strokeWidth={line.width} opacity={line.track ?? 0.2} />
               {arc.fraction !== undefined && <path data-fill d={d} pathLength={1} stroke={color} strokeWidth={line.width} style={arcDash(arc.fraction, fillFrom(arc))} />}
+              {arc.flash !== undefined && <path data-flash d={d} stroke={arc.flash} strokeWidth={line.width} />}
             </g>
           );
         }),

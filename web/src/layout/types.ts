@@ -443,22 +443,31 @@ export interface Thresholds {
   criticalAbove?: number;
 }
 
-/** The ship's shields: one arc per face the game sends (vehicle › state.shields.faces) around a ship, each filled by its strength. */
+/**
+ * The ship's shields: one arc per face the game sends (vehicle › state.shields.faces), each filled by
+ * its strength, around a ship in the color of its hull (vehicle › state.health).
+ */
 export interface Shield extends WidgetBase, Texted {
   kind: "shield";
   /** The faces' range. Default 0–1. */
   faceRange?: { min: number; max: number };
-  /** The overall number, under the ship. */
+  /** The overall number, for a ship with one face; several faces have a number each. */
   level?: DataBinding;
-  /** Shows `level`. Default on; stored only as `false`. */
+  /** The numbers by the arcs. Default on; stored only as `false`. */
   showLevel?: boolean;
+  /** Colors the ship by the hull's health, with its number under it. Default on; stored only as `false`. */
+  showHull?: boolean;
+  /** Flashes a face or the hull when it goes down by a hit (layout/hits.ts). Default on; stored only as `false`. */
+  flashHits?: boolean;
   icon?: IconRef;
   /** A face at strength. Default: the theme's info color. */
   color?: string;
+  /** A sound hull. Default: the theme's success color. */
+  hullColor?: string;
   cautionColor?: string;
   /** Default: the theme's not-sent color. */
   warningColor?: string;
-  /** % of the face range: a face below this is a caution, below `warningBelow` a warning. */
+  /** % of the face range, and of the hull: below this is a caution, below `warningBelow` a warning. */
   cautionBelow?: number;
   warningBelow?: number;
 }
