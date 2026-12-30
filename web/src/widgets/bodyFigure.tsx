@@ -35,7 +35,7 @@ const TORSO =
 const ARM = "M70 47C71 43.5 74.5 43.5 75.5 47 77 55 79 62 80.5 70 82 80 85.5 90 87 101 87.5 106 88.5 112 87.5 118 87 122 82.5 122.5 81.5 119 80 113 79.5 108 79 103 77 94 74 88 73.5 80 72.5 70 69.5 58 70 47z";
 const LEG =
   "M66 102C67.5 112 69 122 68.5 134 68 144 66.5 150 67.5 160 68.5 172 66 186 64.5 200 64.3 204 66 206 70 207 74.5 208 75.5 210 75 212.5 74.8 214 74 214.5 72 214.5H60.5C58.5 214.5 57.8 213 58 211 58.6 206 59.8 202 59.5 197 59.2 188 57.5 182 57 172 56.8 164 56.8 156 55.5 147 54 137 52.5 126 53 115 53.1 113 54 112 55 111L64 102.5C65 101.6 65.8 101.4 66 102z";
-const BACKPACK = "M103 57C103 50 107 47 113 47 119 47 123 50 123 57V87a4 4 0 0 1-4 4h-12a4 4 0 0 1-4-4z";
+const BACKPACK = "M102 50.5a3.5 3.5 0 0 1 3.5-3.5h15a3.5 3.5 0 0 1 3.5 3.5V88a3 3 0 0 1-3 3h-16a3 3 0 0 1-3-3z";
 const MIRROR = "matrix(-1 0 0 1 100 0)";
 
 interface PartShape {
@@ -107,7 +107,7 @@ export function BodyFigure({ parts, description, backpack = false, labels = fals
             <path d={path} transform={mirrored ? MIRROR : undefined} strokeWidth={look.bold ? 4 : 1.8} strokeDasharray={look.dashed ? "4 3" : undefined} style={{ fill: look.fill ?? "none", stroke: line }} />
             {part === "backpack" && (
               <>
-                <path d="M103 63h20M108 72h10v10h-10z" strokeWidth={1.6} style={{ fill: "none", stroke: look.fill ? "var(--theme-background)" : line }} />
+                <path d="M102 60h22M107 70h12v13h-12z" strokeWidth={1.6} style={{ fill: "none", stroke: look.fill ? "var(--theme-background)" : line }} />
                 <path d="M110 46.5v-3h6v3" strokeWidth={1.6} style={{ fill: "none", stroke: line }} />
               </>
             )}
