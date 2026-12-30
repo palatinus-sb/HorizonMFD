@@ -21,7 +21,7 @@ export const DEFAULT_FIGURE = STANDBY;
 const SLOT_LABELS: Record<ArmorSlot, string> = { helmet: "Helmet", torso: "Torso", arms: "Arms", legs: "Legs", backpack: "Backpack", undersuit: "Undersuit" };
 const WEIGHT_LETTERS: Record<ArmorWeight, string> = { light: "L", medium: "M", heavy: "H" };
 
-/** What each piece covers. The undersuit is under all but the head and backpack. */
+/** What each piece covers. */
 const COVERS: Record<Exclude<ArmorSlot, "undersuit">, FigurePart[]> = {
   helmet: ["head"],
   torso: ["torso"],
@@ -279,15 +279,19 @@ function describe(armor: LoadoutReading["armor"]): string {
   return worn.length > 0 ? `Armor: ${worn.join(", ")}` : "No armor";
 }
 
-/** The figure's parts: filled where a piece is worn, with its weight beside the first part it covers. Injured ones have a thick outline. */
+/** Whether the undersuit shows: worn, with a piece over it missing. */
+function suitShows(armor: LoadoutReading["armor"]): boolean {
+  return armor.undersuit !== undefined && !(armor.torso && armor.arms && armor.legs);
+}
+
+/** The figure's parts: filled where a piece is worn, with its weight beside the first part it covers. Injured ones have a thick outline. Parts without either have none. */
 function armorLooks(armor: LoadoutReading["armor"], injuries: Injury[]): Partial<Record<FigurePart, PartLook>> {
   const looks: Partial<Record<FigurePart, PartLook>> = {};
   for (const [slot, parts] of Object.entries(COVERS) as [keyof typeof COVERS, FigurePart[]][]) {
     const piece = armor[slot];
-    const under = armor.undersuit && slot !== "helmet" && slot !== "backpack" ? UNDERSUIT : undefined;
     parts.forEach((part, i) => {
       if (piece && !piece.stowed) looks[part] = { fill: WORN, label: i === 0 && piece.weight ? WEIGHT_LETTERS[piece.weight] : undefined };
-      else looks[part] = { fill: under, dashed: piece?.stowed };
+      else if (piece) looks[part] = { dashed: true };
     });
   }
   for (const { part, severity } of injuries) looks[part] = { ...looks[part], line: SEVERITY_COLORS[severity], bold: true, dashed: false };
@@ -353,7 +357,7 @@ function LoadoutView({ widget, resolved }: RendererProps<Loadout, LoadoutResolve
       <Blocks>
         {widget.showArmor !== false && (
           <ArmorBox data-show={show}>
-            {show !== "names" && <BodyFigure parts={armorLooks(armor, injuries)} description={injuries.length > 0 ? `${describe(armor)}. ${describeInjuries(injuries)}` : describe(armor)} backpack labels={show === "figure"} />}
+            {show !== "names" && <BodyFigure parts={armorLooks(armor, injuries)} description={injuries.length > 0 ? `${describe(armor)}. ${describeInjuries(injuries)}` : describe(armor)} suit={suitShows(armor) ? UNDERSUIT : undefined} backpack={armor.backpack !== undefined} labels={show === "figure"} />}
             {show !== "figure" && <ArmorNames armor={armor} flat={show === "names"} measureKey={measureKey} />}
           </ArmorBox>
         )}

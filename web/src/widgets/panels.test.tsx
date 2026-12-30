@@ -329,13 +329,39 @@ describe("the loadout", () => {
     expect(labels(container)).toEqual({ torso: "H", leftArm: "M" });
   });
 
-  it("fills the figure where a piece is worn, dimly where only the undersuit is, and dashes a helmet that's off", () => {
+  it("fills the figure where a piece is worn, and dashes a helmet that's off", () => {
     const { container } = render(view(loadout(), ctx));
     const part = (name: string) => container.querySelector(`[data-part-of-body="${name}"]`)!;
     const filled = [...container.querySelectorAll('[data-filled="true"]')].map((p) => p.getAttribute("data-part-of-body"));
-    expect(filled).toEqual(["torso", "leftArm", "rightArm", "leftLeg", "rightLeg"]);
+    expect(filled).toEqual(["torso", "leftArm", "rightArm"]);
     expect(part("head").querySelector("path")!.getAttribute("stroke-dasharray")).not.toBeNull();
     expect(part("torso").querySelector("path")!.getAttribute("stroke-dasharray")).toBeNull();
+  });
+
+  it("joins the body under an undersuit while a piece over it is missing, but for the head", () => {
+    const drawn = (armor: object) => {
+      const { container, unmount } = render(view(loadout(), ctxWith({ log_loadout: armor })));
+      const found = { suit: container.querySelector("[data-suit]") !== null, parts: [...container.querySelectorAll("[data-part-of-body]")].map((p) => p.getAttribute("data-part-of-body")) };
+      unmount();
+      return found;
+    };
+    const { torso, arms, undersuit } = gear;
+    const body = ["head", "torso", "leftArm", "rightArm", "leftLeg", "rightLeg"];
+    expect(drawn({ undersuit })).toEqual({ suit: true, parts: ["head"] });
+    expect(drawn({ undersuit, torso, arms })).toEqual({ suit: true, parts: ["head", "torso", "leftArm", "rightArm"] });
+    expect(drawn({ undersuit, torso, arms, legs: item("Pants") })).toEqual({ suit: false, parts: body });
+    expect(drawn({ torso })).toEqual({ suit: false, parts: body });
+  });
+
+  it("has a backpack on the figure only when one is worn", () => {
+    const has = (armor: object) => {
+      const { container, unmount } = render(view(loadout(), ctxWith({ log_loadout: armor })));
+      const found = container.querySelector('[data-part-of-body="backpack"]') !== null;
+      unmount();
+      return found;
+    };
+    expect(has(gear)).toBe(false);
+    expect(has({ ...gear, backpack: item("Pack") })).toBe(true);
   });
 
   it("marks injured parts on the figure, only when asked to", () => {
