@@ -27,7 +27,7 @@ import { touchButtonKind } from "./touch";
 import { vitalKind } from "./vital";
 import { weaponsKind } from "./weapons";
 
-// Every widget kind, in palette order. Generic code (viewer, editor) only goes through here.
+// Every widget kind; the palette sorts them by name. Generic code (viewer, editor) only goes through here.
 
 // The definitions take their own widget type; the registry hands them any widget of their kind.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
