@@ -75,12 +75,15 @@ const point = (r: number, deg: number) => {
   return `${(50 + r * Math.cos(a)).toFixed(3)} ${(50 + r * Math.sin(a)).toFixed(3)}`;
 };
 
-/** The SVG path of an arc; a whole turn is drawn as two halves. */
+/** Degrees a whole turn goes past its start at both ends: ends that only meet leave a hairline between them. */
+const OVERLAP = 0.25;
+
+/** The SVG path of an arc; a whole turn is drawn as two halves that overlap where they close. */
 export function arcPath(r: number, from: number, to: number): string {
   const sweep = Math.min(360, Math.max(0, to - from));
   if (sweep >= 359.99) {
-    const mid = from + 180;
-    return `M ${point(r, from)} A ${r} ${r} 0 0 1 ${point(r, mid)} A ${r} ${r} 0 0 1 ${point(r, from + 359.99)}`;
+    const half = `A ${r} ${r} 0 1 1`;
+    return `M ${point(r, from - OVERLAP)} ${half} ${point(r, from + 180)} ${half} ${point(r, from + 360 + OVERLAP)}`;
   }
   return `M ${point(r, from)} A ${r} ${r} 0 ${sweep > 180 ? 1 : 0} 1 ${point(r, to)}`;
 }

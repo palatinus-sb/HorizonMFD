@@ -6,7 +6,7 @@ import type { QuantumTravel, Shield, Vital, VitalPreset, Widget } from "../layou
 import { iconGlyph } from "../layout/icons";
 import { GLYPH_NAMES, hasLevel, isGlyph } from "./glyphs";
 import { hasVariants, KINDS, resolveWidget, upgradeWidget } from "./registry";
-import { arcDash, splitRing } from "./ring";
+import { arcDash, arcPath, splitRing } from "./ring";
 import { faceArcs } from "./shield";
 import { presetPatch, VITAL_PRESET_NAMES, VITAL_PRESETS } from "./vitalPresets";
 
@@ -28,6 +28,14 @@ describe("the ring", () => {
       { from: 94, to: 266 },
     ]);
     expect(splitRing(4, 0).map((a) => (a.from + a.to) / 2)).toEqual([0, 90, 180, 270]);
+  });
+
+  it("closes a whole turn: its ends pass each other", () => {
+    for (const from of [0, -180]) {
+      const [startX, , endX] = [/^M (\S+) (\S+)/, /(\S+) (\S+)$/].flatMap((end) => end.exec(arcPath(45, from, from + 360))!.slice(1).map(Number));
+      // Clockwise: to the right at the top, to the left at the bottom.
+      expect(Math.sign(endX - startX), String(from)).toBe(from === 0 ? 1 : -1);
+    }
   });
 
   it("fills an arc from its start, from its middle out, or from its end", () => {
