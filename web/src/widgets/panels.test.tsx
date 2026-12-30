@@ -201,11 +201,11 @@ describe("all contracts held", () => {
 
   it("opens the list on a tap, shows the one picked there, and goes back to the tracked one", () => {
     const { container } = render(live(contract(), ctx));
-    expect(container.textContent).toBe("CONTRACTSHunt3 held ›GuildSearch the belt0/2");
+    expect(container.textContent).toBe("CONTRACTSHuntAll (3) ›GuildSearch the belt0/2");
     openList();
-    expect(container.textContent).toBe("CONTRACTS3Hunt0/2Haul1/3Survey");
+    expect(container.textContent).toBe("CONTRACTS3Hunt0/2›Haul1/3›Survey›");
     fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
-    expect(container.textContent).toBe("NOT TRACKED‹ TrackedHaul3 held ›Fly itDrop it1/3");
+    expect(container.textContent).toBe("NOT TRACKED‹ TrackedHaulAll (3) ›Fly itDrop it1/3");
     fireEvent.click(screen.getByRole("button", { name: "‹ Tracked" }));
     expect(container.textContent).toContain("Search the belt");
     openList();
@@ -215,7 +215,7 @@ describe("all contracts held", () => {
 
   it("does the same in two lines", () => {
     const { container } = render(live(contract({ look: "compact" }), ctx));
-    expect(container.textContent).toBe("Hunt0/2Search the belt3 held ›");
+    expect(container.textContent).toBe("Hunt0/2Search the beltAll (3) ›");
     openList();
     fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
     expect(container.textContent).toBe("Haul1/3Fly it‹ Tracked");
@@ -226,16 +226,16 @@ describe("all contracts held", () => {
     openList();
     fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
     rerender(live(contract(), ctxOf([hunt, survey], details)));
-    expect(container.textContent).toBe("CONTRACTSHunt2 held ›GuildSearch the belt0/2");
+    expect(container.textContent).toBe("CONTRACTSHuntAll (2) ›GuildSearch the belt0/2");
   });
 
   it("starts on the list while none is tracked", () => {
     const { container } = render(live(contract(), ctxOf([haul, survey])));
-    expect(container.textContent).toBe("CONTRACTS2Haul1/3Survey");
+    expect(container.textContent).toBe("CONTRACTS2Haul1/3›Survey›");
     fireEvent.click(screen.getByRole("button", { name: /Haul/ }));
-    expect(container.textContent).toBe("NOT TRACKEDHaul2 held ›Fly itDrop it1/3");
+    expect(container.textContent).toBe("NOT TRACKEDHaulAll (2) ›Fly itDrop it1/3");
     openList();
-    expect(container.textContent).toBe("CONTRACTS2Haul1/3Survey");
+    expect(container.textContent).toBe("CONTRACTS2Haul1/3›Survey›");
   });
 
   it("doesn't take a swipe over it for a tap", () => {

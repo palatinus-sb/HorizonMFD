@@ -197,8 +197,17 @@ const RowTitle = styled.span`
   text-overflow: ellipsis;
 `;
 
+/** What can be tapped looks like a button: a frame and a tint in the widget's color. */
+const tappable = `
+  border: 1px solid color-mix(in srgb, var(--widget-color) 65%, transparent);
+  background: color-mix(in srgb, var(--widget-color) 14%, transparent);
+`;
+
 /** A list to scroll and pick from, its rows tall enough to hit. */
 const Picker = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${fitPx(5)};
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
@@ -210,20 +219,39 @@ const Picker = styled.div`
 `;
 
 const PickRow = styled.button`
-  display: block;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: ${fitPx(9)};
+  box-sizing: border-box;
   width: 100%;
   min-height: max(${fitPx(40)}, 2em);
-  padding: 0;
-  border: 0;
-  background: none;
+  padding: 0 ${fitPx(10)};
+  ${tappable}
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
 
-  &[data-shown="true"] {
-    background: color-mix(in srgb, var(--theme-text) 7%, transparent);
+  /* The row leaves room for the arrow after it. */
+  & > :first-child {
+    flex: 1;
   }
+  &[data-shown="true"] {
+    border-color: var(--widget-color);
+    background: color-mix(in srgb, var(--widget-color) 30%, transparent);
+  }
+  &:active {
+    background: color-mix(in srgb, var(--widget-color) 45%, transparent);
+  }
+`;
+
+const Chevron = styled.span`
+  flex: none;
+  color: var(--widget-color);
+  font-size: 1.3em;
+  font-weight: 600;
+  line-height: 1;
 `;
 
 function ContractRow({ contract, progress }: { contract: HeldContract; progress: boolean }) {
@@ -276,20 +304,20 @@ const CardTap = styled.button`
   cursor: pointer;
 `;
 
-const Link = styled.span`
+const Pill = styled.span`
   flex: none;
-  color: var(--widget-color);
+  padding: 0.1em 0.6em;
+  ${tappable}
+  color: var(--theme-text);
   font-size: ${fitText(13)};
+  font-weight: 600;
   white-space: nowrap;
 `;
 
-/** Above the card's own tap area, and larger to hit than it looks. */
-const BackButton = styled(Link)`
+/** Above the card's own tap area, and larger to hit than it looks, but not down into the button below. */
+const BackButton = styled(Pill)`
   position: relative;
   z-index: 1;
-  padding: 0;
-  border: 0;
-  background: none;
   font-family: inherit;
   line-height: inherit;
   cursor: pointer;
@@ -297,7 +325,7 @@ const BackButton = styled(Link)`
   &::after {
     content: "";
     position: absolute;
-    inset: -10px -10px -8px;
+    inset: -10px -10px -1px;
   }
 `.withComponent("button");
 
@@ -342,6 +370,7 @@ function ContractBrowser({ widget, resolved, live = false }: RendererProps<Contr
           {held.map((c) => (
             <PickRow key={c.id ?? "tracked"} type="button" as={live ? undefined : "div"} data-shown={(picked ? c === picked : c.tracked) || undefined} onClick={live ? tap(() => setView({ open: false, id: c.tracked ? undefined : c.id })) : undefined}>
               <ContractRow contract={c} progress={progress} />
+              <Chevron aria-hidden>›</Chevron>
             </PickRow>
           ))}
         </Picker>
@@ -350,7 +379,7 @@ function ContractBrowser({ widget, resolved, live = false }: RendererProps<Contr
   }
 
   const cardTap = live && <CardTap type="button" aria-label="Show all contracts" onClick={tap(() => setView({ open: true, id }))} />;
-  const count = <Link>{held.length} held ›</Link>;
+  const count = <Pill>All ({held.length}) ›</Pill>;
   if (!picked) {
     return (
       <Panel onPointerDown={onPointerDown}>
