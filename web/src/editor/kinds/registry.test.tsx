@@ -14,6 +14,7 @@ const newWidget = (kind: WidgetKind) => ({ id: "w", kind, position: { x: 0, y: 0
 beforeEach(() => {
   // The schema and key names: still loading.
   vi.stubGlobal("fetch", () => new Promise(() => {}));
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => {
   cleanup();
@@ -46,6 +47,23 @@ describe("the settings forms", () => {
     expect(onPatch).toHaveBeenLastCalledWith({ types }, "types");
     rerender(<Data widget={{ ...widget, types }} ctx={ctx} onPatch={onPatch} />);
     await userEvent.click(screen.getByRole("checkbox", { name: "Injuries" }));
+    expect(onPatch).toHaveBeenLastCalledWith({ types: undefined }, "types");
+  });
+
+  it("fills in the events of a preset, and says when they match none", async () => {
+    const onPatch = vi.fn();
+    const widget = newWidget("activity") as Activity;
+    const { Data } = formOf(widget);
+    const { rerender } = render(<Data widget={widget} ctx={ctx} onPatch={onPatch} />);
+    const pick = async (from: string, to: string) => {
+      expect(screen.getAllByText(from).length).toBeGreaterThan(0);
+      await userEvent.click(screen.getByRole("combobox", { name: "Preset" }));
+      await userEvent.click(await screen.findByTitle(to));
+    };
+    await pick("Highlights", "Combat");
+    expect(onPatch).toHaveBeenLastCalledWith({ types: ["injury", "vehicle"] }, "types");
+    rerender(<Data widget={{ ...widget, types: ["zone"] }} ctx={ctx} onPatch={onPatch} />);
+    await pick("Custom", "Highlights");
     expect(onPatch).toHaveBeenLastCalledWith({ types: undefined }, "types");
   });
 

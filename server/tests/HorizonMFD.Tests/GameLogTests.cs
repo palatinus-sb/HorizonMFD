@@ -62,6 +62,12 @@ internal sealed class LogText
     public LogText Destroyed(string vehicleClass, int id, string owner = "0", string driver = "0", string killer = "0", string killerName = "SomeoneElse") =>
         Line($"[Notice] <Vehicle Destroyed> Vehicle '{vehicleClass}_{id}' [{id}] class '{vehicleClass}' (owner player [{owner}], driver [{driver}]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer '{killerName}' [{killer}] authority [0] [Team_CGP4][Vehicle]");
 
+    public LogText QuantumTarget(string vehicleClass, int id) =>
+        Line($"[Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][123] | NOT AUTH | {vehicleClass}_{id}[{id}]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point Somewhere_LOC as their destination, routing locally [Team_CGP4][QuantumTravel]");
+
+    public LogText QuantumArrived(string vehicleClass, int id) =>
+        Line($"[Notice] <Quantum Drive Arrived - Arrived at Final Destination> [ItemNavigation][CL][123] | NOT AUTH | {vehicleClass}_{id}[{id}]|CSCItemNavigation::OnQuantumDriveArrived|Quantum Drive has arrived at final destination [Team_CGP4][QuantumTravel]");
+
     public byte[] Bytes => Encoding.UTF8.GetBytes(_text.ToString());
 
     public IReadOnlyList<LogLine> Lines => new LogLineReader().Read(Bytes);
@@ -476,6 +482,14 @@ public class ActivityTrackerTests
             .Destroyed("WXYZ_Hawk_PU_AI_CRIM", 1, killer: LogText.Me, killerName: "TestPilot").Destroyed("WXYZ_Hawk_PU_AI_CRIM", 1, killer: LogText.Me, killerName: "TestPilot")
             .Destroyed("ABCD_Arrow", 2, owner: LogText.Me, killer: "999");
         Assert.Equal(["Lost: ABCD Arrow (Bad)", "Destroyed: WXYZ Hawk"], Events(text));
+    }
+
+    [Fact]
+    public void Tells_when_a_ship_the_player_set_a_course_in_arrives()
+    {
+        var text = new LogText().Login()
+            .QuantumArrived("WXYZ_Hawk", 1).QuantumTarget("ABCD_Arrow", 2).QuantumArrived("WXYZ_Hawk", 1).QuantumArrived("ABCD_Arrow", 2);
+        Assert.Equal(["Quantum travel complete: ABCD Arrow"], Events(text));
     }
 
     [Fact]

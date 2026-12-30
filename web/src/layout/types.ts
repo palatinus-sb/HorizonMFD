@@ -682,7 +682,7 @@ export interface Activity extends WidgetBase, Texted {
   kind: "activity";
   /** A title line, e.g. "ACTIVITY". */
   label?: string;
-  /** Which events show. Default: all but objectives, zones and jurisdictions, which come most often. */
+  /** Which events show. Default: the highlights (layout/activity.ts), without those that come most often. */
   types?: EventType[];
   /** Shown while there are none. Default "NO ACTIVITY". */
   emptyText?: string;

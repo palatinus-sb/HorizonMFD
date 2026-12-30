@@ -25,6 +25,8 @@ public static class LogTags
     public const string MissionEnded = "MissionEnded";
     public const string MissionMarker = "CLocalMissionPhaseMarker::CreateMarker";
     public const string VehicleDestroyed = "Vehicle Destroyed";
+    public const string QuantumTarget = "Player Selected Quantum Target - Local";
+    public const string QuantumArrived = "Quantum Drive Arrived - Arrived at Final Destination";
     public const string Character = "AccountLoginCharacterStatus_Character";
     public const string Connected = "Channel Connection Complete";
 
@@ -33,7 +35,7 @@ public static class LogTags
 
     /// <summary>The tags that stand in angle brackets in the log.</summary>
     internal static readonly string[] Bracketed =
-        [Attachment, StoreItem, Notification, ObjectiveUpserted, EndMission, MissionEnded, MissionMarker, VehicleDestroyed, Character, Connected];
+        [Attachment, StoreItem, Notification, ObjectiveUpserted, EndMission, MissionEnded, MissionMarker, VehicleDestroyed, QuantumTarget, QuantumArrived, Character, Connected];
 }
 
 /// <summary>A message the game showed on the HUD.</summary>

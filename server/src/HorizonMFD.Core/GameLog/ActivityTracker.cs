@@ -15,6 +15,7 @@ public sealed partial class ActivityTracker
     private readonly HashSet<string> _ended = [];
     private readonly Dictionary<string, string> _objectives = [];
     private readonly HashSet<string> _destroyed = [];
+    private readonly HashSet<string> _routed = [];
     private string? _playerId;
 
     public void Reset()
@@ -24,6 +25,7 @@ public sealed partial class ActivityTracker
         _ended.Clear();
         _objectives.Clear();
         _destroyed.Clear();
+        _routed.Clear();
         _playerId = null;
     }
 
@@ -50,6 +52,13 @@ public sealed partial class ActivityTracker
                 break;
             case LogTags.VehicleDestroyed when DestroyedRegex().Match(line.Body) is { Success: true } m:
                 Destroyed(line.At, m, names);
+                break;
+            case LogTags.QuantumTarget when ShipRegex().Match(line.Body) is { Success: true } m:
+                _routed.Add(m.Groups[2].Value);
+                break;
+            // Ships near the player are logged too: only one the player has set a course in counts.
+            case LogTags.QuantumArrived when ShipRegex().Match(line.Body) is { Success: true } m && _routed.Contains(m.Groups[2].Value):
+                Add(line.At, LogEventType.QuantumTravel, $"Quantum travel complete: {names.Vehicle(m.Groups[1].Value)}");
                 break;
         }
     }
@@ -146,6 +155,10 @@ public sealed partial class ActivityTracker
     /// </summary>
     [GeneratedRegex(@"^Vehicle '[^']*' \[(\d+)\] class '([^']+)' \(owner player \[(\d+)\], driver \[(\d+)\]\) destroyed: .*? killer '.*?' \[(\d+)\]", RegexOptions.CultureInvariant)]
     private static partial Regex DestroyedRegex();
+
+    /// <summary><c>[ItemNavigation][CL][123] | NOT AUTH | RSI_Aurora_MR_456[456]|CSCItemNavigation::…</c></summary>
+    [GeneratedRegex(@"\| (\w+)_(\d+)\[\2\]\|", RegexOptions.CultureInvariant)]
+    private static partial Regex ShipRegex();
 
     [GeneratedRegex(@"^(Entering|Entered|Leaving|Exited) (Armistice Zone|Monitored Space|Private Property)\b", RegexOptions.CultureInvariant)]
     private static partial Regex ZoneRegex();
