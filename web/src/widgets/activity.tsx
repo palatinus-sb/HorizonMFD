@@ -1,10 +1,10 @@
 import styled from "@emotion/styled";
-import { DEFAULT_EVENT_TYPES, eventsOf, eventTime, type ActivityEvent, type EventType } from "../layout/activity";
+import { DEFAULT_EVENT_TYPES, EVENT_TYPES, eventsOf, eventTime, type ActivityEvent, type EventType } from "../layout/activity";
 import { renderTemplate } from "../layout/template";
 import { themeRef } from "../layout/theme";
 import type { Activity, ValueRef } from "../layout/types";
 import { readValue } from "../layout/values";
-import { ACTIVE, base, defineKind, INFO, PROCESSING, STANDBY, type RendererProps, type Resolved } from "./kind";
+import { ACTIVE, base, defineKind, INFO, PROCESSING, STANDBY, type KindVariant, type RendererProps, type Resolved } from "./kind";
 import { fitPx, fitText, LineList, Panel, PanelEmpty, PanelTitle } from "./parts";
 
 // What happened to the player, the newest first: contracts, injuries, ships destroyed…
@@ -104,6 +104,22 @@ function ActivityView({ widget, resolved }: RendererProps<Activity, ActivityReso
 /** The types a widget shows; a hand-written value that isn't a list is the default. */
 export const shownTypes = (w: Pick<Activity, "types">): readonly EventType[] => (Array.isArray(w.types) ? w.types : DEFAULT_EVENT_TYPES);
 
+const variant = (id: string, label: string, hint: string, title: string, types?: readonly EventType[]): KindVariant<Activity> => ({
+  id,
+  label,
+  hint,
+  create: () => ({ label: title, ...(types && { types: [...types] }) }),
+});
+
+/** Ready-made picks of event types. */
+const VARIANTS: readonly KindVariant<Activity>[] = [
+  variant("highlights", "Highlights", "All but the most frequent events", "ACTIVITY"),
+  variant("all", "Everything", "Every kind of event", "ACTIVITY", EVENT_TYPES),
+  variant("combat", "Combat", "Injuries, ships destroyed", "COMBAT", ["injury", "vehicle"]),
+  variant("contracts", "Contracts and blueprints", "Contracts, blueprints received", "CONTRACTS", ["contract", "blueprint"]),
+  variant("travel", "Ship movement", "Quantum travel, hangars, zones", "SHIP MOVEMENT", ["quantum", "hangar", "zone", "jurisdiction"]),
+];
+
 /** The latest events from the game's log. */
 export const activityKind = defineKind<Activity, ActivityResolved>({
   kind: "activity",
@@ -113,7 +129,9 @@ export const activityKind = defineKind<Activity, ActivityResolved>({
   text: "sans",
   square: false,
   size: { w: 3, h: 2 },
-  create: () => ({ label: "ACTIVITY" }),
+  create: VARIANTS[0].create,
+  variants: VARIANTS,
+  variantState: "active",
   name: (w) => w.label ?? "Activity",
   resolve: (w, ctx, o) => {
     const types = shownTypes(w);

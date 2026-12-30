@@ -1,7 +1,7 @@
-import { ACTIVITY_PRESETS, EVENT_TYPES, presetOfTypes, type EventType } from "../../layout/activity";
+import { DEFAULT_EVENT_TYPES, EVENT_TYPES, type EventType } from "../../layout/activity";
 import type { Activity } from "../../layout/types";
 import { DEFAULT_EMPTY, shownTypes } from "../../widgets/activity";
-import { CheckField, Hint, PanelSection, Row, SelectField } from "../controls";
+import { CheckField, Hint, PanelSection } from "../controls";
 import { TemplateRow } from "../fields";
 import type { EditorProps, KindForm } from "./form";
 
@@ -17,8 +17,7 @@ const LABELS: Record<EventType, string> = {
   jurisdiction: "Jurisdictions",
 };
 
-const CUSTOM = "custom";
-const PRESETS = ACTIVITY_PRESETS.map(({ id, label }) => ({ value: id, label }));
+const isDefault = (types: EventType[]) => types.length === DEFAULT_EVENT_TYPES.length && types.every((type) => DEFAULT_EVENT_TYPES.includes(type));
 
 function ActivityLook({ widget, ctx, onPatch }: EditorProps<Activity>) {
   return (
@@ -32,18 +31,15 @@ function ActivityLook({ widget, ctx, onPatch }: EditorProps<Activity>) {
 
 function ActivityData({ widget, onPatch }: EditorProps<Activity>) {
   const shown = shownTypes(widget);
-  const preset = presetOfTypes(shown)?.id ?? CUSTOM;
-  const show = (types: readonly EventType[]) => onPatch({ types: presetOfTypes(types) === ACTIVITY_PRESETS[0] ? undefined : [...types] }, "types");
-  const pick = (id: string) => {
-    const picked = ACTIVITY_PRESETS.find((p) => p.id === id);
-    if (picked) show(picked.types);
+  const toggle = (type: EventType, on: boolean) => {
+    const types = EVENT_TYPES.filter((t) => (t === type ? on : shown.includes(t)));
+    onPatch({ types: isDefault(types) ? undefined : types }, "types");
   };
   return (
     <PanelSection>
       <h3>Events</h3>
-      <Row label="Preset">{(id) => <SelectField id={id} value={preset} options={preset === CUSTOM ? [...PRESETS, { value: CUSTOM, label: "Custom" }] : PRESETS} onChange={pick} />}</Row>
       {EVENT_TYPES.map((type) => (
-        <CheckField key={type} checked={shown.includes(type)} onChange={(on) => show(EVENT_TYPES.filter((t) => (t === type ? on : shown.includes(t))))} label={LABELS[type]} />
+        <CheckField key={type} checked={shown.includes(type)} onChange={(on) => toggle(type, on)} label={LABELS[type]} />
       ))}
       <Hint>Read from the game&apos;s log (log_activity), since the game started. With the game in another language than English, only contracts, objectives, destroyed ships and quantum travel show.</Hint>
     </PanelSection>

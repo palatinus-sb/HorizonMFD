@@ -443,6 +443,17 @@ describe("the activity", () => {
     expect(textOf(activity({ types: "x" as unknown as [] }), ctx)).toContain("Lost: Ship");
   });
 
+  it("is added from a variant, each with its title and events", () => {
+    const shown = Object.fromEntries((KINDS.activity.variants ?? []).map((v) => [v.id, textOf(activity(v.create()), ctx)]));
+    expect(shown).toEqual({
+      highlights: `ACTIVITY${time(1)}Lost: Ship${time(65)}Contract accepted`,
+      all: `ACTIVITY${time(1)}Lost: Ship${time(2)}Entered zone${time(3)}New objective${time(65)}Contract accepted`,
+      combat: `COMBAT${time(1)}Lost: Ship`,
+      contracts: `CONTRACTS${time(65)}Contract accepted`,
+      travel: `SHIP MOVEMENT${time(2)}Entered zone`,
+    });
+  });
+
   it("marks what isn't good news", () => {
     render(view(activity(), ctx));
     const dot = (text: string) => (screen.getByText(text).previousElementSibling as HTMLElement).getAttribute("style");

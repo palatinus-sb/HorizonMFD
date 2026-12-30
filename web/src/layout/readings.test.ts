@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVITY_PRESETS, DEFAULT_EVENT_TYPES, EVENT_TYPES, eventsOf, presetOfTypes } from "./activity";
+import { DEFAULT_EVENT_TYPES, eventsOf } from "./activity";
 import { contractOf, heldContracts, timeLeft } from "./contract";
 import { headingOf, headingTicks, toHeading, unwrapHeading } from "./heading";
 import { describeInjuries, injuriesOf } from "./injuries";
@@ -177,13 +177,6 @@ describe("the injuries", () => {
 });
 
 describe("the activity", () => {
-  it("has presets, recognized by their types in any order", () => {
-    for (const preset of ACTIVITY_PRESETS) expect(presetOfTypes([...preset.types].reverse())).toBe(preset);
-    expect(new Set(ACTIVITY_PRESETS.flatMap((p) => p.types)).size).toBe(EVENT_TYPES.length);
-    expect(presetOfTypes(["zone"])).toBeUndefined();
-    expect(presetOfTypes([])).toBeUndefined();
-  });
-
   it("reads the events of the types asked for, and leaves out what it can't read", () => {
     const event = (type: string, text: string, extra: object = {}) => ({ at_unix_ms: String(NOW), type: `LOG_EVENT_TYPE_${type}`, text, tone: "LOG_EVENT_TONE_UNSPECIFIED", ...extra });
     const raw = { events: [event("CONTRACT", "Failed", { tone: "LOG_EVENT_TONE_BAD" }), event("ZONE", "Entered"), event("NEW", "?"), event("HANGAR", ""), event("HANGAR", "x", { at_unix_ms: null }), null] };

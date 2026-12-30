@@ -114,6 +114,8 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   required?: Partial<WidgetOwn<W>>;
   /** Ready-made widgets to pick from when adding one (KindVariant). */
   variants?: readonly KindVariant<W>[];
+  /** The state the variant picker draws them in, where at rest they would all look empty. Default idle. */
+  variantState?: WidgetState;
   /** A short name for this widget, e.g. its label. */
   name(widget: W): string | undefined;
   resolve(widget: W, ctx: ValueContext, options: ResolveOptions): R;
