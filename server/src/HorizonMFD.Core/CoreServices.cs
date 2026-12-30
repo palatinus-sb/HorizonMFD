@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using HorizonMFD.Core.Backup;
 using HorizonMFD.Core.Game;
+using HorizonMFD.Core.GameLog;
 using HorizonMFD.Core.Grpc;
 using HorizonMFD.Core.Http;
 using HorizonMFD.Core.Input;
@@ -139,7 +140,8 @@ public static class CoreServices
                 settings.EventsBuffer,
                 sp.GetService<TimeProvider>(),
                 sp.GetService<ILogger<TelemetryStore>>(),
-                RevisionedFields.Find(protos.Response));
+                RevisionedFields.Find(protos.Response),
+                GameLogFollower.SectionNames);
             store.SetGame(GameStatus.From(game.Current));
             game.Changed += state => store.SetGame(GameStatus.From(state));
             return store;
@@ -162,6 +164,8 @@ public static class CoreServices
             sp.GetRequiredService<TelemetryStore>(),
             sp.GetRequiredService<ILogger<TelemetryClient>>()));
 
+        services.AddSingleton<GameLogFollower>();
+
         if (startBackgroundServices)
         {
             // Order matters: the first game scan runs in GameMonitor.StartAsync, before the resolver
@@ -169,6 +173,7 @@ public static class CoreServices
             services.AddHostedService(sp => sp.GetRequiredService<GameMonitor>());
             services.AddHostedService(sp => sp.GetRequiredService<ProtoResolver>());
             services.AddHostedService(sp => sp.GetRequiredService<TelemetryClient>());
+            services.AddHostedService(sp => sp.GetRequiredService<GameLogFollower>());
         }
         return services;
     }

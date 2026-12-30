@@ -6,6 +6,8 @@ import { JsonBlock, Muted } from "./JsonBlock";
 import { JsonView } from "./JsonView";
 
 const STALE_AFTER_MS = 2_000;
+/** Sections read from the game's log (game_log.proto) are only sent when something in them changes: never stale. */
+const FROM_LOG = /^log_/;
 
 interface Props {
   name: string;
@@ -17,7 +19,7 @@ interface Props {
 }
 
 export function SectionCard({ name, section, now, fullscreen, onToggleFullscreen, onHide }: Props) {
-  const stale = section.updatedAt !== null && now - Date.parse(section.updatedAt) > STALE_AFTER_MS;
+  const stale = !FROM_LOG.test(name) && section.updatedAt !== null && now - Date.parse(section.updatedAt) > STALE_AFTER_MS;
   const toggleFullscreen = () => onToggleFullscreen(name);
 
   // Kept here, not in JsonView: the Card unmounts its body while collapsed.

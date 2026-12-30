@@ -1,6 +1,6 @@
 import styled from "@emotion/styled";
 import type { MouseEvent } from "react";
-import { kindOf, resolveWidget } from "../widgets/registry";
+import { keepsSquare, kindOf, resolveWidget } from "../widgets/registry";
 import { effectiveTheme } from "../layout/presets";
 import { layoutFontVars } from "../layout/fonts";
 import { themeVars } from "../layout/theme";
@@ -80,11 +80,13 @@ const Frame = styled.div`
   }
 `;
 
-/** The widget's size on its target screen, px (gutters around groups aside). */
+/** The widget's size on its target screen, px (gutters around groups aside): on square cells where it keeps them. */
 export function designSize(layout: Layout, widget: Widget): { width: number; height: number } {
   const { columns, rows, gap } = layout.grid;
-  const cellW = layout.target ? (layout.target.width - gap * (columns + 1)) / columns : FALLBACK_CELL;
-  const cellH = layout.target ? (layout.target.height - gap * (rows + 1)) / rows : FALLBACK_CELL;
+  const fullW = layout.target ? (layout.target.width - gap * (columns + 1)) / columns : FALLBACK_CELL;
+  const fullH = layout.target ? (layout.target.height - gap * (rows + 1)) / rows : FALLBACK_CELL;
+  const side = Math.min(fullW, fullH);
+  const [cellW, cellH] = layout.squareCells && keepsSquare(widget) ? [side, side] : [fullW, fullH];
   const { w, h } = widget.position;
   return { width: w * cellW + (w - 1) * gap, height: h * cellH + (h - 1) * gap };
 }

@@ -1,0 +1,161 @@
+syntax = "proto3";
+
+// What the app reads from the game's log: things its telemetry doesn't have. These are our own
+// messages, served next to the telemetry sections; the game's protos are in /proto.
+package horizonmfd.gamelog.v1;
+
+option csharp_namespace = "HorizonMFD.Core.GameLog";
+
+// Its fields are the sections. The log_ prefix keeps them apart from sections the game may add.
+message GameLogSections {
+  LogLoadout log_loadout = 1;
+  LogContracts log_contracts = 2;
+  LogInjuries log_injuries = 3;
+  LogActivity log_activity = 4;
+}
+
+// ---- Loadout: what the player wears and carries
+
+enum ArmorWeight {
+  ARMOR_WEIGHT_UNSPECIFIED = 0;
+  ARMOR_WEIGHT_LIGHT = 1;
+  ARMOR_WEIGHT_MEDIUM = 2;
+  ARMOR_WEIGHT_HEAVY = 3;
+}
+
+message LogItem {
+  // The game's class, e.g. "asad_rifle_energy_01_tint01".
+  string class = 1;
+  // The name in the game's language file when there is one, else made from the class.
+  string name = 2;
+}
+
+message LogArmor {
+  string class = 1;
+  string name = 2;
+  // Unspecified for what has none, e.g. an undersuit.
+  ArmorWeight weight = 3;
+  // A helmet that is on the belt or in the hand, not on the head.
+  bool stowed = 4;
+}
+
+message LogWeapon {
+  string class = 1;
+  string name = 2;
+  bool in_hand = 3;
+  // Magazine, optics, module...
+  repeated LogItem parts = 4;
+}
+
+message LogSupply {
+  string class = 1;
+  string name = 2;
+  int32 count = 3;
+}
+
+message LogLoadout {
+  LogArmor helmet = 1;
+  LogArmor torso = 2;
+  LogArmor arms = 3;
+  LogArmor legs = 4;
+  LogArmor undersuit = 5;
+  LogArmor backpack = 6;
+  LogItem in_hand = 7;
+  repeated LogWeapon weapons = 8;
+  // Multitool, medical device...
+  repeated LogWeapon utilities = 9;
+  // Spare magazines, pens, grenades and gadgets, counted per class.
+  repeated LogSupply supplies = 10;
+}
+
+// ---- Contracts: all the player holds, the newest first
+
+enum ObjectiveState {
+  OBJECTIVE_STATE_UNSPECIFIED = 0;
+  OBJECTIVE_STATE_OPEN = 1;
+  OBJECTIVE_STATE_COMPLETED = 2;
+  OBJECTIVE_STATE_FAILED = 3;
+}
+
+message LogObjective {
+  string id = 1;
+  string text = 2;
+  ObjectiveState state = 3;
+}
+
+message LogContract {
+  // The mission's id: this one time the contract was taken.
+  string id = 1;
+  string title = 2;
+  repeated LogObjective objectives = 3;
+  int32 objectives_completed = 4;
+  // What the telemetry has as contract_id: the same each time this contract is taken. Empty when not known.
+  string definition_id = 5;
+}
+
+message LogContracts {
+  repeated LogContract contracts = 1;
+}
+
+// ---- Injuries: one per body part, the worst first
+
+enum BodyPart {
+  BODY_PART_UNSPECIFIED = 0;
+  BODY_PART_HEAD = 1;
+  BODY_PART_TORSO = 2;
+  BODY_PART_LEFT_ARM = 3;
+  BODY_PART_RIGHT_ARM = 4;
+  BODY_PART_LEFT_LEG = 5;
+  BODY_PART_RIGHT_LEG = 6;
+}
+
+enum InjurySeverity {
+  INJURY_SEVERITY_UNSPECIFIED = 0;
+  INJURY_SEVERITY_MINOR = 1;
+  INJURY_SEVERITY_MODERATE = 2;
+  INJURY_SEVERITY_SEVERE = 3;
+}
+
+message LogInjury {
+  BodyPart body_part = 1;
+  InjurySeverity severity = 2;
+  // The treatment it takes: 1 is the best equipped.
+  int32 tier = 3;
+}
+
+message LogInjuries {
+  repeated LogInjury injuries = 1;
+}
+
+// ---- Activity: what happened, the newest first
+
+enum LogEventType {
+  LOG_EVENT_TYPE_UNSPECIFIED = 0;
+  LOG_EVENT_TYPE_CONTRACT = 1;
+  LOG_EVENT_TYPE_OBJECTIVE = 2;
+  LOG_EVENT_TYPE_INJURY = 3;
+  LOG_EVENT_TYPE_VEHICLE_DESTROYED = 4;
+  LOG_EVENT_TYPE_BLUEPRINT = 5;
+  LOG_EVENT_TYPE_HANGAR = 6;
+  LOG_EVENT_TYPE_ZONE = 7;
+  LOG_EVENT_TYPE_JURISDICTION = 8;
+  LOG_EVENT_TYPE_QUANTUM_TRAVEL = 9;
+}
+
+enum LogEventTone {
+  LOG_EVENT_TONE_UNSPECIFIED = 0;
+  LOG_EVENT_TONE_CAUTION = 1;
+  LOG_EVENT_TONE_BAD = 2;
+}
+
+message LogEvent {
+  int64 at_unix_ms = 1;
+  LogEventType type = 2;
+  string text = 3;
+  // Set for what isn't good news: a failed contract, an injury, the player's own ship lost.
+  LogEventTone tone = 4;
+}
+
+message LogActivity {
+  repeated LogEvent events = 1;
+}

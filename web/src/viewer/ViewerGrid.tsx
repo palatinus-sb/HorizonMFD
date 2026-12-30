@@ -77,7 +77,7 @@ function WidgetView({ widget, ctx, pending, dimmed, rejected, square, armed, dis
       aria-disabled={interactive ? resolved.inert : undefined}
       {...(interactive ? handlers : {})}
     >
-      <Renderer widget={widget} resolved={resolved} pressed={pressed} />
+      <Renderer widget={widget} resolved={resolved} pressed={pressed} live={!dimmed} />
       {holding && <ConfirmHold widget={widget} part={part} ms={confirmMs(holding)} />}
       {armed.map((a) => (a.widgetId === widget.id ? <ConfirmTap key={a.part} widget={widget} part={a.part} /> : null))}
     </WidgetCell>

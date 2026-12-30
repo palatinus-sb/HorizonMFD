@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { contractOf, timeLeft } from "./contract";
+import { DEFAULT_EVENT_TYPES, eventsOf } from "./activity";
+import { contractOf, heldContracts, timeLeft } from "./contract";
 import { headingOf, headingTicks, toHeading, unwrapHeading } from "./heading";
+import { describeInjuries, injuriesOf } from "./injuries";
+import { loadoutOf } from "./loadout";
 import { locationOf, shownPlaces } from "./location";
 import { ctxWith, NOW } from "./testing";
 import { groupWeapons, weaponName, weaponsOf } from "./weapons";
 
-// What the heading, location, contract and weapons widgets make of the game's messages.
+// What the heading, location, contract, weapons, loadout, injuries and activity widgets make of the game's messages.
 
 describe("the heading", () => {
   it("turns the short way, also through north", () => {
@@ -90,7 +93,7 @@ describe("the location", () => {
 describe("the tracked contract", () => {
   it("reads the details", () => {
     const raw = { contract_id: "c", title: "Deliver", giver_name: "Covalex", current_objective: { text: "Go" }, objectives_completed: 2, objectives_total: 4, ends_at_unix_ms: String(NOW + 90_000) };
-    expect(contractOf(raw)).toEqual({ title: "Deliver", giver: "Covalex", objective: "Go", done: 2, total: 4, endsAt: NOW + 90_000 });
+    expect(contractOf(raw)).toEqual({ id: "c", title: "Deliver", giver: "Covalex", objective: "Go", done: 2, total: 4, endsAt: NOW + 90_000 });
   });
 
   it("takes partial details, and none without a title or objective", () => {
@@ -111,6 +114,29 @@ describe("the tracked contract", () => {
     // The game's own calendar, some 930 years ahead.
     expect(timeLeft(Date.parse("2956-01-01T00:00:00Z"), NOW, undefined)).toBeUndefined();
     expect(timeLeft(undefined, NOW, 0)).toBeUndefined();
+  });
+});
+
+describe("the contracts held", () => {
+  const log = (...contracts: object[]) => ({ contracts });
+  const a = { id: "a", definition_id: "da", title: "Same", objectives: [{ text: "One", state: "OBJECTIVE_STATE_COMPLETED" }, { text: "Two", state: "OBJECTIVE_STATE_OPEN" }], objectives_completed: 1 };
+  const b = { id: "b", definition_id: "db", title: "Same", objectives: [], objectives_completed: 0 };
+
+  it("finds the tracked one by its id, else by its title, and puts it first", () => {
+    const ids = (tracked: object) => heldContracts(log(a, b), contractOf(tracked)).map((c) => [c.id, c.tracked]);
+    expect(ids({ contract_id: "db", title: "Filled in" })).toEqual([["b", true], ["a", false]]);
+    expect(ids({ contract_id: "x", title: "Same" })).toEqual([["a", true], ["b", false]]);
+    expect(ids({ contract_id: "x", title: "Other" })).toEqual([[undefined, true], ["a", false], ["b", false]]);
+  });
+
+  it("takes the game's progress for the tracked one, and the log's when it has none", () => {
+    expect(heldContracts(log(a), contractOf({ contract_id: "da", title: "Same", objectives_completed: 3, objectives_total: 5 }))[0]).toMatchObject({ done: 3, total: 5 });
+    expect(heldContracts(log(a), contractOf({ contract_id: "da", title: "Same" }))[0]).toMatchObject({ done: 1, total: 2, objectives: ["Two"] });
+  });
+
+  it("leaves out what it can't read", () => {
+    expect(heldContracts(undefined, undefined)).toEqual([]);
+    expect(heldContracts(log({ id: "x" }, { title: "No id" }, { id: "y", title: "Y", objectives: "?" }), undefined)).toEqual([{ id: "y", definitionId: undefined, title: "Y", objectives: [], done: 0, total: 0, tracked: false }]);
   });
 });
 
@@ -137,5 +163,55 @@ describe("the weapons", () => {
       { type: "KLWE_LaserRepeater_S5", maker: "KLWE", name: "Laser Repeater S5", guns: ["ready", "waiting"], ready: 1 },
       { type: "BEHR_BallisticGatling_S3", maker: "BEHR", name: "Ballistic Gatling S3", guns: ["waiting"], ready: 0 },
     ]);
+  });
+});
+
+describe("the injuries", () => {
+  it("reads the part, how bad it is and the tier, and leaves out what it can't read", () => {
+    const raw = { injuries: [{ body_part: "BODY_PART_LEFT_LEG", severity: "INJURY_SEVERITY_SEVERE", tier: 1 }, { body_part: "BODY_PART_HEAD", severity: "INJURY_SEVERITY_MINOR", tier: 0 }, { body_part: "BODY_PART_TAIL", severity: "INJURY_SEVERITY_MINOR" }, null] };
+    expect(injuriesOf(raw)).toEqual([{ part: "leftLeg", severity: "severe", tier: 1 }, { part: "head", severity: "minor", tier: undefined }]);
+    expect(describeInjuries(injuriesOf(raw))).toBe("Injuries: left leg severe tier 1, head minor");
+    expect(injuriesOf(undefined)).toEqual([]);
+    expect(injuriesOf({ injuries: "x" })).toEqual([]);
+  });
+});
+
+describe("the activity", () => {
+  it("reads the events of the types asked for, and leaves out what it can't read", () => {
+    const event = (type: string, text: string, extra: object = {}) => ({ at_unix_ms: String(NOW), type: `LOG_EVENT_TYPE_${type}`, text, tone: "LOG_EVENT_TONE_UNSPECIFIED", ...extra });
+    const raw = { events: [event("CONTRACT", "Failed", { tone: "LOG_EVENT_TONE_BAD" }), event("ZONE", "Entered"), event("NEW", "?"), event("HANGAR", ""), event("HANGAR", "x", { at_unix_ms: null }), null] };
+    expect(eventsOf(raw, DEFAULT_EVENT_TYPES)).toEqual([{ at: NOW, type: "contract", text: "Failed", tone: "bad" }]);
+    expect(eventsOf(raw, ["zone"])).toEqual([{ at: NOW, type: "zone", text: "Entered", tone: undefined }]);
+    expect(eventsOf(undefined, DEFAULT_EVENT_TYPES)).toEqual([]);
+  });
+});
+
+describe("the loadout", () => {
+  const item = (name: string, extra: object = {}) => ({ class: name.toLowerCase(), name, ...extra });
+
+  it("reads the pieces worn, the weapons and tools with their parts, and the supplies", () => {
+    const raw = {
+      helmet: item("Helmet", { weight: "ARMOR_WEIGHT_HEAVY", stowed: true }),
+      torso: null,
+      undersuit: item("Suit", { weight: "ARMOR_WEIGHT_UNSPECIFIED", stowed: false }),
+      in_hand: item("Rifle"),
+      weapons: [item("Rifle", { in_hand: true, parts: [item("Magazine"), item("Scope")] })],
+      utilities: [item("Tool", { in_hand: false, parts: [] })],
+      supplies: [item("MedPen", { count: 2 })],
+    };
+    expect(loadoutOf(raw)).toEqual({
+      armor: { helmet: { name: "Helmet", weight: "heavy", stowed: true }, undersuit: { name: "Suit", weight: undefined, stowed: false } },
+      items: [
+        { name: "Rifle", inHand: true, parts: ["Magazine", "Scope"] },
+        { name: "Tool", inHand: false, parts: [] },
+      ],
+      supplies: [{ name: "MedPen", count: 2 }],
+    });
+  });
+
+  it("is nothing without gear, and leaves out what it can't read", () => {
+    expect(loadoutOf(undefined)).toBeUndefined();
+    expect(loadoutOf({ helmet: null, weapons: [], utilities: [], supplies: [] })).toBeUndefined();
+    expect(loadoutOf({ helmet: "x", weapons: "x", supplies: [null, {}, item("Pen")] })).toEqual({ armor: {}, items: [], supplies: [{ name: "Pen", count: 1 }] });
   });
 });

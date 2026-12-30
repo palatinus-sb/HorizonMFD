@@ -1,4 +1,5 @@
 using System.Text;
+using HorizonMFD.Core.GameLog;
 
 namespace HorizonMFD.Core.Setup;
 
@@ -15,9 +16,8 @@ public sealed class GameLogScanner
     internal const int MaxReadPerCall = 8 * 1024 * 1024;
 
     private readonly object _lock = new();
-    private string? _path;
+    private LogTail? _tail;
     private DateTimeOffset? _session;
-    private long _offset;
     private string _carry = "";
     private bool _found;
 
@@ -30,23 +30,18 @@ public sealed class GameLogScanner
         var path = Path.Combine(channelDir, Game.GameLogHeader.FileName);
         lock (_lock)
         {
-            if (!string.Equals(path, _path, StringComparison.OrdinalIgnoreCase) || sessionStartedAt != _session)
+            if (!string.Equals(path, _tail?.Path, StringComparison.OrdinalIgnoreCase) || sessionStartedAt != _session)
             {
                 Reset(path, sessionStartedAt);
             }
             if (_found) return true;
             try
             {
-                if (!File.Exists(path)) return false;
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                if (stream.Length < _offset) Reset(path, sessionStartedAt);
-                stream.Seek(_offset, SeekOrigin.Begin);
-                var buffer = new byte[(int)Math.Min(MaxReadPerCall, Math.Max(0, stream.Length - _offset))];
-                var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
-                _offset += read;
+                var (data, restarted) = _tail!.Read(MaxReadPerCall);
+                if (restarted) _carry = "";
                 // Latin-1 maps every byte to one char, so a multi-byte character split across two
                 // reads can't shift anything; the line we look for is plain ASCII.
-                var text = _carry + Encoding.Latin1.GetString(buffer, 0, read);
+                var text = _carry + Encoding.Latin1.GetString(data);
                 _found = text.Contains(RegisteredLine, StringComparison.Ordinal);
                 _carry = text.Length > RegisteredLine.Length ? text[^RegisteredLine.Length..] : text;
                 return _found;
@@ -60,9 +55,8 @@ public sealed class GameLogScanner
 
     private void Reset(string path, DateTimeOffset session)
     {
-        _path = path;
+        _tail = new LogTail(path);
         _session = session;
-        _offset = 0;
         _carry = "";
         _found = false;
     }

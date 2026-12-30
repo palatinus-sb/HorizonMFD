@@ -16,6 +16,14 @@
     {
       "id": "page-1",
       "name": "Character",
+      "showWhen": {
+        "ref": {
+          "section": "actor",
+          "path": "state.locomotion"
+        },
+        "op": "==",
+        "value": "ACTOR_LOCOMOTION_STATE_ON_FOOT"
+      },
       "widgets": [
         {
           "id": "label",
@@ -344,7 +352,8 @@
           "label": "CONTRACT",
           "font": {
             "size": 105
-          }
+          },
+          "show": "both"
         }
       ],
       "groups": [
@@ -405,6 +414,16 @@
     {
       "id": "page-2",
       "name": "FLIGHT",
+      "showWhen": {
+        "not": {
+          "ref": {
+            "section": "actor",
+            "path": "state.crew_role"
+          },
+          "op": "==",
+          "value": "ACTOR_CREW_ROLE_UNSPECIFIED"
+        }
+      },
       "widgets": [
         {
           "id": "quantum",

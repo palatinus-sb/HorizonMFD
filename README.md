@@ -2,15 +2,15 @@
 
 Turn a phone or tablet into a live cockpit panel for Star Citizen.
 
-HorizonMFD is a Windows tray app that reads the game's local telemetry stream and shows it on
-layouts you design: lamps, gauges, readouts and buttons that press keys or trigger game actions. Open a layout
-on any phone, tablet or browser on your network. The same data is also available as JSON over
+HorizonMFD is a Windows tray app that reads the game's local telemetry stream and its log, and shows
+them on layouts you design: lamps, gauges, readouts and buttons that press keys or trigger game actions. Open
+a layout on any phone, tablet or browser on your network. The same data is also available as JSON over
 plain HTTP for your own tools.
 
 > [!CAUTION]
 > Not officially endorsed or approved by CIG. Considered a third-party tool: use at your own
-> discretion. The telemetry service is undocumented and build-specific, so it may change or break
-> with any patch. See the [notice](#made-by-the-community) below.
+> discretion. The telemetry service and the log are undocumented and build-specific, so they may change
+> or break with any patch. See the [notice](#made-by-the-community) below.
 
 ## Install
 
@@ -79,6 +79,9 @@ To do it by hand:
    open viewers update straight away. Buttons come ready-made for many functions (landing gear, lights,
    power, …), with their in-game state already set.
 
+Your loadout, injuries, activity and the contracts you don't track aren't in the telemetry: HorizonMFD
+reads them from the game's log. Injuries and some of the activity only show with the game in English.
+
 A button can press a key or trigger a **game action**. Game actions go straight to the game, so they
 need no keybind, but the game only offers some functions that way: firing, targeting and steering
 still need keys. Buttons that can't be undone (eject, self-destruct, jettison cargo) ask you to hold
@@ -103,8 +106,10 @@ tablets on this network can connect* in the settings.
 
 - HorizonMFD uses the telemetry service the game itself offers on your PC, to read its data and, for
   the buttons you set up that way, to trigger the actions it allows. It presses keys with Windows'
-  standard `SendInput`, like Stream Deck and similar tools. It does not modify or inject anything
-  into the game.
+  standard `SendInput`, like Stream Deck and similar tools. It also reads `Game.log`, the text file the
+  game writes in its folder, and item names from a language file if you have one there. It only shows
+  what concerns you, never the names of other players. It does not modify or inject anything into the
+  game.
 - Use is subject to the [RSI Terms of Service](https://robertsspaceindustries.com/en/tos). Third-party
   tools are used at your own discretion.
 

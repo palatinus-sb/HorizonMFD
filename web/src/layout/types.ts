@@ -1,3 +1,5 @@
+import type { EventType } from "./activity";
+
 // The layout model. Layouts are JSON files on the PC
 // (server/src/HorizonMFD.Core/Layouts/LayoutStore.cs), which keeps them opaque: this file is the schema.
 // Grid positions are 0-based cells.
@@ -441,22 +443,31 @@ export interface Thresholds {
   criticalAbove?: number;
 }
 
-/** The ship's shields: one arc per face the game sends (vehicle › state.shields.faces) around a ship, each filled by its strength. */
+/**
+ * The ship's shields: one arc per face the game sends (vehicle › state.shields.faces), each filled by
+ * its strength, around a ship in the color of its hull (vehicle › state.health).
+ */
 export interface Shield extends WidgetBase, Texted {
   kind: "shield";
   /** The faces' range. Default 0–1. */
   faceRange?: { min: number; max: number };
-  /** The overall number, under the ship. */
+  /** The overall number, for a ship with one face; several faces have a number each. */
   level?: DataBinding;
-  /** Shows `level`. Default on; stored only as `false`. */
+  /** The numbers by the arcs. Default on; stored only as `false`. */
   showLevel?: boolean;
+  /** Colors the ship by the hull's health, with its number under it. Default on; stored only as `false`. */
+  showHull?: boolean;
+  /** Flashes a face or the hull when it goes down by a hit (layout/hits.ts). Default on; stored only as `false`. */
+  flashHits?: boolean;
   icon?: IconRef;
   /** A face at strength. Default: the theme's info color. */
   color?: string;
+  /** A sound hull. Default: the theme's success color. */
+  hullColor?: string;
   cautionColor?: string;
   /** Default: the theme's not-sent color. */
   warningColor?: string;
-  /** % of the face range: a face below this is a caution, below `warningBelow` a warning. */
+  /** % of the face range, and of the hull: below this is a caution, below `warningBelow` a warning. */
   cautionBelow?: number;
   warningBelow?: number;
 }
@@ -525,9 +536,17 @@ export interface Location extends WidgetBase, Texted {
   armisticeColor?: string;
 }
 
-/** The contract the player tracks (actor › state.tracked_contract): what to do now, the progress and the time left. */
+/** What the contract widget shows: the tracked one, a list of all held, or the tracked one with the list a tap away. */
+export type ContractShow = "tracked" | "list" | "both";
+
+/**
+ * The contract the player tracks (actor › state.tracked_contract): what to do now, the progress and
+ * the time left. Also all the others held (log_contracts, from the game's log), by `show`.
+ */
 export interface Contract extends WidgetBase, Texted {
   kind: "contract";
+  /** Default `tracked`. */
+  show?: ContractShow;
   /** `card` (default), or `compact`: two lines, the title and the objective. */
   look?: "card" | "compact";
   /** The card's title line, e.g. "CONTRACT". */
@@ -538,9 +557,9 @@ export interface Contract extends WidgetBase, Texted {
   showProgress?: boolean;
   /** Default on; stored only as `false`. */
   showTime?: boolean;
-  /** Shown while none is tracked. Default "NO CONTRACT TRACKED". */
+  /** Shown while there is none. Default "NO CONTRACT TRACKED", or "NO CONTRACTS" with the list. */
   emptyText?: string;
-  /** The progress and the objective's arrow. Default: the theme's active color. */
+  /** The progress, the objective's arrow and the list's mark. Default: the theme's active color. */
   color?: string;
 }
 
@@ -576,7 +595,7 @@ export type VitalPreset =
   | "crime-stat";
 
 /**
- * How a vital tile shows its value's range: an arc open at the bottom, a full circle from the top, a
+ * How a vital tile shows its value's range: an arc open at the bottom, a full circle that empties clockwise from the top, a
  * bar along the right edge, or the gauge drawn in its icon (a thermometer's column).
  */
 export type VitalIndicator = "arc" | "circle" | "bar" | "glyph";
@@ -628,7 +647,57 @@ export interface Toggle extends WidgetBase, Texted, Control, InGameState {
   offColor?: string;
 }
 
-export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons;
+/** How the body figure and the names beside it show: both, or one of them. */
+export type FigureDisplay = "both" | "figure" | "names";
+
+/** What the player wears and carries (log_loadout, from the game's log): armor, weapons and tools with their parts, supplies. */
+export interface Loadout extends WidgetBase, Texted {
+  kind: "loadout";
+  /** A title line, e.g. "LOADOUT". */
+  label?: string;
+  /** Default on; stored only as `false`. */
+  showArmor?: boolean;
+  /** How the armor shows. Default `both`. */
+  armor?: FigureDisplay;
+  /** Outlines injured parts on the figure in the color of how bad they are (log_injuries). Default off. */
+  markInjuries?: boolean;
+  /** Weapons and tools. Default on; stored only as `false`. */
+  showWeapons?: boolean;
+  /** Spare magazines, pens, grenades… Default on; stored only as `false`. */
+  showSupplies?: boolean;
+  /** Shown while there is nothing. Default "NO GEAR". */
+  emptyText?: string;
+  /** What is in the hand. Default: the theme's active color. */
+  color?: string;
+  /** The figure. Default: the theme's standby color. */
+  figureColor?: string;
+}
+
+/** The player's injuries (log_injuries, from the game's log). */
+export interface Injuries extends WidgetBase, Texted {
+  kind: "injuries";
+  /** A title line, e.g. "INJURIES". */
+  label?: string;
+  /** Default `both`. */
+  show?: FigureDisplay;
+  /** Shown while there are none, but not with the figure alone. Default "NO INJURIES". */
+  emptyText?: string;
+  /** The figure's outline. Default: the theme's standby color. */
+  figureColor?: string;
+}
+
+/** What happened to the player, the newest first (log_activity, from the game's log). */
+export interface Activity extends WidgetBase, Texted {
+  kind: "activity";
+  /** A title line, e.g. "ACTIVITY". */
+  label?: string;
+  /** Which events show. Default: the highlights (layout/activity.ts), without those that come most often. */
+  types?: EventType[];
+  /** Shown while there are none. Default "NO ACTIVITY". */
+  emptyText?: string;
+}
+
+export type Widget = TouchButton | Toggle | SplitButton | LitKey | ApKey | Rocker | EdgeLamp | HudTag | IconLamp | Annunciator | Memo | Lcd | Gauge | Label | Shield | QuantumTravel | Vital | Heading | Location | Contract | Weapons | Loadout | Injuries | Activity;
 
 export type WidgetKind = Widget["kind"];
 

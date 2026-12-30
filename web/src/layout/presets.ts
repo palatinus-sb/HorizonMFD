@@ -16,7 +16,7 @@ import { getPath, type ValueContext } from "./values";
 // - Consolidated Outland: slate, cyan, yellow when on.
 // - Greycat: charcoal, mint, amber when on.
 // - Aopoa (San'tok.yāi): glowing cyan on deep teal, coral when selected.
-// - Gatac: holographic violet, yellow when on, cyan accents.
+// - Gatac: holographic violet, cyan when on, yellow accents (processing).
 // - Esperia (Talon): red on dark red panels, pale blue-white when on.
 // - Banu: red-orange, yellow when on, cyan edge glow.
 // - Mirai: coral-pink, periwinkle when on, cyan accents.
@@ -64,7 +64,7 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
   { id: "consolidated-outland", name: "Consolidated Outland", match: ["consolidated outland", "cnou"], roles: roles("#0d1114", "#3a4650", "#eef2f4", "#8e9aa3", "#58b4be", "#ece44c", "#f0a040", "#ff4a3d", "#4fe08a", "#5c9cff") },
   { id: "greycat", name: "Greycat", match: ["greycat", "grin"], roles: roles("#0b0d0b", "#3a4a40", "#e8f2ec", "#7f8f86", "#87c99d", "#e8b030", "#4fd8e8", "#e8403e", "#5fe070", "#5a9cff") },
   { id: "aopoa", name: "Aopoa", match: ["aopoa", "xnaa"], roles: roles("#041012", "#1f5458", "#e2fbfb", "#6a9aa0", "#68d3d2", "#ff6a5a", "#e6fbff", "#ffd23f", "#5ff0a0", "#5a9cff") },
-  { id: "gatac", name: "Gatac", match: ["gatac", "gama"], roles: roles("#07050d", "#4a3690", "#ece8ff", "#8f86b0", "#7c65d4", "#f2dc4a", "#4fd8ff", "#ff3048", "#5fe8a0", "#5a9cff") },
+  { id: "gatac", name: "Gatac", match: ["gatac", "gama"], roles: roles("#07050d", "#4a3690", "#ece8ff", "#8f86b0", "#7c65d4", "#6bdeff", "#f2dc4a", "#ff3048", "#5fe8a0", "#5a9cff") },
   { id: "esperia", name: "Esperia", match: ["esperia", "espr"], roles: roles("#26080b", "#7d2a2c", "#eceef8", "#a68c92", "#d04440", "#b4c6f6", "#ff9a3c", "#ffd23f", "#6fd88a", "#6aa8f0") },
   { id: "banu", name: "Banu", match: ["banu"], roles: roles("#080403", "#5a2018", "#ffe2d4", "#9a6a5e", "#da5945", "#e8d04a", "#4fd8e8", "#c07cff", "#8fe05a", "#6a9cff") },
   { id: "mirai", name: "Mirai", match: ["mirai", "mrai"], roles: roles("#07080b", "#3a3446", "#f2f0f6", "#8c8a9a", "#cf6075", "#8f8cf0", "#4fd8e0", "#ffd23f", "#5fe0b0", "#4f9cff") },

@@ -2,6 +2,7 @@ import { evaluate } from "../layout/conditions";
 import type { Condition, InputAction, Layout, Widget, WidgetKind } from "../layout/types";
 import { mergeValues } from "../layout/template";
 import type { ValueContext } from "../layout/values";
+import { activityKind } from "./activity";
 import { annunciatorKind } from "./annunciator";
 import { contractKind } from "./contract";
 import { gaugeKind } from "./gauge";
@@ -10,8 +11,10 @@ import { headingKind } from "./heading";
 import { hudTagKind } from "./hudTag";
 import { iconLampKind } from "./iconLamp";
 import { type KindDef, type KindGroup, type KindVariant, type PendingPress, type ResolveOptions, type Resolved } from "./kind";
+import { injuriesKind } from "./injuries";
 import { labelKind } from "./label";
 import { lcdKind } from "./lcd";
+import { loadoutKind } from "./loadout";
 import { locationKind } from "./location";
 import { memoKind } from "./memo";
 import { apKeyKind, litKeyKind } from "./physical";
@@ -24,7 +27,7 @@ import { touchButtonKind } from "./touch";
 import { vitalKind } from "./vital";
 import { weaponsKind } from "./weapons";
 
-// Every widget kind, in palette order. Generic code (viewer, editor) only goes through here.
+// Every widget kind; the palette sorts them by name. Generic code (viewer, editor) only goes through here.
 
 // The definitions take their own widget type; the registry hands them any widget of their kind.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -49,10 +52,13 @@ export const KINDS: { [K in WidgetKind]: KindDef<Extract<Widget, { kind: K }>, a
   shield: shieldKind,
   quantum: quantumKind,
   weapons: weaponsKind,
+  loadout: loadoutKind,
   heading: headingKind,
   location: locationKind,
   contract: contractKind,
   vital: vitalKind,
+  injuries: injuriesKind,
+  activity: activityKind,
 };
 
 export const KIND_GROUPS: Array<{ group: KindGroup; title: string }> = [

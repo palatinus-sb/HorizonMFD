@@ -6,7 +6,7 @@ import type { QuantumTravel, Shield, Vital, VitalPreset, Widget } from "../layou
 import { iconGlyph } from "../layout/icons";
 import { GLYPH_NAMES, hasLevel, isGlyph } from "./glyphs";
 import { hasVariants, KINDS, resolveWidget, upgradeWidget } from "./registry";
-import { arcDash, splitRing } from "./ring";
+import { arcDash, arcPath, splitRing } from "./ring";
 import { faceArcs } from "./shield";
 import { presetPatch, VITAL_PRESET_NAMES, VITAL_PRESETS } from "./vitalPresets";
 
@@ -28,6 +28,14 @@ describe("the ring", () => {
       { from: 94, to: 266 },
     ]);
     expect(splitRing(4, 0).map((a) => (a.from + a.to) / 2)).toEqual([0, 90, 180, 270]);
+  });
+
+  it("closes a whole turn: its ends pass each other", () => {
+    for (const from of [0, -180]) {
+      const [startX, , endX] = [/^M (\S+) (\S+)/, /(\S+) (\S+)$/].flatMap((end) => end.exec(arcPath(45, from, from + 360))!.slice(1).map(Number));
+      // Clockwise: to the right at the top, to the left at the bottom.
+      expect(Math.sign(endX - startX), String(from)).toBe(from === 0 ? 1 : -1);
+    }
   });
 
   it("fills an arc from its start, from its middle out, or from its end", () => {
@@ -76,6 +84,30 @@ describe("the shield", () => {
   it("scales faces by its range and dims without any", () => {
     expect(resolve(shield({ faceRange: { min: 0, max: 200 } }), faces([50])).faces[0].fraction).toBe(0.25);
     expect(resolve(shield(), {}).missing).toBe(true);
+  });
+
+  it("gives each face its number", () => {
+    const texts = (list: number[]) => resolve(shield(), faces(list)).faces.map((f: { text?: string }) => f.text);
+    expect(texts([1, 0.644, 0.4, 0])).toEqual(["100", "64", "40", "0"]);
+    expect(resolve(shield(), {}).faces[0].text).toBeUndefined();
+  });
+
+  it("colors the hull by the same limits", () => {
+    const hull = (health: number | undefined, extra: Partial<Shield> = {}) => resolve(shield(extra), { vehicle: { state: { health } } }).hull;
+    expect(hull(1)).toEqual({ text: "100%", color: themeRef("success") });
+    expect(hull(0.49)).toEqual({ text: "49%", color: themeRef("processing") });
+    expect(hull(0.1)).toEqual({ text: "10%", color: themeRef("rejected") });
+    expect(hull(1, { hullColor: "#0ff" }).color).toBe("#0ff");
+    expect(hull(undefined)).toBeUndefined();
+    expect(hull(1, { showHull: false })).toBeUndefined();
+  });
+
+  it("tells hits by its values, unless turned off or previewed", () => {
+    const sections = { vehicle: { state: { health: 0.5, shields: { faces: [1, 0.2] } } } };
+    expect(resolve(shield(), sections).reading).toMatchObject({ hull: 0.5, faces: [1, 0.2] });
+    expect(resolve(shield({ showHull: false }), sections).reading.hull).toBeUndefined();
+    expect(resolve(shield({ flashHits: false }), sections).reading).toBeUndefined();
+    expect(resolve(shield(), sections, { forced: "idle" }).reading).toBeUndefined();
   });
 
   it("loads one saved with its facings and their fields set by hand", () => {
@@ -129,6 +161,7 @@ describe("the vital tile", () => {
 
   it("starts as health: a ring around a heart, filled by its range", () => {
     const r = resolve(vital(), vitals(80));
+    expect(vital().indicator).toBe("circle");
     expect(r).toMatchObject({ severity: "normal", state: "idle", label: "80", sublabel: "HEALTH", fraction: 0.8, missing: false, color: themeRef("text") });
   });
 

@@ -70,6 +70,8 @@ export interface RendererProps<W extends Widget, R extends Resolved> {
   resolved: R;
   /** The finger (or mouse) is down on it. */
   pressed: boolean;
+  /** In the viewer, and not dimmed: a widget that isn't a control may take taps of its own, for what it shows. */
+  live?: boolean;
 }
 
 /**
@@ -112,6 +114,8 @@ export interface KindDef<W extends Widget, R extends Resolved> {
   required?: Partial<WidgetOwn<W>>;
   /** Ready-made widgets to pick from when adding one (KindVariant). */
   variants?: readonly KindVariant<W>[];
+  /** The state the variant picker draws them in, where at rest they would all look empty. Default idle. */
+  variantState?: WidgetState;
   /** A short name for this widget, e.g. its label. */
   name(widget: W): string | undefined;
   resolve(widget: W, ctx: ValueContext, options: ResolveOptions): R;

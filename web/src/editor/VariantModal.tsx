@@ -236,7 +236,7 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
       <Stage style={{ ...themeVars(effectiveTheme(layout, ctx)), ...layoutFontVars(layout.font) }} aria-label={`${variant.label} preview`}>
         <BigBox>
           {/* Live values where there are any, never dimmed for missing ones. */}
-          <WidgetPreview widget={widget} ctx={ctx} design={design} scale={Math.min(PREVIEW_BOX / design.width, PREVIEW_BOX / design.height)} options={{ forced: "idle" }} />
+          <WidgetPreview widget={widget} ctx={ctx} design={design} scale={Math.min(PREVIEW_BOX / design.width, PREVIEW_BOX / design.height)} options={{ forced: def.variantState ?? "idle" }} />
         </BigBox>
         {states.length > 1 && (
           <States>
@@ -252,6 +252,9 @@ export function VariantPicker({ kind, layout, ctx, selected, onSelect, onPick }:
     </Body>
   );
 }
+
+/** "a vital", "an activity". */
+const withArticle = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
 
 interface Props {
   /** The kind being added; null keeps the modal closed. */
@@ -276,7 +279,7 @@ export function VariantModal({ kind, layout, ctx, onPick, onCancel }: Props) {
   return (
     <Modal
       open={kind !== null && variants.length > 0}
-      title={kind ? `Add a ${KINDS[kind].label.toLowerCase()}` : undefined}
+      title={kind ? `Add ${withArticle(KINDS[kind].label.toLowerCase())}` : undefined}
       okText="Add"
       onOk={onOk}
       onCancel={onCancel}
