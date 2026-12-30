@@ -16,6 +16,14 @@
     {
       "id": "page-2",
       "name": "Character",
+      "showWhen": {
+        "ref": {
+          "section": "actor",
+          "path": "state.locomotion"
+        },
+        "op": "==",
+        "value": "ACTOR_LOCOMOTION_STATE_ON_FOOT"
+      },
       "widgets": [
         {
           "id": "label-2",
@@ -488,6 +496,16 @@
     {
       "id": "page-1",
       "name": "Flight",
+      "showWhen": {
+        "not": {
+          "ref": {
+            "section": "actor",
+            "path": "state.crew_role"
+          },
+          "op": "==",
+          "value": "ACTOR_CREW_ROLE_UNSPECIFIED"
+        }
+      },
       "widgets": [
         {
           "id": "lit-key",
