@@ -52,7 +52,8 @@
           "label": "CONTRACT",
           "font": {
             "size": 105
-          }
+          },
+          "show": "both"
         },
         {
           "id": "location-2",
@@ -619,7 +620,8 @@
           "label": "CONTRACT",
           "font": {
             "size": 105
-          }
+          },
+          "show": "both"
         },
         {
           "id": "heading",
