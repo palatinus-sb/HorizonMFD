@@ -20,7 +20,7 @@ const vitalGauge = (name: string, extra: Partial<DataBinding> = {}): DataBinding
 });
 
 export const VITAL_PRESETS: Record<VitalPreset, { label: string; fields: PresetFields }> = {
-  health: { label: "Health", fields: { icon: { glyph: "heart" }, value: vitalGauge("health"), indicator: "arc", sublabel: "HEALTH", cautionBelow: 50, warningBelow: 25, criticalBelow: 10 } },
+  health: { label: "Health", fields: { icon: { glyph: "heart" }, value: vitalGauge("health"), indicator: "circle", sublabel: "HEALTH", cautionBelow: 50, warningBelow: 25, criticalBelow: 10 } },
   oxygen: {
     label: "Oxygen",
     // Unlike the others, the game sends it as 0–1.

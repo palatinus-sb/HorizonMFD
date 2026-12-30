@@ -161,6 +161,7 @@ describe("the vital tile", () => {
 
   it("starts as health: a ring around a heart, filled by its range", () => {
     const r = resolve(vital(), vitals(80));
+    expect(vital().indicator).toBe("circle");
     expect(r).toMatchObject({ severity: "normal", state: "idle", label: "80", sublabel: "HEALTH", fraction: 0.8, missing: false, color: themeRef("text") });
   });
 

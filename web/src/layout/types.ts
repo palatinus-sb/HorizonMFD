@@ -595,7 +595,7 @@ export type VitalPreset =
   | "crime-stat";
 
 /**
- * How a vital tile shows its value's range: an arc open at the bottom, a full circle from the top, a
+ * How a vital tile shows its value's range: an arc open at the bottom, a full circle that empties clockwise from the top, a
  * bar along the right edge, or the gauge drawn in its icon (a thermometer's column).
  */
 export type VitalIndicator = "arc" | "circle" | "bar" | "glyph";

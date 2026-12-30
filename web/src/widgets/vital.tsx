@@ -21,9 +21,9 @@ import { presetPatch, VITAL_PRESETS, VITAL_VARIANTS } from "./vitalPresets";
 
 /** The number changes at most ~5 times a second, so the digits stay readable. */
 const NUMBER_INTERVAL_MS = 200;
-/** The arc opens at the bottom; the circle starts at the top. */
+/** The arc opens at the bottom. The circle empties clockwise from the top, as on the game's HUD. */
 const ARC = { from: -140, to: 140 };
-const CIRCLE = { from: 0, to: 360 };
+const CIRCLE = { from: 0, to: 360, reverse: true };
 /** The fill glides between values, as the rings' does. */
 const GLIDE_MS = 150;
 

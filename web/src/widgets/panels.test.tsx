@@ -5,7 +5,7 @@ import type { InputDispatcher } from "../hub/InputDispatcher";
 import { eventTime } from "../layout/activity";
 import { normalizeLayout } from "../layout/normalize";
 import { ctxWith, NOW } from "../layout/testing";
-import type { Activity, Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Shield, Weapons, Widget } from "../layout/types";
+import type { Activity, Contract, EdgeLamp, Heading, Injuries, Layout, Loadout, Location, Memo, Shield, Vital, Weapons, Widget } from "../layout/types";
 import { themeRef } from "../layout/theme";
 import type { ValueContext } from "../layout/values";
 import { ViewerGrid } from "../viewer/ViewerGrid";
@@ -493,6 +493,21 @@ describe("the shields", () => {
     const { container, rerender } = render(view(shield({ flashHits: false }), ship([1, 0.8], 0.9)));
     rerender(view(shield({ flashHits: false }), ship([0.1, 0.1], 0.1)));
     expect(flashing(container)).toEqual(none);
+  });
+});
+
+describe("a vital's ring", () => {
+  it("empties clockwise from the top as a circle, and fills from the left as a semi-circle", () => {
+    const lit = (indicator: Vital["indicator"]) => {
+      const vital: Vital = { id: "v", kind: "vital", position, ...KINDS.vital.create(), indicator };
+      const { container, unmount } = render(view(vital, ctxWith({ actor: { vitals: { health: { current: 75, max: 100 } } } })));
+      const { strokeDasharray, strokeDashoffset } = container.querySelector<SVGPathElement>("path[data-fill]")!.style;
+      unmount();
+      return [strokeDasharray, strokeDashoffset];
+    };
+    // The first quarter of the way round is skipped.
+    expect(lit("circle")).toEqual(["0.75 2", "-0.25"]);
+    expect(lit("arc")).toEqual(["0.75 2", "0"]);
   });
 });
 
