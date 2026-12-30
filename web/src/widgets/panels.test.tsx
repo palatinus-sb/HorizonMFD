@@ -329,6 +329,13 @@ describe("the loadout", () => {
     expect(labels(container)).toEqual({ torso: "H", leftArm: "M" });
   });
 
+  it("puts the weights beside the figure left, right, left, right, from the helmet down", () => {
+    const heavy = item("Piece", { weight: "ARMOR_WEIGHT_HEAVY" });
+    const { container } = render(view(loadout({ ...only, armor: "figure" }), ctxWith({ log_loadout: { helmet: heavy, torso: heavy, arms: heavy, legs: heavy } })));
+    const texts = [...container.querySelectorAll("[data-label-of] text")].sort((a, b) => Number(a.getAttribute("y")) - Number(b.getAttribute("y")));
+    expect(texts.map((t) => [t.parentElement!.getAttribute("data-label-of"), Number(t.getAttribute("x")) < 50 ? "left" : "right"])).toEqual([["head", "left"], ["torso", "right"], ["leftArm", "left"], ["rightLeg", "right"]]);
+  });
+
   it("fills the figure where a piece is worn, and dashes a helmet that's off", () => {
     const { container } = render(view(loadout(), ctx));
     const part = (name: string) => container.querySelector(`[data-part-of-body="${name}"]`)!;

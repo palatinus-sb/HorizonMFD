@@ -29,6 +29,8 @@ const COVERS: Record<Exclude<ArmorSlot, "undersuit">, FigurePart[]> = {
   legs: ["rightLeg", "leftLeg"],
   backpack: ["backpack"],
 };
+/** Their weights stand across, so that from the helmet down they go left, right, left, right. */
+const ACROSS: readonly ArmorSlot[] = ["helmet", "torso"];
 
 const WORN = "color-mix(in srgb, var(--figure) 82%, var(--theme-background))";
 const UNDERSUIT = "color-mix(in srgb, var(--figure) 20%, transparent)";
@@ -290,7 +292,7 @@ function armorLooks(armor: LoadoutReading["armor"], injuries: Injury[]): Partial
   for (const [slot, parts] of Object.entries(COVERS) as [keyof typeof COVERS, FigurePart[]][]) {
     const piece = armor[slot];
     parts.forEach((part, i) => {
-      if (piece && !piece.stowed) looks[part] = { fill: WORN, label: i === 0 && piece.weight ? WEIGHT_LETTERS[piece.weight] : undefined };
+      if (piece && !piece.stowed) looks[part] = { fill: WORN, label: i === 0 && piece.weight ? WEIGHT_LETTERS[piece.weight] : undefined, labelAcross: ACROSS.includes(slot) };
       else if (piece) looks[part] = { dashed: true };
     });
   }

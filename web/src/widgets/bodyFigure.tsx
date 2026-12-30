@@ -26,6 +26,8 @@ export interface PartLook {
   crossed?: boolean;
   /** Beside the part: a letter or a number. */
   label?: string;
+  /** Puts the label on the other side of the body than usual. */
+  labelAcross?: boolean;
 }
 
 const HEAD = "M50 5C55.5 5 58.8 10 58.6 17 58.4 25 54.5 32.5 50 32.5 45.5 32.5 41.6 25 41.4 17 41.2 10 44.5 5 50 5z";
@@ -100,6 +102,9 @@ const PARTS: Record<FigurePart, PartShape> = {
 
 const HEIGHT = 218;
 
+/** Which end of a text is at its place, mirrored. */
+const ACROSS = { start: "end", middle: "middle", end: "start" } as const;
+
 const Svg = styled.svg`
   display: block;
   min-width: 0;
@@ -161,13 +166,13 @@ export function BodyFigure({ parts, description, suit, backpack = false, labels 
       })}
       {labels &&
         shown.map((part) => {
-          const label = parts[part]?.label;
+          const { label, labelAcross: across } = parts[part] ?? {};
           const { leader, text } = PARTS[part];
           return (
             label && (
               <g key={part} data-label-of={part}>
-                <path d={leader} strokeWidth={2.6} style={{ fill: "none", stroke: "var(--figure-line)" }} />
-                <text x={text.x} y={text.y} textAnchor={text.anchor}>
+                <path d={leader} transform={across ? MIRROR : undefined} strokeWidth={2.6} style={{ fill: "none", stroke: "var(--figure-line)" }} />
+                <text x={across ? 100 - text.x : text.x} y={text.y} textAnchor={across ? ACROSS[text.anchor] : text.anchor}>
                   {label}
                 </text>
               </g>
